@@ -846,6 +846,7 @@ export function createRequestHandler(deps: DispatcherDeps) {
           await latex.compile({
             projectId: request.projectId,
             mainFile: request.mainFile,
+            onlyCached: request.onlyCached,
             tectonicOverride: request.tectonicOverride,
           }),
         );

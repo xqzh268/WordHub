@@ -158,6 +158,29 @@ describe("latex.compile 信任门", () => {
       },
     ]);
   });
+
+  it("将 onlyCached 传给编译器，并保留离线缓存未命中状态", async () => {
+    const compile = vi.fn(async () =>
+      done({
+        status: "offline-cache-miss",
+        exitCode: 1,
+        stderr: "LaTeX Error: File `tikz-cd.sty' not found.",
+      }),
+    );
+    const service = make(compile);
+    await service.setTrust("p1", true);
+
+    const result = await service.compile({ ...request, onlyCached: true });
+
+    expect(result).toMatchObject({
+      status: "offline-cache-miss",
+      exitCode: 1,
+      log: "LaTeX Error: File `tikz-cd.sty' not found.",
+    });
+    expect(compile).toHaveBeenCalledWith(
+      expect.objectContaining({ onlyCached: true }),
+    );
+  });
 });
 
 describe("latex.compile 并发", () => {

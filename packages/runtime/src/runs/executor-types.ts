@@ -374,6 +374,8 @@ export type RuntimeRequest =
       type: "latex.compile";
       projectId: string;
       mainFile: string;
+      /** 只使用 Tectonic 已有缓存，不联网下载宏包。 */
+      onlyCached?: boolean;
       /** 仅测试模式：主进程传入假引擎路径。 */
       tectonicOverride?: string;
       requestId: string;

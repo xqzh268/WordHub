@@ -55,6 +55,8 @@ export interface LatexServiceDeps {
 export interface LatexCompileRequest {
   projectId: string;
   mainFile: string;
+  /** 只使用 Tectonic 已有缓存，不联网下载宏包。 */
+  onlyCached?: boolean;
   /** 主进程在测试模式下传入的假引擎路径；正式运行永远不会设置。 */
   tectonicOverride?: string;
 }
@@ -332,6 +334,7 @@ export function createLatexService(deps: LatexServiceDeps) {
         const result = await compile({
           projectRoot,
           mainFile: request.mainFile,
+          ...(request.onlyCached ? { onlyCached: true } : {}),
           tectonicPath,
           cacheRoot: path.join(engineRoot, "tectonic-cache"),
           timeoutMs: LATEX_COMPILE_TIMEOUT_MS,

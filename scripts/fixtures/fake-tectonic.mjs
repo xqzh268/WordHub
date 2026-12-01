@@ -5,7 +5,8 @@
 //   %FAKE-SLOW            挂起 30 秒（用于测试停止与取代）
 //   %FAKE-READ <绝对路径>  输出 Tectonic 读取项目外文件时的警告行
 //   %FAKE-PDF-TWO-PAGES   生成蓝、绿两页 PDF，默认生成红色单页 PDF
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+//   %FAKE-OFFLINE-PACKAGE 需要 --only-cached，并由缓存标记文件控制命中或缺失
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -14,6 +15,23 @@ const outDir = outIndex >= 0 ? args[outIndex + 1] : process.cwd();
 const mainFile = args.at(-1);
 const source = readFileSync(mainFile, "utf8");
 const stem = path.basename(mainFile, path.extname(mainFile));
+
+if (source.includes("%FAKE-OFFLINE-PACKAGE")) {
+  const onlyCached = args.includes("--only-cached");
+  const cacheMarker = path.join(
+    process.env.TECTONIC_CACHE_DIR ?? "",
+    "fake-offline-package.sty",
+  );
+  if (!onlyCached) {
+    console.error("error: offline fixture requires --only-cached");
+    process.exit(1);
+  }
+  if (!existsSync(cacheMarker)) {
+    console.error("note: using only cached resource files");
+    console.error("error: fake-offline-package.sty not found in local cache");
+    process.exit(1);
+  }
+}
 
 const outside = /%FAKE-READ (.+)/u.exec(source)?.[1]?.trim();
 if (outside) console.error(`warning: accessing absolute path \`${outside}\``);

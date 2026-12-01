@@ -160,6 +160,24 @@ describe("compileLatex 状态", () => {
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("onlyCached 下缓存命中仍成功生成 PDF", async () => {
+    const { fake, calls } = makeSpawn(async (c) => {
+      const out = path.join(root, ".wordhub", "build", "latex");
+      await writeFile(path.join(out, "main.pdf"), "pdf");
+      c.finish(0, "note: using only cached resource files");
+    });
+
+    const result = await compileLatex({
+      ...base(),
+      onlyCached: true,
+      spawnProcess: fake,
+    });
+
+    expect(result.status).toBe("succeeded");
+    expect(result.pdfPath?.endsWith("main.pdf")).toBe(true);
+    expect(calls[0]!.args).toContain("--only-cached");
+  });
+
   it("失败", async () => {
     const { fake } = makeSpawn((c) => c.finish(1, "", "error: boom"));
     const result = await compileLatex({ ...base(), spawnProcess: fake });

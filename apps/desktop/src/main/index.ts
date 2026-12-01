@@ -724,6 +724,7 @@ function registerIpc(): void {
           ...(command === "latex.compile"
             ? {
                 mainFile: String(payload.mainFile ?? ""),
+                ...(payload.onlyCached === true ? { onlyCached: true } : {}),
                 // 假引擎只在测试模式下生效，正式运行永远不会传给后台。
                 ...(process.env.WORDHUB_MOCK === "1" &&
                 process.env.WORDHUB_TECTONIC_PATH

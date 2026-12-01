@@ -51,6 +51,7 @@ export function LatexCompilePanel({
     mainFile: string;
     result: LatexCompileResultPayload;
   }>();
+  const [onlyCached, setOnlyCached] = useState(false);
   const [error, setError] = useState<string>();
   const trustRequest = useRef<symbol | null>(null);
   const result =
@@ -96,6 +97,7 @@ export function LatexCompilePanel({
       const next = await window.wordhub.invoke("latex.compile", {
         projectId,
         mainFile,
+        ...(onlyCached ? { onlyCached: true } : {}),
       });
       setLastResult({ mainFile, result: next });
       if (next.status === "untrusted" && trustRequest.current)
@@ -150,6 +152,16 @@ export function LatexCompilePanel({
         >
           {mainFile ? `编译 ${mainFile}` : "编译"}
         </button>
+        <label className="latex-cache-toggle">
+          <input
+            type="checkbox"
+            checked={onlyCached}
+            onChange={(event) => setOnlyCached(event.target.checked)}
+            disabled={Boolean(compiling) || updatingFiles}
+            data-testid="latex-only-cached"
+          />
+          仅使用本地缓存
+        </label>
         <button
           className="btn"
           disabled={!compiling}

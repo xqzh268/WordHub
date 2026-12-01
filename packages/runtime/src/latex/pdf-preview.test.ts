@@ -210,7 +210,7 @@ describe("latex.compile PDF 快照生命周期", () => {
           return result("succeeded", pdfPath);
         }
         await writeFile(pdfPath, "partial output from failed compile");
-        return result("failed");
+        return result("offline-cache-miss");
       },
     );
     const service = createLatexService({
@@ -230,13 +230,17 @@ describe("latex.compile PDF 快照生命周期", () => {
     expect(first.status).toBe("ready");
 
     expect(
-      (await service.compile({ projectId: "p1", mainFile: "main.tex" })).status,
-    ).toBe("failed");
+      (await service.compile({
+        projectId: "p1",
+        mainFile: "main.tex",
+        onlyCached: true,
+      })).status,
+    ).toBe("offline-cache-miss");
     const afterFailure = await service.readPdf("p1");
     expect(afterFailure).toMatchObject({
       status: "ready",
       stale: true,
-      lastFailure: "failed",
+      lastFailure: "offline-cache-miss",
     });
     if (afterFailure.status !== "ready") throw new Error("预览快照未返回");
     expect(Buffer.from(afterFailure.data)).toEqual(firstPdf);

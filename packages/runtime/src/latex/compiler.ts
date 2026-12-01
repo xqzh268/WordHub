@@ -122,7 +122,7 @@ const appendTail = (current: string, chunk: string): [string, boolean] => {
  * 排除 .tex 文件（多为用户项目里缺少的 input 文件，不是缓存问题）；其他缺失文件在离线下无法区分，按缓存缺失提示。
  */
 const CACHE_MISS =
-  /File `(?![^']*.tex')[^']+' not found|I can't find file|not (?:found )?in (?:the )?(?:local )?cache|only[- ]cached.*(?:fail|miss|not available|unavailable)/i;
+  /(?:File|file) `(?![^']*\.tex')[^']+`? not found|I can't find file|not (?:found )?in (?:the )?(?:local )?cache|only[- ]cached.*(?:fail|miss|not available|unavailable)/i;
 
 /** Tectonic 外部工具失败：Running external tool X ... error: program not found。 */
 const detectMissingTool = (output: string): string | undefined => {

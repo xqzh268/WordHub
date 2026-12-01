@@ -495,7 +495,12 @@ export interface CommandPayloads {
   "latex.setMainFile": { projectId: string; mainFile: string };
   "latex.trustStatus": { projectId: string };
   "latex.setTrust": { projectId: string; trusted: boolean };
-  "latex.compile": { projectId: string; mainFile: string };
+  "latex.compile": {
+    projectId: string;
+    mainFile: string;
+    /** 只使用 Tectonic 已有缓存，不联网下载宏包。 */
+    onlyCached?: boolean;
+  };
   "latex.readPdf": { projectId: string };
   "latex.syncSourceToPdf": {
     projectId: string;

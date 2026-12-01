@@ -112,10 +112,16 @@ const mainPath = path.join(external, "main.tex");
 const setMain = (source) => writeFile(mainPath, source);
 const article = (body) =>
   `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
-const compileViaIpc = (page, projectId, mainFile = "main.tex") =>
+const compileViaIpc = (
+  page,
+  projectId,
+  mainFile = "main.tex",
+  onlyCached = false,
+) =>
   page.evaluate((input) => window.wordhub.invoke("latex.compile", input), {
     projectId,
     mainFile,
+    ...(onlyCached ? { onlyCached: true } : {}),
   });
 const readPdfViaIpc = (page, projectId) =>
   page.evaluate(
@@ -389,6 +395,68 @@ try {
   assert.equal(stalePreview.stale, true);
   assert.equal(stalePreview.revision, refreshedPreview.revision);
   pass("失败重编标记预览过期，画布继续显示上次成功的蓝、绿两页");
+
+  // 离线编译只允许使用缓存中的宏包。假引擎用缓存标记文件模拟命中和缺失。
+  const offlineCacheMarker = path.join(
+    cacheDir,
+    "fake-offline-package.sty",
+  );
+  await writeFile(offlineCacheMarker, "cached fixture\n");
+  const engineStatusWithOfflineCache = await page.evaluate(() =>
+    window.wordhub.invoke("latex.engineStatus", undefined),
+  );
+  assert.equal(engineStatusWithOfflineCache.state, "missing");
+  assert.equal(
+    engineStatusWithOfflineCache.cacheBytes,
+    (await stat(offlineCacheMarker)).size,
+  );
+  await setMain(article("%FAKE-OFFLINE-PACKAGE\n%FAKE-PDF-TWO-PAGES"));
+  const offlineHit = await compileViaIpc(
+    page,
+    externalId,
+    "main.tex",
+    true,
+  );
+  assert.equal(offlineHit.status, "succeeded");
+  const offlineHitPreview = await readPdfViaIpc(page, externalId);
+  assert.equal(offlineHitPreview.status, "ready");
+  assert.equal(offlineHitPreview.stale, false);
+  assert.notEqual(offlineHitPreview.revision, refreshedPreview.revision);
+  pass("缓存命中时通过 Electron IPC 以 --only-cached 编译成功，并更新 PDF 快照");
+
+  await rm(offlineCacheMarker, { force: true });
+  const engineStatusWithoutOfflineCache = await page.evaluate(() =>
+    window.wordhub.invoke("latex.engineStatus", undefined),
+  );
+  assert.equal(engineStatusWithoutOfflineCache.cacheBytes, 0);
+  const offlineMiss = await compileViaIpc(
+    page,
+    externalId,
+    "main.tex",
+    true,
+  );
+  assert.equal(offlineMiss.status, "offline-cache-miss");
+  const offlineMissPreview = await readPdfViaIpc(page, externalId);
+  assert.equal(offlineMissPreview.status, "ready");
+  assert.equal(offlineMissPreview.stale, true);
+  assert.equal(offlineMissPreview.revision, offlineHitPreview.revision);
+  assert.equal(offlineMissPreview.lastFailure, "offline-cache-miss");
+  pass("缓存缺失返回 offline-cache-miss，并保留上一份成功 PDF 但标记过期");
+
+  await setMain(article("%FAKE-FAIL"));
+  const offlineFailure = await compileViaIpc(
+    page,
+    externalId,
+    "main.tex",
+    true,
+  );
+  assert.equal(offlineFailure.status, "failed");
+  const offlineFailurePreview = await readPdfViaIpc(page, externalId);
+  assert.equal(offlineFailurePreview.status, "ready");
+  assert.equal(offlineFailurePreview.stale, true);
+  assert.equal(offlineFailurePreview.revision, offlineHitPreview.revision);
+  assert.equal(offlineFailurePreview.lastFailure, "failed");
+  pass("离线编译普通失败后仍保留最后一次成功 PDF 快照");
 
   // 在 CodeMirror 中编辑并保存，再重新打开源文件读回。
   assert.equal(await editor.getAttribute("contenteditable"), "true");
