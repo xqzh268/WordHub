@@ -397,10 +397,7 @@ try {
   pass("失败重编标记预览过期，画布继续显示上次成功的蓝、绿两页");
 
   // 离线编译只允许使用缓存中的宏包。假引擎用缓存标记文件模拟命中和缺失。
-  const offlineCacheMarker = path.join(
-    cacheDir,
-    "fake-offline-package.sty",
-  );
+  const offlineCacheMarker = path.join(cacheDir, "fake-offline-package.sty");
   await writeFile(offlineCacheMarker, "cached fixture\n");
   const engineStatusWithOfflineCache = await page.evaluate(() =>
     window.wordhub.invoke("latex.engineStatus", undefined),
@@ -411,30 +408,22 @@ try {
     (await stat(offlineCacheMarker)).size,
   );
   await setMain(article("%FAKE-OFFLINE-PACKAGE\n%FAKE-PDF-TWO-PAGES"));
-  const offlineHit = await compileViaIpc(
-    page,
-    externalId,
-    "main.tex",
-    true,
-  );
+  const offlineHit = await compileViaIpc(page, externalId, "main.tex", true);
   assert.equal(offlineHit.status, "succeeded");
   const offlineHitPreview = await readPdfViaIpc(page, externalId);
   assert.equal(offlineHitPreview.status, "ready");
   assert.equal(offlineHitPreview.stale, false);
   assert.notEqual(offlineHitPreview.revision, refreshedPreview.revision);
-  pass("缓存命中时通过 Electron IPC 以 --only-cached 编译成功，并更新 PDF 快照");
+  pass(
+    "缓存命中时通过 Electron IPC 以 --only-cached 编译成功，并更新 PDF 快照",
+  );
 
   await rm(offlineCacheMarker, { force: true });
   const engineStatusWithoutOfflineCache = await page.evaluate(() =>
     window.wordhub.invoke("latex.engineStatus", undefined),
   );
   assert.equal(engineStatusWithoutOfflineCache.cacheBytes, 0);
-  const offlineMiss = await compileViaIpc(
-    page,
-    externalId,
-    "main.tex",
-    true,
-  );
+  const offlineMiss = await compileViaIpc(page, externalId, "main.tex", true);
   assert.equal(offlineMiss.status, "offline-cache-miss");
   const offlineMissPreview = await readPdfViaIpc(page, externalId);
   assert.equal(offlineMissPreview.status, "ready");
