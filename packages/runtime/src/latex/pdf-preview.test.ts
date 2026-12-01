@@ -230,11 +230,13 @@ describe("latex.compile PDF 快照生命周期", () => {
     expect(first.status).toBe("ready");
 
     expect(
-      (await service.compile({
-        projectId: "p1",
-        mainFile: "main.tex",
-        onlyCached: true,
-      })).status,
+      (
+        await service.compile({
+          projectId: "p1",
+          mainFile: "main.tex",
+          onlyCached: true,
+        })
+      ).status,
     ).toBe("offline-cache-miss");
     const afterFailure = await service.readPdf("p1");
     expect(afterFailure).toMatchObject({
