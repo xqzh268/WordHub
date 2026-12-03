@@ -1,6 +1,11 @@
 import { readdir, readFile, stat } from "node:fs/promises";
-import { type Actor, type Hash, projectFacts } from "@wordhub/contracts";
-import { CHAPTER_PATH_PREFIX, normalizeChapterPath } from "@wordhub/novel";
+import {
+  type Actor,
+  type Hash,
+  type ProjectKind,
+  projectFacts,
+} from "@wordhub/contracts";
+import { CHAPTER_DIRECTORY, normalizeChapterPath } from "@wordhub/novel";
 import {
   ControlledFileWriter,
   FileConflictError,
@@ -30,11 +35,18 @@ export function projectTools(input: {
   runId: string;
   projectPath: string;
   agent: AgentDefinition;
+  projectKind?: ProjectKind;
+  documentDir?: string;
   /** 写手/编辑节点的目标章路径，由协调器从用户请求确定。 */
   expectedChapterPath?: string;
   event: (type: string, payload: Record<string, unknown>) => string;
   approved: Map<string, string>;
 }) {
+  const projectKind = input.projectKind ?? "novel";
+  const documentDir = normalizeChapterPath(
+    input.documentDir ?? CHAPTER_DIRECTORY,
+  ).replace(/^\/+|\/+$/gu, "");
+  const documentPrefix = `${documentDir}/`;
   const writer = new ControlledFileWriter(
     input.store,
     input.projectId,
@@ -93,226 +105,245 @@ export function projectTools(input: {
     text:
       typeof event.payload.text === "string" ? event.payload.text : undefined,
   });
-  const tools = createBuiltinTools({
-    readDocument: read,
-    readBible: (name) =>
-      read(
-        name === "."
-          ? ".wordhub/bible"
-          : `.wordhub/bible/${bibleRelative(name)}`,
-      ),
-    writeDocument: async (value) => {
-      try {
-        const normalizedPath = normalizeChapterPath(value.path);
-        if (
-          input.expectedChapterPath &&
-          normalizedPath.startsWith(CHAPTER_PATH_PREFIX) &&
-          normalizedPath !== input.expectedChapterPath
-        )
+  const tools = createBuiltinTools(
+    {
+      readDocument: read,
+      readBible: (name) =>
+        read(
+          name === "."
+            ? ".wordhub/bible"
+            : `.wordhub/bible/${bibleRelative(name)}`,
+        ),
+      writeDocument: async (value) => {
+        try {
+          const normalizedPath = normalizeChapterPath(value.path);
+          if (
+            input.expectedChapterPath &&
+            normalizedPath.startsWith(documentPrefix) &&
+            normalizedPath !== input.expectedChapterPath
+          )
+            throw new Error(
+              `本次任务的章节必须写入${input.expectedChapterPath}，不要使用${normalizedPath}。`,
+            );
+          const result = await writer.writeText({
+            relativePath: value.path,
+            content: value.content,
+            expectedHash: value.expectedHash as Hash | null | undefined,
+            sessionId: input.sessionId,
+            runId: input.runId,
+            author,
+            approvedByEventId: input.approved.get(value.path),
+          });
+          input.event("file.updated", {
+            path: value.path,
+            revisionId: result.revision.id,
+            content: value.content,
+          });
+          return {
+            revisionId: result.revision.id,
+            contentHash: result.contentHash,
+          };
+        } catch (error) {
+          if (!(error instanceof FileConflictError)) throw error;
+          const result = await proposal(value);
+          // 给模型一个真实工具错误，不能把候选当成已写入。
           throw new Error(
-            `本次任务的章节必须写入${input.expectedChapterPath}，不要使用${normalizedPath}。`,
+            `${error.message}。Agent内容已保存为候选${result.revisionId}，请通知用户处理冲突。`,
           );
-        const result = await writer.writeText({
-          relativePath: value.path,
-          content: value.content,
-          expectedHash: value.expectedHash as Hash | null | undefined,
-          sessionId: input.sessionId,
-          runId: input.runId,
-          author,
-          approvedByEventId: input.approved.get(value.path),
-        });
-        input.event("file.updated", {
-          path: value.path,
-          revisionId: result.revision.id,
-          content: value.content,
-        });
-        return {
-          revisionId: result.revision.id,
-          contentHash: result.contentHash,
-        };
-      } catch (error) {
-        if (!(error instanceof FileConflictError)) throw error;
-        const result = await proposal(value);
-        // 给模型一个真实工具错误，不能把候选当成已写入。
-        throw new Error(
-          `${error.message}。Agent内容已保存为候选${result.revisionId}，请通知用户处理冲突。`,
-        );
-      }
-    },
-    proposeDocument: proposal,
-    proposeBible: (value) =>
-      proposal(value, `.wordhub/bible/${bibleRelative(value.path)}`),
-    referenceList: async (referenceId) => {
-      if (referenceId) {
-        const meta = await getReference(input.projectPath, referenceId);
-        return {
+        }
+      },
+      proposeDocument: proposal,
+      proposeBible: (value) =>
+        proposal(value, `.wordhub/bible/${bibleRelative(value.path)}`),
+      referenceList: async (referenceId) => {
+        if (referenceId) {
+          const meta = await getReference(input.projectPath, referenceId);
+          return {
+            id: meta.id,
+            title: meta.title,
+            author: meta.author,
+            chapters: meta.chapters.map((chapter) => ({
+              id: chapter.id,
+              title: chapter.title,
+              chars: chapter.chars,
+            })),
+          };
+        }
+        return (await listReferences(input.projectPath)).map((meta) => ({
           id: meta.id,
           title: meta.title,
           author: meta.author,
-          chapters: meta.chapters.map((chapter) => ({
-            id: chapter.id,
-            title: chapter.title,
-            chars: chapter.chars,
-          })),
-        };
-      }
-      return (await listReferences(input.projectPath)).map((meta) => ({
-        id: meta.id,
-        title: meta.title,
-        author: meta.author,
-        format: meta.format,
-        // 作者给资料标的类型、年份、标签和阅读状态，Agent 据此挑该看哪本
-        kind: meta.kind,
-        year: meta.year,
-        tags: meta.tags,
-        status: meta.status,
-        favorite: meta.favorite,
-        chapterCount: meta.chapters.length,
-        totalChars: meta.totalChars,
-      }));
-    },
-    referenceSearch: async (value) =>
-      searchReferences(input.projectPath, value.query, {
-        referenceId: value.referenceId,
-      }),
-    referenceRead: async (value) =>
-      readReferenceChapter(
-        input.projectPath,
-        value.referenceId,
-        value.chapterId,
-        { start: value.start, end: value.end },
-      ),
-    searchHistory: async (query) =>
-      input.store.searchEvents(input.projectId, query).map(summary),
-    getHistory: async (seq) => {
-      const event = input.store
-        .listEvents(input.projectId)
-        .find((event) => event.seq === seq);
-      return event ? summary(event) : undefined;
-    },
-    challengeRaise: async (value) => {
-      await verifyCitations(input.projectPath, value.category, value.citations);
-      const threadId =
-        value.threadId ?? `thread_${input.runId}_${Date.now().toString(36)}`;
-      const alreadyEscalated = input.store
-        .listEvents(input.projectId)
-        .some(
-          (event) =>
-            event.type === "escalation.created" &&
-            (event.payload as Record<string, unknown>).threadId === threadId,
+          format: meta.format,
+          // 作者给资料标的类型、年份、标签和阅读状态，Agent 据此挑该看哪本
+          kind: meta.kind,
+          year: meta.year,
+          tags: meta.tags,
+          status: meta.status,
+          favorite: meta.favorite,
+          chapterCount: meta.chapters.length,
+          totalChars: meta.totalChars,
+        }));
+      },
+      referenceSearch: async (value) =>
+        searchReferences(input.projectPath, value.query, {
+          referenceId: value.referenceId,
+        }),
+      referenceRead: async (value) =>
+        readReferenceChapter(
+          input.projectPath,
+          value.referenceId,
+          value.chapterId,
+          { start: value.start, end: value.end },
+        ),
+      searchHistory: async (query) =>
+        input.store.searchEvents(input.projectId, query).map(summary),
+      getHistory: async (seq) => {
+        const event = input.store
+          .listEvents(input.projectId)
+          .find((event) => event.seq === seq);
+        return event ? summary(event) : undefined;
+      },
+      challengeRaise: async (value) => {
+        await verifyCitations(
+          input.projectPath,
+          value.category,
+          value.citations,
+          {
+            kind: projectKind,
+            documentDir,
+          },
         );
-      if (alreadyEscalated) return { threadId, round: 2 };
-      const round =
-        input.store
+        const threadId =
+          value.threadId ?? `thread_${input.runId}_${Date.now().toString(36)}`;
+        const alreadyEscalated = input.store
+          .listEvents(input.projectId)
+          .some(
+            (event) =>
+              event.type === "escalation.created" &&
+              (event.payload as Record<string, unknown>).threadId === threadId,
+          );
+        if (alreadyEscalated) return { threadId, round: 2 };
+        const round =
+          input.store
+            .listEvents(input.projectId)
+            .filter(
+              (event) =>
+                event.type === "challenge.raise" &&
+                event.payload &&
+                typeof event.payload === "object" &&
+                (event.payload as Record<string, unknown>).threadId ===
+                  threadId,
+            ).length + 1;
+        if (round > 2) {
+          input.event("escalation.created", {
+            threadId,
+            round: 2,
+            reason: "质询已达两轮且仍未解决，请用户裁决。",
+          });
+          return { threadId, round: 2 };
+        }
+        input.event("challenge.raise", { threadId, ...value, round });
+        return { threadId, round };
+      },
+      challengeReply: async (value) => {
+        const alreadyEscalated = input.store
+          .listEvents(input.projectId)
+          .some(
+            (event) =>
+              event.type === "escalation.created" &&
+              (event.payload as Record<string, unknown>).threadId ===
+                value.threadId,
+          );
+        if (alreadyEscalated) return { threadId: value.threadId, round: 2 };
+        const round = input.store
           .listEvents(input.projectId)
           .filter(
             (event) =>
               event.type === "challenge.raise" &&
               event.payload &&
               typeof event.payload === "object" &&
-              (event.payload as Record<string, unknown>).threadId === threadId,
-          ).length + 1;
-      if (round > 2) {
-        input.event("escalation.created", {
-          threadId,
-          round: 2,
-          reason: "质询已达两轮且仍未解决，请用户裁决。",
-        });
-        return { threadId, round: 2 };
-      }
-      input.event("challenge.raise", { threadId, ...value, round });
-      return { threadId, round };
-    },
-    challengeReply: async (value) => {
-      const alreadyEscalated = input.store
-        .listEvents(input.projectId)
-        .some(
-          (event) =>
-            event.type === "escalation.created" &&
-            (event.payload as Record<string, unknown>).threadId ===
-              value.threadId,
-        );
-      if (alreadyEscalated) return { threadId: value.threadId, round: 2 };
-      const round = input.store
-        .listEvents(input.projectId)
-        .filter(
-          (event) =>
-            event.type === "challenge.raise" &&
-            event.payload &&
-            typeof event.payload === "object" &&
-            (event.payload as Record<string, unknown>).threadId ===
-              value.threadId,
-        ).length;
-      if (round >= 2 && value.disposition !== "accept") {
-        input.event("escalation.created", {
-          threadId: value.threadId,
-          round,
-          reason: "质询已达两轮且仍未解决，请用户裁决。",
-        });
+              (event.payload as Record<string, unknown>).threadId ===
+                value.threadId,
+          ).length;
+        if (round >= 2 && value.disposition !== "accept") {
+          input.event("escalation.created", {
+            threadId: value.threadId,
+            round,
+            reason: "质询已达两轮且仍未解决，请用户裁决。",
+          });
+          return { threadId: value.threadId, round };
+        }
+        input.event("challenge.reply", { ...value, round });
+        if (value.disposition === "accept")
+          input.event("challenge.resolved", {
+            threadId: value.threadId,
+            round,
+            resolution: "accepted",
+          });
         return { threadId: value.threadId, round };
-      }
-      input.event("challenge.reply", { ...value, round });
-      if (value.disposition === "accept")
-        input.event("challenge.resolved", {
-          threadId: value.threadId,
-          round,
-          resolution: "accepted",
+      },
+      factPropose: async (value) => {
+        const chapter = normalizeChapterPath(value.chapter);
+        if (!chapter.startsWith(documentPrefix))
+          throw new Error(`事实的出处必须是 ${documentPrefix} 下的文稿文件。`);
+        const isRelation = value.kind === "relation";
+        const object = value.object?.trim();
+        const relation = value.relation?.trim();
+        if (isRelation && (!object || !relation))
+          throw new Error(
+            projectKind === "academic"
+              ? "概念关系必须同时给出 object（另一端概念）和 relation（关系名）。"
+              : "人物关系必须同时给出 object（另一端人物）和 relation（关系名）。",
+          );
+        if (isRelation && object === value.subject.trim())
+          throw new Error(
+            projectKind === "academic"
+              ? "概念关系的两端不能是同一个概念。"
+              : "人物关系的两端不能是同一个人。",
+          );
+        await verifyCitations(
+          input.projectPath,
+          projectKind === "academic" ? "format" : "style",
+          [{ source: chapter, quote: value.quote }],
+          { kind: projectKind, documentDir },
+        );
+        const existing = projectFacts(input.store.listEvents(input.projectId));
+        const same = existing.find(
+          (fact) =>
+            fact.status !== "rejected" &&
+            fact.chapter === chapter &&
+            fact.subject === value.subject &&
+            fact.statement === value.statement &&
+            (fact.object ?? "") === (isRelation ? object : "") &&
+            (fact.relation ?? "") === (isRelation ? relation : ""),
+        );
+        if (same) return { factId: same.id, duplicate: true };
+        const factId = `fact_${input.runId}_${Date.now().toString(36)}_${existing.length}`;
+        // 只有关系事实才带 object / relation，别的类别里多给的字段不入库
+        const { object: _o, relation: _r, ...rest } = value;
+        input.event("fact.proposed", {
+          factId,
+          ...rest,
+          ...(isRelation ? { object, relation } : {}),
+          chapter,
         });
-      return { threadId: value.threadId, round };
+        return { factId };
+      },
+      chapterSummarize: async (value) => {
+        const chapter = normalizeChapterPath(value.chapter);
+        if (!chapter.startsWith(documentPrefix))
+          throw new Error(`摘要的章节必须是 ${documentPrefix} 下的文件。`);
+        input.event("chapter.summary", { chapter, text: value.summary });
+        return { chapter };
+      },
+      questionAsk: async (value) => {
+        const questionId = `question_${input.runId}_${Date.now().toString(36)}`;
+        input.event("question.ask", { questionId, ...value });
+        return { questionId };
+      },
     },
-    factPropose: async (value) => {
-      const chapter = normalizeChapterPath(value.chapter);
-      if (!chapter.startsWith(CHAPTER_PATH_PREFIX))
-        throw new Error(
-          `事实的出处必须是 ${CHAPTER_PATH_PREFIX} 下的章节文件。`,
-        );
-      const isRelation = value.kind === "relation";
-      const object = value.object?.trim();
-      const relation = value.relation?.trim();
-      if (isRelation && (!object || !relation))
-        throw new Error(
-          "人物关系必须同时给出 object（另一端人物）和 relation（关系名）。",
-        );
-      if (isRelation && object === value.subject.trim())
-        throw new Error("人物关系的两端不能是同一个人。");
-      await verifyCitations(input.projectPath, "style", [
-        { source: chapter, quote: value.quote },
-      ]);
-      const existing = projectFacts(input.store.listEvents(input.projectId));
-      const same = existing.find(
-        (fact) =>
-          fact.status !== "rejected" &&
-          fact.chapter === chapter &&
-          fact.subject === value.subject &&
-          fact.statement === value.statement &&
-          (fact.object ?? "") === (isRelation ? object : "") &&
-          (fact.relation ?? "") === (isRelation ? relation : ""),
-      );
-      if (same) return { factId: same.id, duplicate: true };
-      const factId = `fact_${input.runId}_${Date.now().toString(36)}_${existing.length}`;
-      // 只有关系事实才带 object / relation，别的类别里多给的字段不入库
-      const { object: _o, relation: _r, ...rest } = value;
-      input.event("fact.proposed", {
-        factId,
-        ...rest,
-        ...(isRelation ? { object, relation } : {}),
-        chapter,
-      });
-      return { factId };
-    },
-    chapterSummarize: async (value) => {
-      const chapter = normalizeChapterPath(value.chapter);
-      if (!chapter.startsWith(CHAPTER_PATH_PREFIX))
-        throw new Error(`摘要的章节必须是 ${CHAPTER_PATH_PREFIX} 下的文件。`);
-      input.event("chapter.summary", { chapter, text: value.summary });
-      return { chapter };
-    },
-    questionAsk: async (value) => {
-      const questionId = `question_${input.runId}_${Date.now().toString(36)}`;
-      input.event("question.ask", { questionId, ...value });
-      return { questionId };
-    },
-  });
+    { kind: projectKind, documentDir },
+  );
   return {
     tools: tools.filter((tool) => input.agent.tools.includes(tool.name)),
     writer,

@@ -45,12 +45,20 @@ describe("项目类型", () => {
       (await service.store(academic.id)).getProject(academic.id)?.kind,
     ).toBe("academic");
 
-    await expect(service.ensure({ projectId: academic.id })).rejects.toThrow(
-      "学术项目目前尚未开放写作功能",
-    );
-    await expect(service.ensure({ projectPath: folderPath })).rejects.toThrow(
-      "学术项目目前尚未开放写作功能",
-    );
+    await expect(
+      service.ensure({ projectId: academic.id }),
+    ).resolves.toMatchObject({
+      projectId: academic.id,
+      sessionId: academic.sessionId,
+      kind: "academic",
+    });
+    await expect(
+      service.ensure({ projectPath: folderPath }),
+    ).resolves.toMatchObject({
+      projectId: academic.id,
+      sessionId: academic.sessionId,
+      kind: "academic",
+    });
     await expect(
       access(path.join(folderPath, "chapters")),
     ).rejects.toMatchObject({

@@ -22,6 +22,10 @@ extraResources:
     to: packages/novel/agents
   - from: packages/novel/workflows
     to: packages/novel/workflows
+  - from: packages/academic/agents
+    to: packages/academic/agents
+  - from: packages/academic/workflows
+    to: packages/academic/workflows
 
 asar: true
 

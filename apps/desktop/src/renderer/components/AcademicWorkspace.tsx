@@ -1,23 +1,178 @@
+import {
+  ACADEMIC_SCENARIOS,
+  DEFAULT_ACADEMIC_SCENARIO,
+  DEFAULT_MANUSCRIPT_DIR,
+  isAcademicScenario,
+} from "@wordhub/academic";
 import { GraduationCap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import { useWorkbench } from "../state/store";
+import { ChatPane } from "./Chat";
 import { LatexWorkspace } from "./LatexWorkspace";
-import { ProjectControls } from "./ProjectControls";
+import { PaperPane } from "./Paper";
+import { SessionPanel } from "./SessionPanel";
+
+type RightMode = "manuscript" | "latex";
 
 export function AcademicWorkspace() {
   const projectId = useWorkbench((s) => s.project.id);
+  const academicConfig = useWorkbench((s) => s.academicConfig);
+  const updateAcademicConfig = useWorkbench((s) => s.updateAcademicConfig);
+  const [savingScenario, setSavingScenario] = useState(false);
+  const [modeState, setModeState] = useState<{
+    projectId?: string;
+    mode: RightMode;
+    manual: boolean;
+  }>({ projectId, mode: "manuscript", manual: false });
+
+  const rightMode: RightMode =
+    modeState.projectId === projectId ? modeState.mode : "manuscript";
+  const scenario = academicConfig?.scenario ?? DEFAULT_ACADEMIC_SCENARIO;
+  const manuscriptDir = academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR;
+
+  useEffect(() => {
+    if (!projectId || !window.wordhub) return;
+    let canceled = false;
+    setModeState((current) =>
+      current.projectId === projectId
+        ? current
+        : { projectId, mode: "manuscript", manual: false },
+    );
+    void Promise.all([
+      window.wordhub
+        .invoke("chapter.list", { projectId })
+        .catch(() => ({ chapters: [] })),
+      window.wordhub
+        .invoke("latex.files", { projectId })
+        .catch(() => ({ files: [] })),
+    ]).then(([chaptersResult, latexResult]) => {
+      if (canceled) return;
+      const autoMode: RightMode =
+        chaptersResult.chapters.length === 0 && latexResult.files.length > 0
+          ? "latex"
+          : "manuscript";
+      setModeState((current) => {
+        if (current.projectId === projectId && current.manual) return current;
+        return { projectId, mode: autoMode, manual: false };
+      });
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [projectId]);
+
+  const selectMode = (mode: RightMode) => {
+    setModeState({ projectId, mode, manual: true });
+  };
+
+  const onScenarioChange = async (value: string) => {
+    if (!isAcademicScenario(value) || savingScenario) return;
+    setSavingScenario(true);
+    try {
+      await updateAcademicConfig({ scenario: value });
+    } finally {
+      setSavingScenario(false);
+    }
+  };
+
   return (
-    <div className="page" data-testid="academic-workspace">
-      <div className="page-inner academic-workspace-inner">
-        <span className="coming-icon">
-          <GraduationCap size={26} strokeWidth={1.25} aria-hidden="true" />
-        </span>
-        <h1>学术写作</h1>
-        <p className="lead">打开项目文件，选择主文件并检查编译结果。</p>
-        {projectId && <LatexWorkspace key={projectId} projectId={projectId} />}
-        <div className="academic-project-controls">
-          <ProjectControls />
-        </div>
-      </div>
+    <div className="academic-workspace-shell" data-testid="academic-workspace">
+      <Group orientation="horizontal" className="workspace">
+        <Panel
+          defaultSize={232}
+          minSize={200}
+          maxSize={300}
+          groupResizeBehavior="preserve-pixel-size"
+          className="panel-sessions"
+        >
+          <SessionPanel />
+        </Panel>
+        <Separator className="sep" />
+        <Panel
+          defaultSize={470}
+          minSize={360}
+          maxSize={640}
+          groupResizeBehavior="preserve-pixel-size"
+          className="panel-chat"
+        >
+          <ChatPane />
+        </Panel>
+        <Separator className="sep" />
+        <Panel minSize={380} className="panel-paper">
+          <div className="academic-right-pane">
+            <header className="academic-toolbar">
+              <div className="academic-toolbar-meta">
+                <GraduationCap size={15} strokeWidth={1.6} aria-hidden="true" />
+                <select
+                  className="academic-scenario-select"
+                  data-testid="academic-scenario-select"
+                  aria-label="学术写作场景"
+                  value={scenario}
+                  disabled={!projectId || savingScenario}
+                  onChange={(event) =>
+                    void onScenarioChange(event.target.value)
+                  }
+                >
+                  {ACADEMIC_SCENARIOS.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  className="academic-dir-badge"
+                  data-testid="academic-manuscript-dir"
+                  title={`受控文稿目录：${manuscriptDir}/`}
+                >
+                  文稿：{manuscriptDir}/
+                </span>
+              </div>
+              <div
+                className="seg academic-mode-seg"
+                role="group"
+                aria-label="右侧工作台模式"
+              >
+                <button
+                  type="button"
+                  className={rightMode === "manuscript" ? "active" : ""}
+                  aria-pressed={rightMode === "manuscript"}
+                  data-testid="academic-mode-manuscript"
+                  onClick={() => selectMode("manuscript")}
+                >
+                  {rightMode === "manuscript" && (
+                    <span className="seg-pill" aria-hidden="true" />
+                  )}
+                  <span>文稿</span>
+                </button>
+                <button
+                  type="button"
+                  className={rightMode === "latex" ? "active" : ""}
+                  aria-pressed={rightMode === "latex"}
+                  data-testid="academic-mode-latex"
+                  onClick={() => selectMode("latex")}
+                >
+                  {rightMode === "latex" && (
+                    <span className="seg-pill" aria-hidden="true" />
+                  )}
+                  <span>LaTeX</span>
+                </button>
+              </div>
+            </header>
+            <div className="academic-right-body">
+              {rightMode === "manuscript" ? (
+                <PaperPane />
+              ) : (
+                <div className="academic-latex-host">
+                  {projectId && (
+                    <LatexWorkspace key={projectId} projectId={projectId} />
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </Panel>
+      </Group>
     </div>
   );
 }

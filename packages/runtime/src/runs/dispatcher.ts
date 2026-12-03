@@ -1,10 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { isEditableDocumentPath } from "@wordhub/academic";
 import {
+  CHAPTER_DIRECTORY,
   CHAPTER_PATH_PREFIX,
   isEditableChapterPath,
   normalizeChapterPath,
 } from "@wordhub/novel";
+import { loadAcademicConfig, saveAcademicConfig } from "../academic/config.js";
 import {
   STYLE_SAMPLES_FILE,
   STYLE_SAMPLE_LIMITS,
@@ -37,9 +40,7 @@ import {
 import type { ReferenceMeta } from "../references/types.js";
 import { contentHash } from "@wordhub/store";
 import {
-  FORM_TOOLS,
-  READ_SCOPE_CHOICES,
-  WRITE_SCOPE_CHOICES,
+  agentCatalogFor,
   deleteProjectAgent,
   readProjectAgentForm,
   saveProjectAgent,
@@ -124,12 +125,22 @@ type DispatcherDeps = {
   latex: LatexService;
 };
 
-/** 渲染端的写入/撤销只允许落在 chapters/ 下的 Markdown 文件，不能借此改设定、偏好等其他项目文件。 */
-export function assertChapterPath(relativePath: string): void {
-  if (!isEditableChapterPath(relativePath))
-    throw new Error(
-      `只能编辑 ${CHAPTER_PATH_PREFIX} 下的 Markdown 章节：${relativePath}`,
-    );
+/** 渲染端的写入/撤销只允许落在受控文稿目录下的 Markdown 文件，不能借此改设定、代码或偏好等其他项目文件。 */
+export function assertChapterPath(
+  relativePath: string,
+  directory = CHAPTER_DIRECTORY,
+): void {
+  const ok =
+    directory === CHAPTER_DIRECTORY
+      ? isEditableChapterPath(relativePath)
+      : isEditableDocumentPath(relativePath, directory);
+  if (!ok) {
+    const prefix =
+      directory === CHAPTER_DIRECTORY
+        ? CHAPTER_PATH_PREFIX
+        : `${normalizeChapterPath(directory).replace(/^\/+|\/+$/gu, "")}/`;
+    throw new Error(`只能编辑 ${prefix} 下的 Markdown 章节：${relativePath}`);
+  }
 }
 
 /** 给界面的元数据：不带原件哈希，封面只告诉有没有。 */
@@ -185,12 +196,25 @@ export function createRequestHandler(deps: DispatcherDeps) {
     resumeRun,
     latex,
   } = deps;
-  const chapterFolder = (projectId: string): string => {
+  const projectRecord = (projectId: string) => {
     const project = projectService
       .recent()
       .find((item) => item.id === projectId);
     if (!project) throw new Error("项目不存在");
-    return project.folderPath;
+    return project;
+  };
+  const chapterFolder = (projectId: string): string =>
+    projectRecord(projectId).folderPath;
+  const documentDirFor = async (projectId: string): Promise<string> => {
+    const project = projectRecord(projectId);
+    if (project.kind !== "academic") return CHAPTER_DIRECTORY;
+    return (await loadAcademicConfig(project.folderPath)).manuscriptDir;
+  };
+  const documentDirForFolder = async (folderPath?: string): Promise<string> => {
+    if (!folderPath) return CHAPTER_DIRECTORY;
+    const kind = await modelSettings.projectKindFor(folderPath);
+    if (kind !== "academic") return CHAPTER_DIRECTORY;
+    return (await loadAcademicConfig(folderPath)).manuscriptDir;
   };
   const options = { storageRoot };
   async function handle(request: RuntimeRequest): Promise<void> {
@@ -249,16 +273,18 @@ export function createRequestHandler(deps: DispatcherDeps) {
       }
       if (request.type === "chapter.list") {
         const folder = chapterFolder(request.projectId);
+        const dir = await documentDirFor(request.projectId);
         sendResponse(request.requestId, {
-          chapters: await listChapters(folder),
+          chapters: await listChapters(folder, dir),
         });
         return;
       }
       if (request.type === "chapter.read") {
         const folder = chapterFolder(request.projectId);
+        const dir = await documentDirFor(request.projectId);
         sendResponse(
           request.requestId,
-          await readChapter(folder, request.path),
+          await readChapter(folder, request.path, dir),
         );
         return;
       }
@@ -482,39 +508,57 @@ export function createRequestHandler(deps: DispatcherDeps) {
         return;
       }
       if (request.type === "agent.catalog") {
-        sendResponse(request.requestId, {
-          tools: [...FORM_TOOLS],
-          writeScopes: [...WRITE_SCOPE_CHOICES],
-          readScopes: [...READ_SCOPE_CHOICES],
-        });
+        const projectKind = await modelSettings.projectKindFor(
+          request.projectPath,
+        );
+        const documentDir = await documentDirForFolder(request.projectPath);
+        sendResponse(
+          request.requestId,
+          agentCatalogFor(projectKind, documentDir),
+        );
         return;
       }
       if (request.type === "agent.get") {
+        const builtinRoot = await modelSettings.agentRootFor(
+          request.projectPath,
+        );
         sendResponse(
           request.requestId,
           await readProjectAgentForm(
             request.projectPath,
-            modelSettings.agentRoot,
+            builtinRoot,
             request.name,
           ),
         );
         return;
       }
       if (request.type === "agent.save") {
+        const projectKind = await modelSettings.projectKindFor(
+          request.projectPath,
+        );
+        const documentDir = await documentDirForFolder(request.projectPath);
+        const builtinRoot = await modelSettings.agentRootFor(
+          request.projectPath,
+        );
         const saved = await saveProjectAgent({
           projectPath: request.projectPath,
-          builtinRoot: modelSettings.agentRoot,
+          builtinRoot,
           config: await modelSettings.config(request.projectPath),
           input: request.agent,
           mode: request.mode,
+          projectKind,
+          documentDir,
         });
         sendResponse(request.requestId, { name: saved.name });
         return;
       }
       if (request.type === "agent.delete") {
+        const builtinRoot = await modelSettings.agentRootFor(
+          request.projectPath,
+        );
         await deleteProjectAgent(
           request.projectPath,
-          modelSettings.agentRoot,
+          builtinRoot,
           request.name,
         );
         sendResponse(request.requestId, { deleted: true });
@@ -531,13 +575,23 @@ export function createRequestHandler(deps: DispatcherDeps) {
         const {
           type: _type,
           requestId: _requestId,
+          projectId,
           ...exportRequest
         } = request;
-        sendResponse(request.requestId, await exportChapters(exportRequest));
+        const directory =
+          exportRequest.directory ??
+          (projectId
+            ? await documentDirFor(projectId)
+            : await documentDirForFolder(exportRequest.folder));
+        sendResponse(
+          request.requestId,
+          await exportChapters({ ...exportRequest, directory }),
+        );
         return;
       }
       if (request.type === "chapter.write") {
-        assertChapterPath(request.path);
+        const dir = await documentDirFor(request.projectId);
+        assertChapterPath(request.path, dir);
         const store = await recoverProjectFiles(request.projectId);
         const result = await new ControlledFileWriter(
           store,
@@ -554,7 +608,8 @@ export function createRequestHandler(deps: DispatcherDeps) {
         return;
       }
       if (request.type === "chapter.undo") {
-        assertChapterPath(request.path);
+        const dir = await documentDirFor(request.projectId);
+        assertChapterPath(request.path, dir);
         const store = await recoverProjectFiles(request.projectId);
         const result = await new ControlledFileWriter(
           store,
@@ -584,16 +639,21 @@ export function createRequestHandler(deps: DispatcherDeps) {
       }
       if (request.type === "chapter.watch") {
         const folder = chapterFolder(request.projectId);
+        const dir = await documentDirFor(request.projectId);
         for (const stop of chapterWatchers.values()) stop();
         chapterWatchers.clear();
         chapterWatchers.set(
           request.projectId,
-          watchChapters(folder, (chapters) =>
-            post({
-              type: "chapters.changed",
-              projectId: request.projectId,
-              chapters,
-            }),
+          watchChapters(
+            folder,
+            (chapters) =>
+              post({
+                type: "chapters.changed",
+                projectId: request.projectId,
+                chapters,
+              }),
+            800,
+            dir,
           ),
         );
         sendResponse(request.requestId, { watching: true });
@@ -854,6 +914,54 @@ export function createRequestHandler(deps: DispatcherDeps) {
       }
       if (request.type === "latex.abort") {
         sendResponse(request.requestId, latex.abort(request.projectId));
+        return;
+      }
+      if (request.type === "academic.getConfig") {
+        const project = projectRecord(request.projectId);
+        sendResponse(
+          request.requestId,
+          await loadAcademicConfig(project.folderPath),
+        );
+        return;
+      }
+      if (request.type === "academic.setConfig") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目可以修改学术配置");
+        const previous = await loadAcademicConfig(project.folderPath);
+        const updated = await saveAcademicConfig(
+          project.folderPath,
+          request.patch,
+        );
+        if (previous.manuscriptDir !== updated.manuscriptDir) {
+          const existingWatcher = chapterWatchers.get(request.projectId);
+          if (existingWatcher) {
+            existingWatcher();
+            chapterWatchers.set(
+              request.projectId,
+              watchChapters(
+                project.folderPath,
+                (chapters) =>
+                  post({
+                    type: "chapters.changed",
+                    projectId: request.projectId,
+                    chapters,
+                  }),
+                800,
+                updated.manuscriptDir,
+              ),
+            );
+          }
+          post({
+            type: "chapters.changed",
+            projectId: request.projectId,
+            chapters: await listChapters(
+              project.folderPath,
+              updated.manuscriptDir,
+            ),
+          });
+        }
+        sendResponse(request.requestId, updated);
         return;
       }
       if (request.type === "settings.fetchModels") {

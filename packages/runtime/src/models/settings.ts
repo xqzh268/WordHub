@@ -1,5 +1,12 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { DEFAULT_MANUSCRIPT_DIR, manuscriptGlob } from "@wordhub/academic";
+import {
+  DEFAULT_PROJECT_KIND,
+  isProjectKind,
+  type ProjectKind,
+} from "@wordhub/contracts";
+import { loadAcademicConfig } from "../academic/config.js";
 import { AgentRegistry } from "../agents/registry.js";
 import type { ProjectService } from "../projects/service.js";
 import type {
@@ -48,14 +55,48 @@ export function builtinModelConfig(): ModelConfig {
     ],
   };
 }
+export type BuiltinAgentRoots = string | Record<ProjectKind, string>;
+
+const normalizeFolder = (folder: string): string =>
+  process.platform === "win32"
+    ? path.resolve(folder).toLowerCase()
+    : path.resolve(folder);
+
 export class ModelSettings {
+  private readonly builtinRoots: Record<ProjectKind, string>;
   constructor(
     private readonly projects: ProjectService,
-    private readonly builtinRoot: string,
-  ) {}
-  /** 内置 Agent 目录，自建 Agent 校验重名时用。 */
+    builtinRoot: BuiltinAgentRoots,
+  ) {
+    this.builtinRoots =
+      typeof builtinRoot === "string"
+        ? { novel: builtinRoot, academic: builtinRoot }
+        : builtinRoot;
+  }
+  /** 默认（小说）内置 Agent 目录，兼容未传项目路径的旧调用方。 */
   get agentRoot(): string {
-    return this.builtinRoot;
+    return this.builtinRoots.novel;
+  }
+  async projectKindFor(projectPath?: string): Promise<ProjectKind> {
+    if (!projectPath) return DEFAULT_PROJECT_KIND;
+    const normalized = normalizeFolder(projectPath);
+    const indexed = this.projects
+      .recent()
+      .find((record) => normalizeFolder(record.folderPath) === normalized);
+    if (indexed) return indexed.kind;
+    const descriptor = await readFile(
+      path.join(projectPath, ".wordhub/project.json"),
+      "utf8",
+    )
+      .then((text) => JSON.parse(text) as { kind?: unknown })
+      .catch(() => undefined);
+    return isProjectKind(descriptor?.kind)
+      ? descriptor.kind
+      : DEFAULT_PROJECT_KIND;
+  }
+  async agentRootFor(projectPath?: string): Promise<string> {
+    const kind = await this.projectKindFor(projectPath);
+    return this.builtinRoots[kind];
   }
   private get globalFile(): string {
     return path.join(this.projects.storageRoot, "models.json");
@@ -214,12 +255,26 @@ export class ModelSettings {
       });
   }
   async definitions(projectPath?: string) {
-    const registry = new AgentRegistry(this.builtinRoot);
+    const kind = await this.projectKindFor(projectPath);
+    const registry = new AgentRegistry(this.builtinRoots[kind]);
     const definitions = await registry.load(projectPath);
     const global = await this.overrides();
     const project = projectPath ? await this.overrides(projectPath) : {};
+    const defaultManuscriptGlob = manuscriptGlob(DEFAULT_MANUSCRIPT_DIR);
+    const targetManuscriptGlob =
+      kind === "academic" && projectPath
+        ? manuscriptGlob((await loadAcademicConfig(projectPath)).manuscriptDir)
+        : defaultManuscriptGlob;
     const configured = [...definitions.values()].map((definition) => ({
       ...definition,
+      writeScopes:
+        kind === "academic" &&
+        targetManuscriptGlob !== defaultManuscriptGlob &&
+        definition.writeScopes?.length
+          ? definition.writeScopes.map((scope) =>
+              scope === defaultManuscriptGlob ? targetManuscriptGlob : scope,
+            )
+          : definition.writeScopes,
       model:
         project[definition.name] ?? global[definition.name] ?? definition.model,
     }));

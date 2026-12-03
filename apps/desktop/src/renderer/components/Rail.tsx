@@ -49,11 +49,15 @@ export function Rail() {
     </button>
   );
 
+  const topItems = TOP.map((entry) =>
+    academic && entry.view === "graph"
+      ? { ...entry, label: "概念图谱" }
+      : entry,
+  );
+
   return (
     <nav className="rail" aria-label="主导航">
-      <div className="rail-group">
-        {TOP.filter(({ view }) => !academic || view === "workspace").map(item)}
-      </div>
+      <div className="rail-group">{topItems.map(item)}</div>
       <div className="rail-group">
         {item({ view: "settings", label: "设置", Icon: Settings2 })}
       </div>

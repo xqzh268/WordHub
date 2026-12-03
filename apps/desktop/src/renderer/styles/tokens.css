@@ -32,6 +32,7 @@
 
   /* Agent 身份色：矿物颜料系，低饱和 */
   --agent-planner: #4F6D8A;   /* 黛蓝·纲领 */
+  --agent-researcher: #2F7F86;/* 石青·调研 */
   --agent-writer: #A0703C;    /* 赭石·写手 */
   --agent-editor: #5E7D62;    /* 松绿·编辑 */
   --agent-reviewer: #B0473A;  /* 朱砂·评审 */

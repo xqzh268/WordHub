@@ -1,3 +1,5 @@
+import { ACADEMIC_PROJECT_TYPE, manuscriptGlob } from "@wordhub/academic";
+import type { ProjectKind } from "@wordhub/contracts";
 import { CHAPTER_GLOB, NOVEL_PROJECT_TYPE } from "@wordhub/novel";
 import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -32,11 +34,32 @@ const WRITE_TOOLS = new Set(["doc.write", "doc.propose", "bible.propose"]);
 export const WRITE_SCOPE_CHOICES = [CHAPTER_GLOB, ".wordhub/bible/**"] as const;
 export const READ_SCOPE_CHOICES = NOVEL_PROJECT_TYPE.readScopes;
 
-const RESERVED_NAMES = new Set<string>([
-  NOVEL_PROJECT_TYPE.rolePack.coordinator,
-  ...NOVEL_PROJECT_TYPE.rolePack.collaborators,
-  NOVEL_PROJECT_TYPE.workflows.collaboration,
-]);
+export function agentCatalogFor(
+  projectKind: ProjectKind = "novel",
+  documentDir?: string,
+): { tools: string[]; writeScopes: string[]; readScopes: string[] } {
+  const docGlob =
+    projectKind === "academic" ? manuscriptGlob(documentDir) : CHAPTER_GLOB;
+  return {
+    tools: [...FORM_TOOLS],
+    writeScopes: [docGlob, ".wordhub/bible/**"],
+    readScopes:
+      projectKind === "academic"
+        ? [...ACADEMIC_PROJECT_TYPE.readScopes]
+        : [...NOVEL_PROJECT_TYPE.readScopes],
+  };
+}
+
+function reservedNamesFor(projectKind: ProjectKind = "novel"): Set<string> {
+  const type =
+    projectKind === "academic" ? ACADEMIC_PROJECT_TYPE : NOVEL_PROJECT_TYPE;
+  return new Set<string>([
+    type.rolePack.coordinator,
+    ...type.rolePack.collaborators,
+    type.workflows.collaboration,
+  ]);
+}
+
 const NAME_PATTERN = /^[a-z][a-z0-9-]{1,63}$/u;
 const COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/u;
 
@@ -79,6 +102,8 @@ export type AgentFormContext = {
   config: ModelConfig;
   /** 已存在的其他 Agent（内置+项目）的 name 与 displayName，用于查重 */
   others: Array<{ name: string; displayName: string }>;
+  projectKind?: ProjectKind;
+  documentDir?: string;
 };
 
 /** 校验表单；通过则返回规整后的 frontmatter 与提示词。 */
@@ -86,10 +111,14 @@ export function validateAgentForm(
   input: AgentFormInput,
   context: AgentFormContext,
 ): { frontmatter: AgentFrontmatter; prompt: string } {
+  const projectKind = context.projectKind ?? "novel";
+  const catalog = agentCatalogFor(projectKind, context.documentDir);
+  const docGlob = catalog.writeScopes[0] ?? CHAPTER_GLOB;
+  const reservedNames = reservedNamesFor(projectKind);
   const name = input.name.trim();
   if (!NAME_PATTERN.test(name))
     fail("标识只能用小写英文字母、数字和连字符，以字母开头，至少 2 个字符");
-  if (RESERVED_NAMES.has(name)) fail(`标识 ${name} 是内置 Agent，请换一个`);
+  if (reservedNames.has(name)) fail(`标识 ${name} 是内置 Agent，请换一个`);
   const displayName = input.displayName.trim();
   if (!displayName || displayName.length > 12) fail("显示名需要 1–12 个字");
   if (
@@ -125,7 +154,7 @@ export function validateAgentForm(
   const writeTools = tools.filter((tool) => WRITE_TOOLS.has(tool));
   const writeScopes = [...new Set(input.writeScopes)];
   const badScopes = writeScopes.filter(
-    (scope) => !(WRITE_SCOPE_CHOICES as readonly string[]).includes(scope),
+    (scope) => !catalog.writeScopes.includes(scope),
   );
   if (badScopes.length) fail(`不支持的写入范围：${badScopes.join("、")}`);
   if (input.write === "none") {
@@ -145,13 +174,17 @@ export function validateAgentForm(
       fail("使用 bible.propose 需要选择写入范围“设定集”");
     if (
       (tools.includes("doc.write") || tools.includes("doc.propose")) &&
-      !writeScopes.includes(CHAPTER_GLOB)
+      !writeScopes.includes(docGlob)
     )
-      fail("使用 doc.write / doc.propose 需要选择写入范围“章节”");
+      fail(
+        projectKind === "academic"
+          ? "使用 doc.write / doc.propose 需要选择写入范围“文稿目录”"
+          : "使用 doc.write / doc.propose 需要选择写入范围“章节”",
+      );
   }
   const readScopes = [...new Set(input.readScopes)];
   const badRead = readScopes.filter(
-    (scope) => !(READ_SCOPE_CHOICES as readonly string[]).includes(scope),
+    (scope) => !catalog.readScopes.includes(scope),
   );
   if (badRead.length) fail(`不支持的读取范围：${badRead.join("、")}`);
   if (
@@ -253,6 +286,8 @@ export type SaveAgentOptions = {
   config: ModelConfig;
   input: AgentFormInput;
   mode: "create" | "update";
+  projectKind?: ProjectKind;
+  documentDir?: string;
 };
 
 /** 创建或更新项目级 Agent；写入前先按真实解析器校验，保证保存出去的文件一定能被加载。 */
@@ -281,6 +316,8 @@ export async function saveProjectAgent(
   const { frontmatter, prompt } = validateAgentForm(input, {
     config: options.config,
     others,
+    projectKind: options.projectKind,
+    documentDir: options.documentDir,
   });
   const markdown = renderAgentMarkdown(frontmatter, prompt);
   // 与加载时同一个解析器：能解析、字段完全一致才写盘

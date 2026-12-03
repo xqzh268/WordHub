@@ -1,8 +1,11 @@
-// 通过真实 Electron 界面创建和打开项目。只替换系统文件夹对话框，后台使用 mock 模式。
+// 通过真实 Electron 界面创建和打开小说与学术项目，验证多 Agent 学术三栏工作台、
+// 场景配置持久化、受控文稿目录（manuscript/）写入隔离、LaTeX 切换、以及小说/旧项目兼容。
+// 只替换系统文件夹对话框，后台使用 mock 模式。
 import assert from "node:assert/strict";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -25,6 +28,8 @@ const legacyId = "project_legacy";
 const legacyText = "旧项目的正文可以继续阅读和编辑。";
 const descriptorPath = (folder) =>
   path.join(folder, ".wordhub", "project.json");
+const academicConfigPath = (folder) =>
+  path.join(folder, ".wordhub", "academic.json");
 
 const {
   ELECTRON_RUN_AS_NODE,
@@ -33,6 +38,23 @@ const {
   WORDHUB_DEMO: _demo,
   ...env
 } = process.env;
+
+async function pollUntil(check, label, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(
+    `等待超时（${timeoutMs}ms）：${label}${lastError ? `（${lastError}）` : ""}`,
+  );
+}
 
 let app;
 async function launch() {
@@ -44,12 +66,16 @@ async function launch() {
   });
   const page = await app.firstWindow({ timeout: 15000 });
   page.setDefaultTimeout(15000);
-  await page.waitForFunction(
-    async () =>
-      (await window.wordhub?.invoke("workspace.getSnapshot", undefined))
-        ?.worker === "ready",
-    null,
-    { polling: 100 },
+  await pollUntil(
+    () =>
+      page.evaluate(async () => {
+        const snap = await window.wordhub?.invoke(
+          "workspace.getSnapshot",
+          undefined,
+        );
+        return snap?.worker === "ready";
+      }),
+    "worker ready",
   );
   return page;
 }
@@ -80,6 +106,7 @@ async function expectProject(page, folder, kind) {
   assert.equal(snapshot.linkedFolder, folder);
   assert.equal(snapshot.projectKind, kind);
   assert.ok(snapshot.projectId, "项目快照应有 ID");
+  assert.ok(snapshot.activeSessionId, "项目快照应有会话 ID");
   return snapshot.projectId;
 }
 
@@ -100,19 +127,39 @@ async function createProject(page, folder, kind) {
 
 async function expectAcademicWorkspace(page) {
   const workspace = page.getByTestId("academic-workspace");
-  await workspace.getByRole("heading", { name: "学术写作" }).waitFor();
-  await workspace
-    .getByRole("complementary", { name: "LaTeX 文件树" })
-    .waitFor();
-  await workspace.getByTestId("latex-compile").waitFor();
-  assert.equal(await page.getByTestId("composer-input").count(), 0);
-  assert.equal(await page.getByTestId("paper-sheet").count(), 0);
+  await workspace.waitFor();
+  await workspace.getByTestId("composer-input").waitFor();
+  await workspace.getByTestId("academic-scenario-select").waitFor();
+  await workspace.getByTestId("academic-mode-manuscript").waitFor();
+  await workspace.getByTestId("academic-mode-latex").waitFor();
+  for (const agentId of [
+    "planner",
+    "researcher",
+    "writer",
+    "editor",
+    "reviewer",
+    "observer",
+  ]) {
+    await workspace.getByTestId(`agent-${agentId}`).waitFor();
+  }
+  assert.match(
+    await workspace.getByTestId("agent-researcher").innerText(),
+    /调研/u,
+  );
+  assert.match(
+    await workspace.getByTestId("agent-observer").innerText(),
+    /记录员/u,
+  );
+  await page.getByTestId("rail-references").waitFor();
+  await page.getByTestId("rail-graph").waitFor();
 }
 
 async function expectNovelWorkspace(page) {
   await page.getByTestId("paper-sheet").waitFor();
   await page.getByTestId("composer-input").waitFor();
   assert.equal(await page.getByTestId("academic-workspace").count(), 0);
+  assert.equal(await page.getByTestId("agent-researcher").count(), 0);
+  assert.match(await page.getByTestId("agent-observer").innerText(), /史官/u);
 }
 
 try {
@@ -146,36 +193,116 @@ try {
   const academicId = await createProject(page, academic, "academic");
   assert.notEqual(academicId, novelId);
   await expectAcademicWorkspace(page);
-  console.log("PASS  界面新建学术项目，显示 LaTeX 工作台并持久化 academic");
+  await page.getByTestId("paper-sheet").waitFor();
+  assert.equal(
+    await page.getByTestId("academic-scenario-select").inputValue(),
+    "thesis",
+  );
+  assert.match(
+    await page.getByTestId("academic-manuscript-dir").innerText(),
+    /manuscript\//u,
+  );
+  console.log("PASS  界面新建学术项目，打开多 Agent 三栏工作台与六角色");
 
-  await assert.rejects(
-    page.evaluate(
-      (projectId) => window.wordhub.invoke("chapter.list", { projectId }),
-      academicId,
-    ),
-    /学术写作工作台尚未开放/u,
+  // 切换场景并确认写入 .wordhub/academic.json
+  await page.getByTestId("academic-scenario-select").selectOption("patent");
+  await pollUntil(
+    () =>
+      page.evaluate(
+        async (id) =>
+          (await window.wordhub.invoke("academic.getConfig", { projectId: id }))
+            ?.scenario === "patent",
+        academicId,
+      ),
+    "academic scenario persisted",
+  );
+  const persistedConfig = JSON.parse(
+    await readFile(academicConfigPath(academic), "utf8"),
+  );
+  assert.equal(persistedConfig.scenario, "patent");
+  assert.equal(persistedConfig.manuscriptDir, "manuscript");
+  console.log("PASS  学术场景切换已持久化到 .wordhub/academic.json");
+
+  // 切换右侧模式：文稿 <-> LaTeX
+  await page.getByTestId("academic-mode-latex").click();
+  await page.getByRole("complementary", { name: "LaTeX 文件树" }).waitFor();
+  await page.getByTestId("latex-compile").waitFor();
+  await page.getByTestId("academic-mode-manuscript").click();
+  await page.getByTestId("paper-sheet").waitFor();
+  console.log("PASS  学术右栏可在文稿与 LaTeX 模式间自由切换");
+
+  // 参考库与概念图谱对学术项目开放
+  await page.getByTestId("rail-references").click();
+  await page.getByTestId("rail-graph").click();
+  await page.getByTestId("rail-workspace").click();
+  await expectAcademicWorkspace(page);
+  console.log("PASS  学术项目可正常访问参考库与概念图谱");
+
+  // 发起 mock 学术协作写入：确认写入 manuscript/ 且不创建 chapters/
+  await page.getByTestId("composer-input").fill("起草第一章绪论");
+  await page.getByTestId("send").click();
+  await pollUntil(
+    () =>
+      page.evaluate(async (id) => {
+        const list = await window.wordhub.invoke("chapter.list", {
+          projectId: id,
+        });
+        return list.chapters.length > 0;
+      }, academicId),
+    "academic manuscript written",
+  );
+  const manuscriptFiles = await readdir(path.join(academic, "manuscript"));
+  assert.ok(
+    manuscriptFiles.some((name) => name.endsWith(".md")),
+    "学术写作应将文稿写入 manuscript/",
   );
   await assert.rejects(stat(path.join(academic, "chapters")), {
     code: "ENOENT",
   });
-  console.log("PASS  学术项目拒绝小说章节 IPC，项目目录未创建 chapters");
+  await page
+    .getByTestId("paper-reading")
+    .getByText("模拟模式的学术章节正文")
+    .waitFor();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="worker-status"]')
+        ?.textContent?.includes("待命"),
+    null,
+    { timeout: 15000 },
+  );
+  console.log(
+    "PASS  学术多 Agent 写入 manuscript/ 并在纸面显示，未创建 chapters/",
+  );
 
+  // 重启后恢复同一个学术项目、场景与文稿
   page = await restart();
   assert.equal(await expectProject(page, academic, "academic"), academicId);
   await expectAcademicWorkspace(page);
-  console.log("PASS  重开应用后恢复同一个学术项目和 LaTeX 工作台");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="academic-scenario-select"]')
+        ?.value === "patent",
+  );
+  await page.getByTestId("paper-reading").waitFor();
+  console.log("PASS  重开应用后恢复同一学术项目、场景与已写文稿");
 
+  // 学术项目进入设置页可看到六角色模型分配并返回工作区
   await page.getByTestId("rail-settings").click();
-  await page.getByTestId("settings").waitFor();
+  const settings = page.getByTestId("settings");
+  await settings.waitFor();
+  await settings.getByText("调研", { exact: true }).waitFor();
+  await settings.getByText("记录员", { exact: true }).waitFor();
   await page.getByTestId("rail-workspace").click();
   await expectAcademicWorkspace(page);
-  console.log("PASS  学术项目可进入设置并返回工作区");
+  console.log("PASS  学术项目设置页显示六角色模型配置并可返回工作区");
 
+  // 切回小说项目
   await stubFolderDialog(novel);
   await page.getByTestId("project-card").click();
   assert.equal(await expectProject(page, novel, "novel"), novelId);
   await expectNovelWorkspace(page);
-  console.log("PASS  从学术项目重新打开小说，恢复同一项目的聊天和纸面");
+  console.log("PASS  从学术项目重新打开小说，恢复五角色与小说工作台");
 
   page = await restart();
   assert.equal(await expectProject(page, novel, "novel"), novelId);

@@ -14,6 +14,7 @@ import { agentById } from "../lib/agents";
 import { ExportPanel } from "./ExportPanel";
 import { formatUpdated, neighborChapter } from "../state/chapters";
 import { FACT_KIND_LABELS, type NovelFact } from "@wordhub/contracts";
+import { DEFAULT_MANUSCRIPT_DIR, documentPathLabel } from "@wordhub/academic";
 import { CHAPTER_DIRECTORY, chapterPathLabel } from "@wordhub/novel";
 import { useWorkbench } from "../state/store";
 import type { PaperTab } from "../state/types";
@@ -37,6 +38,11 @@ export function PaperPane() {
   const setTab = useWorkbench((s) => s.setPaperTab);
   const paper = useWorkbench((s) => s.paper);
   const project = useWorkbench((s) => s.project.name);
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const manuscriptDir = useWorkbench(
+    (s) => s.academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR,
+  );
+  const documentDir = academic ? manuscriptDir : CHAPTER_DIRECTORY;
   const demo = useWorkbench((s) => s.demo);
   const chapters = useWorkbench((s) => s.chapters);
   const activeChapter = useWorkbench((s) => s.activeChapter);
@@ -97,7 +103,7 @@ export function PaperPane() {
               </span>
             </>
           ) : (
-            <span>尚无章节</span>
+            <span>{academic ? "尚无文稿" : "尚无章节"}</span>
           )}
         </div>
       </header>
@@ -138,7 +144,11 @@ export function PaperPane() {
             className={`btn finalize-btn ${isFinalized ? "done" : ""}`}
             data-testid="finalize"
             disabled={busy || !activeChapter || editingPaper}
-            title="史官会抽取待确认的事实并写章节摘要"
+            title={
+              academic
+                ? "记录员会整理术语、核心结论与章节摘要"
+                : "史官会抽取待确认的事实并写章节摘要"
+            }
             onClick={() => activeChapter && void send(`定稿 ${activeChapter}`)}
           >
             {isFinalized ? "重新定稿" : "定稿"}
@@ -185,9 +195,14 @@ export function PaperPane() {
               </div>
               <div className="blank-note">
                 <Quote size={20} strokeWidth={1.25} aria-hidden="true" />
-                <p>项目的 {CHAPTER_DIRECTORY}/ 文件夹里还没有章节。</p>
+                <p>
+                  项目的 {documentDir}/ 文件夹里还没有
+                  {academic ? "文稿" : "章节"}。
+                </p>
                 <p className="sub">
-                  写好的章节，或你在别的编辑器里放进去的稿子，都会显示在这里（纸面只读）。
+                  {academic
+                    ? "协作写出的学术文稿，或你在外部放进去的 Markdown 稿件，都会显示在这里。"
+                    : "写好的章节，或你在别的编辑器里放进去的稿子，都会显示在这里（纸面只读）。"}
                 </p>
               </div>
               <footer className="sheet-foot">· 1 ·</footer>
@@ -198,7 +213,11 @@ export function PaperPane() {
           <Soft
             icon={<ListTree size={22} strokeWidth={1.25} />}
             title="大纲尚未建立"
-            text="纲领完成问询后，章节大纲、悬念线与设定词典会列在这里。"
+            text={
+              academic
+                ? "纲领完成规划后，章节大纲、研究主线与术语词典会列在这里。"
+                : "纲领完成问询后，章节大纲、悬念线与设定词典会列在这里。"
+            }
           />
         )}
         {tab === "facts" && <FactsPanel />}
@@ -450,7 +469,9 @@ function EditableSheet({
         </button>
         <span className={`save-state save-${status}`} role="status">
           {busy
-            ? "纲领/写手/编辑/评审/史官正在写入，本章暂时只读"
+            ? useWorkbench.getState().project.kind === "academic"
+              ? "纲领/调研/写手/编辑/评审/记录员正在写入，本文稿暂时只读"
+              : "纲领/写手/编辑/评审/史官正在写入，本章暂时只读"
             : status === "saving"
               ? "保存中…"
               : status === "dirty"
@@ -543,6 +564,10 @@ function FactsPanel() {
   const facts = useWorkbench((s) => s.facts);
   const summaries = useWorkbench((s) => s.summaries);
   const decide = useWorkbench((s) => s.decideFact);
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const manuscriptDir = useWorkbench(
+    (s) => s.academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR,
+  );
   const [onlyPending, setOnlyPending] = useState(false);
   const visible = facts.filter(
     (fact) => !onlyPending || fact.status === "proposed",
@@ -552,7 +577,11 @@ function FactsPanel() {
       <Soft
         icon={<BookOpenText size={22} strokeWidth={1.25} />}
         title="还没有事实"
-        text="章节定稿时，史官会把人物状态、新名词与伏笔整理成待确认的候选事实，由你确认或驳回。"
+        text={
+          academic
+            ? "文稿定稿时，记录员会把关键术语、核心结论与待核查问题整理成待确认的候选事实，由你确认或驳回。"
+            : "章节定稿时，史官会把人物状态、新名词与伏笔整理成待确认的候选事实，由你确认或驳回。"
+        }
       />
     );
   const chapters = [
@@ -580,7 +609,11 @@ function FactsPanel() {
         const summary = summaries.find((item) => item.chapter === chapter);
         return (
           <section key={chapter} className="facts-chapter">
-            <h4>{chapterPathLabel(chapter)}</h4>
+            <h4>
+              {academic
+                ? documentPathLabel(chapter, manuscriptDir)
+                : chapterPathLabel(chapter)}
+            </h4>
             {summary && <p className="facts-summary">{summary.text}</p>}
             <ul>
               {visible

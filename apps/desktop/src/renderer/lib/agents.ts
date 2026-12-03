@@ -1,3 +1,5 @@
+import type { ProjectKind } from "@wordhub/contracts";
+
 export type AgentMeta = {
   id: string;
   name: string;
@@ -57,14 +59,82 @@ export const AGENTS: AgentMeta[] = [
   },
 ];
 
-/** 项目里自建的 Agent（来自 .wordhub/agents），由侧栏读到后登记；内置的在上面的 AGENTS。 */
+/** 学术项目内置六角色的展示元数据。 */
+export const ACADEMIC_AGENTS: AgentMeta[] = [
+  {
+    id: "planner",
+    name: "纲领",
+    glyph: "纲",
+    color: "var(--agent-planner)",
+    role: "拆解写作任务，规划论文大纲与结构",
+    model: "deepseek-v4-pro",
+    reasoning: "high",
+  },
+  {
+    id: "researcher",
+    name: "调研",
+    glyph: "研",
+    color: "var(--agent-researcher)",
+    role: "梳理文献、代码仓与实验证据",
+    model: "deepseek-v4-pro",
+    reasoning: "high",
+  },
+  {
+    id: "writer",
+    name: "写手",
+    glyph: "写",
+    color: "var(--agent-writer)",
+    role: "按章撰写规范学术正文",
+    model: "deepseek-v4-pro",
+    reasoning: "high",
+  },
+  {
+    id: "editor",
+    name: "编辑",
+    glyph: "编",
+    color: "var(--agent-editor)",
+    role: "润色学术表达、格式与术语",
+    model: "deepseek-flash",
+    reasoning: "low",
+  },
+  {
+    id: "reviewer",
+    name: "评审",
+    glyph: "审",
+    color: "var(--agent-reviewer)",
+    role: "核查证据来源、引用与论证逻辑",
+    model: "deepseek-v4-pro",
+    reasoning: "max",
+  },
+  {
+    id: "observer",
+    name: "记录员",
+    glyph: "记",
+    color: "var(--agent-observer)",
+    role: "整理术语表、核心结论与章节摘要",
+    model: "deepseek-flash",
+    reasoning: "low",
+  },
+];
+
+let activeProjectKind: ProjectKind = "novel";
+export function setActiveProjectKind(kind: ProjectKind): void {
+  activeProjectKind = kind;
+}
+export const activeBuiltinAgents = (): AgentMeta[] =>
+  activeProjectKind === "academic" ? ACADEMIC_AGENTS : AGENTS;
+
+/** 项目里自建的 Agent（来自 .wordhub/agents），由侧栏读到后登记；内置的在上面的 AGENTS / ACADEMIC_AGENTS。 */
 let customAgents: AgentMeta[] = [];
 export function registerCustomAgents(list: AgentMeta[]): void {
   customAgents = list;
 }
-export const allAgents = (): AgentMeta[] => [...AGENTS, ...customAgents];
+export const allAgents = (): AgentMeta[] => [
+  ...activeBuiltinAgents(),
+  ...customAgents,
+];
 
-/** @ 名单里列出的 Agent：史官只作为“定稿”动作的内部步骤，不单独对话（侧栏仍列出，可查看和切换模型）。 */
+/** @ 名单里列出的 Agent：史官/记录员只作为“定稿”动作的内部步骤，不单独对话（侧栏仍列出，可查看和切换模型）。 */
 export const listedAgents = (): AgentMeta[] =>
   allAgents().filter((agent) => agent.id !== "observer");
 
@@ -91,19 +161,20 @@ export function routeMessage(text: string): { agent: AgentMeta; body: string } {
   const target = match?.[1] ? agentByName(match[1]) : undefined;
   return target
     ? { agent: target, body: text.slice(match![0].length) }
-    : { agent: AGENTS[0]!, body: text };
+    : { agent: activeBuiltinAgents()[0]!, body: text };
 }
 
 const TOOL_LABELS: Record<string, string> = {
   wordhub_echo: "回声工具",
   "doc.read": "读取文档",
   "doc.write": "写入文档",
-  "bible.read": "读取项目圣经",
+  "bible.read": "读取项目设定",
   "history.search": "检索对话记录",
 };
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name;
 
 const TASK_KIND_LABELS: Record<string, string> = {
+  research: "调研",
   write: "撰写",
   edit: "润色",
   review: "核验",

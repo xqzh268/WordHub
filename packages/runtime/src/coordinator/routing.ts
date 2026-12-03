@@ -1,14 +1,23 @@
 import path from "node:path";
+import {
+  ACADEMIC_PROJECT_TYPE,
+  isSectionWritingRequest,
+} from "@wordhub/academic";
+import type { ProjectKind } from "@wordhub/contracts";
 import { NOVEL_PROJECT_TYPE, isChapterWritingRequest } from "@wordhub/novel";
 import { loadWorkflow, type WorkflowDefinition } from "./workflow.js";
 import type { RunRequest } from "../runs/run-types.js";
 
-const { rolePack, workflows } = NOVEL_PROJECT_TYPE;
+function projectTypeFor(kind: ProjectKind = "novel") {
+  return kind === "academic" ? ACADEMIC_PROJECT_TYPE : NOVEL_PROJECT_TYPE;
+}
 
 export function workflowRoute(
   input: Pick<RunRequest, "prompt" | "rawPrompt" | "agentId" | "workflow">,
-) {
+  kind: ProjectKind = "novel",
+): RunRequest["workflow"] {
   if (input.workflow) return input.workflow;
+  const { rolePack, workflows } = projectTypeFor(kind);
   if (/^@(all|全部)\b/iu.test(input.rawPrompt ?? input.prompt))
     return workflows.collaboration;
   if (
@@ -16,6 +25,18 @@ export function workflowRoute(
     (input.agentId && input.agentId !== rolePack.coordinator)
   )
     return undefined;
+  if (kind === "academic") {
+    if (/^定稿/u.test(input.prompt.trim())) return "finalize-section";
+    if (/全流程/u.test(input.prompt)) return "write-section-full";
+    if (isSectionWritingRequest(input.prompt)) return "write-section";
+    if (
+      /^(请)?(评审|审阅|核查)|检查.{0,12}(一致|引用|逻辑|术语|证据)/u.test(
+        input.prompt,
+      )
+    )
+      return "review-section";
+    return undefined;
+  }
   if (/^定稿/u.test(input.prompt.trim())) return "finalize-chapter";
   if (/全流程/u.test(input.prompt)) return "write-chapter-full";
   if (isChapterWritingRequest(input.prompt)) return "write-chapter";
@@ -25,13 +46,14 @@ export function workflowRoute(
 export async function definitionFor(
   root: string,
   workflow: NonNullable<RunRequest["workflow"]>,
+  kind: ProjectKind = "novel",
 ): Promise<WorkflowDefinition> {
+  const { rolePack, workflows } = projectTypeFor(kind);
   if (workflow !== workflows.collaboration) {
-    if (!Object.hasOwn(workflows.files, workflow))
+    const files = workflows.files as Record<string, string>;
+    if (!Object.hasOwn(files, workflow))
       throw new Error(`工作流不存在：${workflow}`);
-    return loadWorkflow(
-      path.join(root, workflows.directory, workflows.files[workflow]),
-    );
+    return loadWorkflow(path.join(root, workflows.directory, files[workflow]!));
   }
   const agents = [...rolePack.collaborators];
   return {

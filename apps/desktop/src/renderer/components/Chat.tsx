@@ -83,9 +83,15 @@ export function ChatPane() {
         <button
           className="review-shortcut"
           data-testid="request-review"
-          onClick={() => void send("请评审当前章节的一致性")}
+          onClick={() =>
+            void send(
+              project.kind === "academic"
+                ? "请评审当前文稿的一致性与证据"
+                : "请评审当前章节的一致性",
+            )
+          }
         >
-          请评审当前章节
+          {project.kind === "academic" ? "请评审当前文稿" : "请评审当前章节"}
         </button>
       )}
       <Composer />
@@ -93,25 +99,36 @@ export function ChatPane() {
   );
 }
 
-const STARTERS = [
+const NOVEL_STARTERS = [
   "写一部唐代悬疑短篇，主角是个不良人",
   "为这本书建立人物档案",
   "帮我梳理第三章的节奏",
 ];
 
+const ACADEMIC_STARTERS = [
+  "帮我梳理毕业论文的章节结构与研究主线",
+  "起草第一章绪论：交代研究背景、问题与贡献",
+  "整理发明专利的权利要求书与具体实施方式框架",
+  "规划基金申请书的立项依据与研究内容",
+];
+
 function EmptyChat() {
   const setComposer = useWorkbench((s) => s.setComposer);
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const starters = academic ? ACADEMIC_STARTERS : NOVEL_STARTERS;
   return (
     <div className="empty-chat" data-testid="empty-chat">
       <div className="empty-seal">
         <Feather size={26} strokeWidth={1.25} aria-hidden="true" />
       </div>
-      <h2>从一个念头开始</h2>
+      <h2>{academic ? "从研究问题开始" : "从一个念头开始"}</h2>
       <p>
-        告诉纲领你想写什么。它会先问清几件必要的事，再和写手、编辑、评审一起把故事一章章写出来。
+        {academic
+          ? "告诉纲领论文、专利或基金的目标与资料。它会先和调研梳理结构与依据，再和写手、编辑、评审协作起草与核验。"
+          : "告诉纲领你想写什么。它会先问清几件必要的事，再和写手、编辑、评审一起把故事一章章写出来。"}
       </p>
       <div className="starters">
-        {STARTERS.map((text) => (
+        {starters.map((text) => (
           <button
             key={text}
             className="starter"

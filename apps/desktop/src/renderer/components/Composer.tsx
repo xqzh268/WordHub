@@ -19,6 +19,7 @@ function activeMention(
 export function Composer() {
   const text = useWorkbench((s) => s.composer);
   const customAgents = useWorkbench((s) => s.customAgents);
+  const projectKind = useWorkbench((s) => s.project.kind);
   const setText = useWorkbench((s) => s.setComposer);
   const send = useWorkbench((s) => s.send);
   const abort = useWorkbench((s) => s.abort);
@@ -37,7 +38,7 @@ export function Composer() {
       mention
         ? listedAgents().filter((agent) => agent.name.startsWith(mention.query))
         : [],
-    [mention, customAgents],
+    [mention, customAgents, projectKind],
   );
   const target = routeMessage(text).agent;
 
@@ -151,7 +152,11 @@ export function Composer() {
           value={text}
           rows={1}
           data-testid="composer-input"
-          placeholder="告诉纲领你想写什么，或用 @ 指名某个 Agent"
+          placeholder={
+            projectKind === "academic"
+              ? "告诉纲领研究主题或章节目标，或用 @ 指名某个 Agent"
+              : "告诉纲领你想写什么，或用 @ 指名某个 Agent"
+          }
           aria-label="给 Agent 的消息"
           onChange={(event) => {
             setText(event.target.value);

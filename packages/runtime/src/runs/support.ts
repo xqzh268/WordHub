@@ -1,6 +1,14 @@
 import { createId, timestamp, WordHubStore } from "@wordhub/store";
+import { DEFAULT_MANUSCRIPT_DIR } from "@wordhub/academic";
 import type { Actor, Event } from "@wordhub/contracts";
-import { canonicalChapterPath, chapterNumbersInText } from "@wordhub/novel";
+import {
+  CHAPTER_DIRECTORY,
+  canonicalChapterName,
+  canonicalChapterPath,
+  chapterNumbersInText,
+  normalizeChapterPath,
+} from "@wordhub/novel";
+import { loadAcademicConfig } from "../academic/config.js";
 import type { RuntimeRequest } from "./executor-types.js";
 import type { ModelSettings } from "../models/settings.js";
 import { projectContext } from "../context/project.js";
@@ -16,6 +24,7 @@ type SupportDeps = {
 export function expectedChapterPathForRequest(
   request: Extract<RuntimeRequest, { type: "run" }>,
   definition: AgentDefinition,
+  documentDir = CHAPTER_DIRECTORY,
 ): string | undefined {
   const isWriterTask =
     request.agentId === "writer" ||
@@ -25,13 +34,30 @@ export function expectedChapterPathForRequest(
   // 提示里出现多个章号（如“参考第二章写第三章”）时无法确定目标，不施加约束。
   const numbers = new Set(chapterNumbersInText(request.prompt, "章回"));
   const [number] = numbers;
-  return numbers.size !== 1 || number === undefined
-    ? undefined
-    : canonicalChapterPath(number);
+  if (numbers.size !== 1 || number === undefined) return undefined;
+  const normalizedDir = normalizeChapterPath(documentDir).replace(
+    /^\/+|\/+$/gu,
+    "",
+  );
+  return normalizedDir === CHAPTER_DIRECTORY
+    ? canonicalChapterPath(number)
+    : `${normalizedDir}/${canonicalChapterName(number)}`;
 }
 
 export function createRunSupport(deps: SupportDeps) {
   const { post, modelSettings, runContexts } = deps;
+  async function resolveProjectRuntime(projectPath?: string) {
+    const projectKind = await modelSettings.projectKindFor(projectPath);
+    const academicConfig =
+      projectKind === "academic" && projectPath
+        ? await loadAcademicConfig(projectPath)
+        : undefined;
+    const documentDir =
+      projectKind === "academic"
+        ? (academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR)
+        : CHAPTER_DIRECTORY;
+    return { projectKind, academicConfig, documentDir };
+  }
   async function resolveAgent(
     request: Extract<RuntimeRequest, { type: "run" }>,
   ) {
@@ -47,6 +73,8 @@ export function createRunSupport(deps: SupportDeps) {
     store: WordHubStore,
     definition: AgentDefinition,
   ) {
+    const { projectKind, academicConfig, documentDir } =
+      await resolveProjectRuntime(request.projectPath);
     const context = await projectContext({
       store,
       projectId: request.projectId!,
@@ -55,6 +83,9 @@ export function createRunSupport(deps: SupportDeps) {
       runId: request.runId,
       prompt: request.prompt,
       agent: definition,
+      projectKind,
+      documentDir,
+      academicConfig,
     });
     appendRunEvent(
       store,
@@ -76,11 +107,14 @@ export function createRunSupport(deps: SupportDeps) {
     );
     return context;
   }
-  function createAgentTools(
+  async function createAgentTools(
     request: Extract<RuntimeRequest, { type: "run" }>,
     store: WordHubStore,
     definition: AgentDefinition,
   ) {
+    const { projectKind, documentDir } = await resolveProjectRuntime(
+      request.projectPath,
+    );
     return projectTools({
       store,
       projectId: request.projectId!,
@@ -88,7 +122,13 @@ export function createRunSupport(deps: SupportDeps) {
       runId: request.runId,
       projectPath: request.projectPath!,
       agent: definition,
-      expectedChapterPath: expectedChapterPathForRequest(request, definition),
+      projectKind,
+      documentDir,
+      expectedChapterPath: expectedChapterPathForRequest(
+        request,
+        definition,
+        documentDir,
+      ),
       approved: new Map(),
       event: (type, payload) =>
         appendRunEvent(

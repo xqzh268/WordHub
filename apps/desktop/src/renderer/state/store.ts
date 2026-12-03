@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type {
+  AcademicConfigPatchPayload,
+  AcademicConfigPayload,
   AliasLink,
   AppEvent,
   ChapterInfo,
@@ -11,6 +13,11 @@ import type {
   ThemePreference,
   WorkspaceSnapshot,
 } from "@wordhub/contracts";
+import {
+  DEFAULT_MANUSCRIPT_DIR,
+  isDocumentPath,
+  normalizeDocumentPath,
+} from "@wordhub/academic";
 import { isChapterPath, normalizeChapterPath } from "@wordhub/novel";
 import {
   type AgentMeta,
@@ -18,6 +25,7 @@ import {
   customAgentsFromModels,
   registerCustomAgents,
   routeMessage,
+  setActiveProjectKind,
 } from "../lib/agents";
 import { DEMO_CHAPTER, DEMO_PROJECT, demoSessions } from "../lib/demo";
 import { handleApproval } from "./approvalHandlers";
@@ -63,7 +71,21 @@ function runEstimateNotice(
   return `${estimateText}${budgetText}注意：${unknown.join("、")} 的价格未知。${unknownText}可在服务商设置中补充价格。`;
 }
 
-function latestPaperFromEvents(events: unknown[]) {
+function isActiveDocPath(
+  filePath: string,
+  kind: ProjectKind | undefined,
+  manuscriptDir = DEFAULT_MANUSCRIPT_DIR,
+): boolean {
+  return kind === "academic"
+    ? isDocumentPath(filePath, manuscriptDir)
+    : isChapterPath(filePath);
+}
+
+function latestPaperFromEvents(
+  events: unknown[],
+  kind?: ProjectKind,
+  manuscriptDir = DEFAULT_MANUSCRIPT_DIR,
+) {
   for (const event of [...events].reverse()) {
     if (!event || typeof event !== "object") continue;
     const value = event as Record<string, unknown>;
@@ -74,7 +96,7 @@ function latestPaperFromEvents(events: unknown[]) {
     if (
       typeof data.path === "string" &&
       typeof data.text === "string" &&
-      isChapterPath(data.path)
+      isActiveDocPath(data.path, kind, manuscriptDir)
     )
       return paperFromText(data.path, data.text);
   }
@@ -91,14 +113,15 @@ export type State = Prefs & {
     folder: string | null;
     kind?: ProjectKind;
   };
+  academicConfig: AcademicConfigPayload | null;
   worker: WorkerState;
   sessions: Session[];
   activeSessionId: string;
   paper: PaperDoc | null;
-  /** 磁盘上的项目章节，按章号排序。 */
+  /** 磁盘上的项目章节/文稿，按章号排序。 */
   chapters: ChapterInfo[];
   activeChapter: string | null;
-  /** 史官抽取的事实（待确认 / 已确认 / 已驳回），来自事件日志投影 */
+  /** 史官/记录员抽取的事实（待确认 / 已确认 / 已驳回），来自事件日志投影 */
   facts: NovelFact[];
   summaries: ChapterSummary[];
   finalized: string[];
@@ -111,6 +134,8 @@ export type State = Prefs & {
   setReading(reading: ReadingFont): void;
   setView(view: View): void;
   setPaperTab(tab: PaperTab): void;
+  refreshAcademicConfig(): Promise<void>;
+  updateAcademicConfig(patch: AcademicConfigPatchPayload): Promise<void>;
   refreshFacts(): Promise<void>;
   decideFact(factId: string, decision: "confirm" | "reject"): Promise<void>;
   selectChapter(path: string): Promise<void>;
@@ -177,35 +202,13 @@ export const useWorkbench = create<State>((set, get) => {
       })),
     }));
 
-  const openAcademicProject = (project: State["project"]) => {
-    registerCustomAgents([]);
-    set((state) => ({
-      project,
-      view: state.view === "settings" ? "settings" : "workspace",
-      paperTab: "paper",
-      sessions: [],
-      activeSessionId: "",
-      paper: null,
-      paperEditing: false,
-      chapters: [],
-      activeChapter: null,
-      facts: [],
-      summaries: [],
-      finalized: [],
-      aliases: [],
-      knowledge: [],
-      customAgents: [],
-      activeRunId: null,
-      composer: "",
-    }));
-  };
-
   return {
     ...loadPrefs(),
     demo: isDemo,
     view: "workspace",
     paperTab: "paper",
     project: isDemo ? DEMO_PROJECT : { name: "未命名项目", folder: null },
+    academicConfig: null,
     worker: "offline",
     sessions: initialSessions,
     activeSessionId: initialSessions[0]!.id,
@@ -257,21 +260,45 @@ export const useWorkbench = create<State>((set, get) => {
         JSON.stringify({ theme: get().theme, reading }),
       );
     },
-    setView: (view) => {
-      if (
-        get().project.kind === "academic" &&
-        view !== "workspace" &&
-        view !== "settings"
-      )
-        return;
-      set({ view });
-    },
+    setView: (view) => set({ view }),
     setPaperTab: (paperTab) => set({ paperTab }),
 
-    async refreshFacts() {
+    async refreshAcademicConfig() {
       const { id: projectId, kind } = get().project;
-      if (!projectId || kind === "academic" || !window.wordhub || get().demo)
+      if (!projectId || kind !== "academic" || !window.wordhub || get().demo) {
+        if (kind !== "academic") set({ academicConfig: null });
         return;
+      }
+      try {
+        const config = await window.wordhub.invoke("academic.getConfig", {
+          projectId,
+        });
+        if (get().project.id !== projectId) return;
+        set({ academicConfig: config });
+      } catch {
+        // 读取失败时保持现状
+      }
+    },
+
+    async updateAcademicConfig(patch) {
+      const { id: projectId, kind } = get().project;
+      if (!projectId || kind !== "academic" || !window.wordhub) return;
+      const previous = get().academicConfig;
+      const updated = await window.wordhub.invoke("academic.setConfig", {
+        projectId,
+        patch,
+      });
+      if (get().project.id !== projectId) return;
+      set({ academicConfig: updated });
+      if (previous?.manuscriptDir !== updated.manuscriptDir) {
+        void get().syncChapters();
+        void get().refreshAgents();
+      }
+    },
+
+    async refreshFacts() {
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub || get().demo) return;
       try {
         const result = await window.wordhub.invoke("fact.list", { projectId });
         if (get().project.id !== projectId) return;
@@ -316,13 +343,12 @@ export const useWorkbench = create<State>((set, get) => {
       await get().syncChapters(path);
     },
 
-    // 以磁盘为准：刷新章节列表，决定显示哪一章，必要时重读正文。
+    // 以磁盘为准：刷新章节/文稿列表，决定显示哪一篇，必要时重读正文。
     async syncChapters(requested) {
       // 编辑中不被 Agent 写入或“第N章”提示带到别的章节
       const preferred = get().paperEditing ? undefined : requested;
-      const { id: projectId, kind } = get().project;
-      if (!projectId || kind === "academic" || !window.wordhub || get().demo)
-        return;
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub || get().demo) return;
       try {
         const { chapters } = await window.wordhub.invoke("chapter.list", {
           projectId,
@@ -360,9 +386,8 @@ export const useWorkbench = create<State>((set, get) => {
     },
 
     async watchChapters() {
-      const { id: projectId, kind } = get().project;
-      if (!projectId || kind === "academic" || !window.wordhub || get().demo)
-        return;
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub || get().demo) return;
       await window.wordhub
         .invoke("chapter.watch", { projectId })
         .catch(() => undefined);
@@ -377,7 +402,6 @@ export const useWorkbench = create<State>((set, get) => {
     },
 
     async newSession() {
-      if (get().project.kind === "academic") return;
       const count = get().sessions.length + 1;
       const session = emptySession(`新会话 ${count}`);
       const projectId = get().project.id;
@@ -409,18 +433,28 @@ export const useWorkbench = create<State>((set, get) => {
         folder,
         kind: result.kind,
       };
-      if (project.kind === "academic") {
-        openAcademicProject(project);
-      } else if (result.projectId && result.sessionId) {
-        const sessions = await window.wordhub?.invoke("session.list", {
-          projectId: result.projectId,
-        });
-        const chat = await window.wordhub?.invoke("chat.list", {
-          projectId: result.projectId,
-          sessionId: result.sessionId,
-        });
+      setActiveProjectKind(project.kind ?? "novel");
+      registerCustomAgents([]);
+      if (result.projectId && result.sessionId) {
+        const [sessions, chat, academicConfig] = await Promise.all([
+          window.wordhub?.invoke("session.list", {
+            projectId: result.projectId,
+          }),
+          window.wordhub?.invoke("chat.list", {
+            projectId: result.projectId,
+            sessionId: result.sessionId,
+          }),
+          project.kind === "academic"
+            ? window.wordhub
+                ?.invoke("academic.getConfig", { projectId: result.projectId })
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        const manuscriptDir =
+          academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR;
         set({
           project,
+          academicConfig: academicConfig ?? null,
           sessions: (sessions?.sessions ?? []).map((session) => ({
             id: session.id,
             title: session.title,
@@ -428,13 +462,31 @@ export const useWorkbench = create<State>((set, get) => {
               session.id === result.sessionId ? restoreItems(chat?.items) : [],
           })),
           activeSessionId: result.sessionId,
-          paper: latestPaperFromEvents(chat?.events ?? []) ?? null,
+          paper:
+            latestPaperFromEvents(
+              chat?.events ?? [],
+              project.kind,
+              manuscriptDir,
+            ) ?? null,
+          paperEditing: false,
           chapters: [],
           activeChapter: null,
+          facts: [],
+          summaries: [],
+          finalized: [],
+          aliases: [],
+          knowledge: [],
+          customAgents: [],
+          activeRunId: null,
         });
         void get().watchChapters();
         void get().refreshFacts();
-      } else set({ project });
+        void get().refreshAgents();
+      } else {
+        set({ project, academicConfig: null, customAgents: [] });
+        void get().refreshAcademicConfig();
+        void get().refreshAgents();
+      }
       return true;
     },
 
@@ -445,8 +497,7 @@ export const useWorkbench = create<State>((set, get) => {
     async send(text) {
       const trimmed = text.trim();
       const state = get();
-      if (!trimmed || state.activeRunId || state.project.kind === "academic")
-        return;
+      if (!trimmed || state.activeRunId) return;
       // 开头的 @名字 不认识：可能是刚手写/外部新增了 AGENT.md，先刷新一次再路由
       const mention = /^@(\S+)/u.exec(trimmed)?.[1];
       if (mention && !agentByName(mention)) await get().refreshAgents();
@@ -649,12 +700,11 @@ export const useWorkbench = create<State>((set, get) => {
           folder: snapshot.linkedFolder,
           kind: snapshot.projectKind,
         };
-        if (project.kind === "academic") {
-          openAcademicProject(project);
-          return;
-        }
+        setActiveProjectKind(project.kind ?? "novel");
         set((state) => ({
           project,
+          academicConfig:
+            project.kind === "academic" ? state.academicConfig : null,
           activeSessionId: snapshot.activeSessionId ?? state.activeSessionId,
         }));
         if (snapshot.projectId && snapshot.activeSessionId && window.wordhub) {
@@ -666,10 +716,20 @@ export const useWorkbench = create<State>((set, get) => {
               projectId: snapshot.projectId,
               sessionId: snapshot.activeSessionId,
             }),
+            project.kind === "academic"
+              ? window.wordhub
+                  .invoke("academic.getConfig", {
+                    projectId: snapshot.projectId,
+                  })
+                  .catch(() => null)
+              : Promise.resolve(null),
           ])
-            .then(([sessions, chat]) => {
+            .then(([sessions, chat, academicConfig]) => {
               if (get().project.id !== project.id) return;
+              const manuscriptDir =
+                academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR;
               set((state) => ({
+                academicConfig: academicConfig ?? null,
                 sessions: sessions.sessions.map((session) => ({
                   id: session.id,
                   title: session.title,
@@ -678,11 +738,19 @@ export const useWorkbench = create<State>((set, get) => {
                       ? restoreItems(chat.items)
                       : [],
                 })),
-                paper: latestPaperFromEvents(chat.events) ?? state.paper,
+                paper:
+                  latestPaperFromEvents(
+                    chat.events,
+                    project.kind,
+                    manuscriptDir,
+                  ) ?? state.paper,
               }));
+              void get().refreshAgents();
               return get().watchChapters();
             })
             .catch(() => undefined);
+        } else if (project.kind === "academic" && snapshot.projectId) {
+          void get().refreshAcademicConfig();
         }
         return;
       }
@@ -714,8 +782,7 @@ export const useWorkbench = create<State>((set, get) => {
         }
         return;
       }
-      if (event.type !== "run.event" || get().project.kind === "academic")
-        return;
+      if (event.type !== "run.event") return;
       const message = event.payload as RunMessage;
       const runId = message.runId;
       const ctx = { set, get, patchItems, patchRun };
@@ -727,14 +794,20 @@ export const useWorkbench = create<State>((set, get) => {
       )
         return;
       switch (message.type) {
-        case "file.updated":
+        case "file.updated": {
+          const kind = get().project.kind;
+          const manuscriptDir =
+            get().academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR;
           if (
             typeof message.path === "string" &&
             typeof message.content === "string" &&
-            isChapterPath(message.path)
+            isActiveDocPath(message.path, kind, manuscriptDir)
           ) {
-            // Agent 刚写完的章节：先用事件内容即时显示，再以磁盘为准对齐
-            const path = normalizeChapterPath(message.path);
+            // Agent 刚写完的章节/文稿：先用事件内容即时显示，再以磁盘为准对齐
+            const path =
+              kind === "academic"
+                ? normalizeDocumentPath(message.path)
+                : normalizeChapterPath(message.path);
             set({
               paper: paperFromText(path, message.content),
               activeChapter: path,
@@ -742,6 +815,7 @@ export const useWorkbench = create<State>((set, get) => {
             void get().syncChapters(path);
           }
           break;
+        }
         case "fact.proposed":
         case "fact.confirmed":
         case "fact.rejected":

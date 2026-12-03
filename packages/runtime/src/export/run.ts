@@ -13,8 +13,10 @@ import {
 export type ExportFormat = NovelExportFormat;
 
 export type ExportRequest = {
-  /** 写作文件夹（含 chapters/） */
+  /** 写作文件夹（含 chapters/ 或受控文稿目录） */
   folder: string;
+  /** 可选文稿目录，默认 chapters */
+  directory?: string;
   scope: "chapter" | "book";
   /** scope 为 chapter 时的章节路径，如 chapters/第一章.md */
   chapterPath?: string;
@@ -33,19 +35,26 @@ const ENCODINGS: Record<Exclude<ExportFormat, "docx">, TextEncoding> = {
 };
 
 async function collect(request: ExportRequest): Promise<ExportChapter[]> {
+  const directory = request.directory ?? CHAPTER_DIRECTORY;
   if (request.scope === "chapter") {
     if (!request.chapterPath) throw new Error("导出当前章需要指定章节");
-    const file = await readChapter(request.folder, request.chapterPath);
+    const file = await readChapter(
+      request.folder,
+      request.chapterPath,
+      directory,
+    );
     return [{ name: path.basename(file.path), markdown: file.content }];
   }
-  const list = await listChapters(request.folder);
+  const list = await listChapters(request.folder, directory);
   const chapters: ExportChapter[] = [];
   for (const info of list) {
-    const file = await readChapter(request.folder, info.path);
+    const file = await readChapter(request.folder, info.path, directory);
     chapters.push({ name: info.name, markdown: file.content });
   }
   if (!chapters.length)
-    throw new Error(`项目的 ${CHAPTER_DIRECTORY}/ 里还没有章节可导出`);
+    throw new Error(
+      `项目的 ${directory}/ 里还没有${directory === CHAPTER_DIRECTORY ? "章节" : "文稿"}可导出`,
+    );
   return chapters;
 }
 

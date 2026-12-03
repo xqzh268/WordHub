@@ -107,24 +107,8 @@ function activateProject(project: OpenProject): void {
   projectKind = project.kind;
   projectName = project.name;
   linkedFolder = project.folderPath;
-  activeSessionId = project.kind === "academic" ? undefined : project.sessionId;
+  activeSessionId = project.sessionId;
 }
-
-const ACADEMIC_UNAVAILABLE = "学术写作工作台尚未开放。";
-const WORKSPACE_COMMAND_PREFIXES = [
-  "agent.",
-  "challenge.",
-  "chapter.",
-  "chat.",
-  "export.",
-  "fact.",
-  "graph.",
-  "intake.",
-  "project.prefs.",
-  "reference.",
-  "run.",
-  "session.",
-];
 
 const LATEX_COMMANDS: ReadonlySet<WorkspaceCommand> = new Set([
   "latex.engineStatus",
@@ -144,14 +128,6 @@ const LATEX_COMMANDS: ReadonlySet<WorkspaceCommand> = new Set([
   "latex.abort",
 ]);
 
-function requiresWritingWorkspace(command: WorkspaceCommand): boolean {
-  if (command === "run.abort" || command === "run.restartWorker") return false;
-  return (
-    command === "settings.setAgentModel" ||
-    WORKSPACE_COMMAND_PREFIXES.some((prefix) => command.startsWith(prefix))
-  );
-}
-
 function registerIpc(): void {
   ipcMain.handle(
     "wordhub:invoke",
@@ -160,8 +136,6 @@ function registerIpc(): void {
       request: { command: WorkspaceCommand; payload: unknown },
     ) => {
       const command = request.command;
-      if (projectKind === "academic" && requiresWritingWorkspace(command))
-        throw new Error(ACADEMIC_UNAVAILABLE);
       if (command === "workspace.getSnapshot")
         return snapshot() as CommandResults["workspace.getSnapshot"];
       if (command === "workspace.chooseFolder") {
@@ -259,6 +233,7 @@ function registerIpc(): void {
       if (command === "agent.catalog")
         return await worker.request<CommandResults["agent.catalog"]>({
           type: "agent.catalog",
+          projectPath: linkedFolder ?? undefined,
         });
       if (
         command === "agent.get" ||
@@ -373,6 +348,7 @@ function registerIpc(): void {
         }>({
           type: "export.run",
           folder: linkedFolder,
+          projectId,
           scope: payload.scope,
           chapterPath: payload.chapterPath,
           format: payload.format,
@@ -504,8 +480,6 @@ function registerIpc(): void {
         if (!projectId && (payload.projectPath ?? linkedFolder)) {
           const folder = payload.projectPath ?? linkedFolder!;
           const project = await createOrOpenProject(folder);
-          if (project.kind === "academic")
-            throw new Error(ACADEMIC_UNAVAILABLE);
           activateProject(project);
         }
         const sessionId = payload.sessionId ?? activeSessionId;
@@ -663,10 +637,7 @@ function registerIpc(): void {
       if (command === "settings.models") {
         return await worker.request<CommandResults["settings.models"]>({
           type: "settings.models",
-          projectPath:
-            projectKind === "academic"
-              ? undefined
-              : (linkedFolder ?? undefined),
+          projectPath: linkedFolder ?? undefined,
         });
       }
       if (command === "settings.setAgentModel") {
@@ -765,6 +736,23 @@ function registerIpc(): void {
           ...(command === "latex.setMainFile"
             ? { mainFile: String(payload.mainFile ?? "") }
             : {}),
+        });
+      }
+      if (command === "academic.getConfig") {
+        const payload =
+          request.payload as CommandPayloads["academic.getConfig"];
+        return await worker.request<CommandResults["academic.getConfig"]>({
+          type: "academic.getConfig",
+          projectId: payload.projectId,
+        });
+      }
+      if (command === "academic.setConfig") {
+        const payload =
+          request.payload as CommandPayloads["academic.setConfig"];
+        return await worker.request<CommandResults["academic.setConfig"]>({
+          type: "academic.setConfig",
+          projectId: payload.projectId,
+          patch: payload.patch,
         });
       }
       if (command === "app.setTheme") {
@@ -927,15 +915,12 @@ async function restoreRecentProject(): Promise<void> {
     });
     const project = recent.projects[0];
     if (!project || projectId) return;
-    const sessions =
-      project.kind === "academic"
-        ? undefined
-        : await worker.request<CommandResults["session.list"]>({
-            type: "session.list",
-            projectId: project.id,
-          });
+    const sessions = await worker.request<CommandResults["session.list"]>({
+      type: "session.list",
+      projectId: project.id,
+    });
     if (projectId) return;
-    activateProject({ ...project, sessionId: sessions?.sessions[0]?.id });
+    activateProject({ ...project, sessionId: sessions.sessions[0]?.id });
     mainWindow?.webContents.send("wordhub:event", {
       type: "workspace.snapshot",
       payload: snapshot(),

@@ -116,8 +116,8 @@ export function App() {
               >
                 {view === "workspace" &&
                   (academic ? <AcademicWorkspace /> : <Workspace />)}
-                {!academic && view === "references" && <ReferencesView />}
-                {!academic && view === "graph" && <GraphView />}
+                {view === "references" && <ReferencesView />}
+                {view === "graph" && <GraphView />}
                 {view === "settings" && <SettingsView />}
               </motion.div>
             </AnimatePresence>

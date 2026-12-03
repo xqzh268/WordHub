@@ -1,0 +1,10 @@
+{
+  "id": "write-section",
+  "label": "写一节",
+  "nodes": [
+    { "id": "researcher", "kind": "research", "agent": "researcher", "dependencies": [], "status": "pending", "maxAttempts": 2 },
+    { "id": "writer", "kind": "write", "agent": "writer", "dependencies": ["researcher"], "status": "pending", "maxAttempts": 2 },
+    { "id": "editor", "kind": "edit", "agent": "editor", "dependencies": ["writer"], "status": "pending", "maxAttempts": 2 },
+    { "id": "reviewer", "kind": "review", "agent": "reviewer", "dependencies": ["editor"], "status": "pending", "maxAttempts": 2 }
+  ]
+}

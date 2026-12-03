@@ -1,5 +1,9 @@
 import type { Models } from "@earendil-works/pi-ai";
-import type { CommandPayloads, ProjectKind } from "@wordhub/contracts";
+import type {
+  AcademicConfigPatchPayload,
+  CommandPayloads,
+  ProjectKind,
+} from "@wordhub/contracts";
 import type { ModelRef } from "../types.js";
 import type { AgentFormInput } from "../agents/custom.js";
 import type { ExportRequest } from "../export/run.js";
@@ -205,7 +209,7 @@ export type RuntimeRequest =
       index: number;
       requestId: string;
     }
-  | { type: "agent.catalog"; requestId: string }
+  | { type: "agent.catalog"; projectPath?: string; requestId: string }
   | { type: "agent.get"; projectPath: string; name: string; requestId: string }
   | {
       type: "agent.save";
@@ -220,7 +224,11 @@ export type RuntimeRequest =
       name: string;
       requestId: string;
     }
-  | ({ type: "export.run"; requestId: string } & ExportRequest)
+  | ({
+      type: "export.run";
+      projectId?: string;
+      requestId: string;
+    } & ExportRequest)
   | { type: "fact.list"; projectId: string; requestId: string }
   | ({ type: "graph.interview"; requestId: string } & InterviewRequest)
   | ({ type: "graph.interviewSave"; requestId: string } & InterviewSaveRequest)
@@ -381,6 +389,13 @@ export type RuntimeRequest =
       requestId: string;
     }
   | { type: "latex.abort"; projectId: string; requestId: string }
+  | { type: "academic.getConfig"; projectId: string; requestId: string }
+  | {
+      type: "academic.setConfig";
+      projectId: string;
+      patch: AcademicConfigPatchPayload;
+      requestId: string;
+    }
   | { type: "credentials.sync"; keys: Record<string, string> }
   | {
       type: "run.estimate";

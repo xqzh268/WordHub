@@ -120,3 +120,27 @@ button.latex-diagnostic .latex-diagnostic-location { color: var(--accent-ink); t
 .latex-editor-empty { display: grid; flex: 1; min-height: 360px; place-items: center; color: var(--ink-4); font-size: 13px; }
 @media (max-width: 1040px) { .latex-editor-preview-layout { grid-template-columns: 1fr; } .latex-pdf-preview { min-height: 500px; } }
 @media (max-width: 760px) { .latex-workspace { grid-template-columns: 1fr; } .latex-file-tree { border-right: 0; border-bottom: 1px solid var(--line); } .latex-pdf-preview { min-height: 420px; } }
+
+/* 学术三栏工作台与右栏模式切换 */
+.academic-workspace-shell { height: 100%; width: 100%; min-width: 0; }
+.academic-right-pane { height: 100%; display: flex; flex-direction: column; min-width: 0; background: var(--bg-canvas); }
+.academic-toolbar { flex: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--bg-sidebar); }
+.academic-toolbar-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-size: 12.5px; }
+.academic-toolbar-meta svg { flex: none; color: var(--accent-ink); }
+.academic-scenario-select { min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink-1); font-size: 12.5px; outline: none; }
+.academic-scenario-select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.academic-dir-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--bg-active); color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
+.academic-mode-seg { flex: none; }
+.academic-right-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.academic-right-body > .paper-pane { flex: 1; min-height: 0; }
+.academic-latex-host { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 14px 16px 28px; container-type: inline-size; }
+.academic-latex-host .latex-panel { margin-top: 0; }
+.academic-latex-host .latex-workspace { margin-top: 12px; }
+@container (max-width: 860px) {
+  .latex-editor-preview-layout { grid-template-columns: 1fr; }
+  .latex-pdf-preview { min-height: 440px; margin-top: 12px; }
+}
+@container (max-width: 560px) {
+  .latex-workspace { grid-template-columns: 1fr; }
+  .latex-file-tree { border-right: 0; border-bottom: 1px solid var(--line); }
+}

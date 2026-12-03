@@ -129,7 +129,7 @@ export function createRunLoop(deps: RunLoopDeps) {
     store.updateTask(taskId, { status: "running" });
     const guard = new PermissionGuard();
     const configuredTools = runtime.definition
-      ? deps.createAgentTools(request, store, runtime.definition)
+      ? await deps.createAgentTools(request, store, runtime.definition)
       : [];
     const systemPrompt = request.toolRoundTrip
       ? "你是文枢工具调用验证助手。必须先调用wordhub_echo两次，每次传入不同中文短句；收到两次工具结果后，只用一句中文总结。"

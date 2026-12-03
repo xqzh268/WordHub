@@ -1,5 +1,4 @@
-import type { Actor, Event } from "@wordhub/contracts";
-import type { NovelWorkflowId } from "@wordhub/novel";
+import type { Actor, Event, WorkflowId } from "@wordhub/contracts";
 import type { WordHubStore } from "@wordhub/store";
 import type {
   AgentMessage,
@@ -26,7 +25,7 @@ export type RunRequest = {
   projectId?: string;
   sessionId?: string;
   resume?: boolean;
-  workflow?: NovelWorkflowId;
+  workflow?: WorkflowId;
   workflowId?: string;
   taskId?: string;
   taskKind?: string;
@@ -112,6 +111,6 @@ export type RunLoopDeps = {
     request: RunRequest,
     store: WordHubStore,
     definition: AgentDefinition,
-  ) => AgentTool[];
+  ) => Promise<AgentTool[]> | AgentTool[];
   appendRunEvent: AppendRunEvent;
 };

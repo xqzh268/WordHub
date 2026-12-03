@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
+import type { ProjectKind } from "@wordhub/contracts";
 import { createId, type WordHubStore } from "@wordhub/store";
+import { loadAcademicConfig } from "../academic/config.js";
 import type { RunRequest, AppendRunEvent } from "../runs/run-types.js";
 import type { ProjectService } from "../projects/service.js";
 import type { ModelSettings } from "../models/settings.js";
@@ -14,9 +16,11 @@ import { checkEditorText, DEFAULT_EDITOR_RULES } from "../editor/checks.js";
 import { analyzeStyle, styleBrief } from "../editor/style-metrics.js";
 import { listChapters, readChapter } from "../chapters/service.js";
 import {
+  CHAPTER_DIRECTORY,
   CHAPTER_PATH_PREFIX,
   chapterNumberTokenInText,
   chapterPathInText,
+  normalizeChapterPath,
   parseChapterNumber,
 } from "@wordhub/novel";
 import { loadProjectPrefs } from "../projects/prefs.js";
@@ -173,27 +177,63 @@ export function createWorkflowService(deps: {
       `editor-check:${taskId}:${revision.id}`,
     );
   };
-  /** 从“定稿 chapters/第三章.md”或“定稿第三章”里找出要定稿的章节文件。 */
-  const finalizeTarget = async (request: RunRequest) => {
-    const direct = chapterPathInText(request.prompt);
-    const chapters = await listChapters(request.projectPath!);
+  const resolveKind = async (input: {
+    projectId?: string;
+    projectPath?: string;
+  }): Promise<ProjectKind> => {
+    if (input.projectId) {
+      const record = deps.projects
+        .recent()
+        .find((project) => project.id === input.projectId);
+      if (record) return record.kind;
+    }
+    return deps.settings.projectKindFor(input.projectPath);
+  };
+  const resolveDocumentDir = async (
+    projectPath: string,
+    kind: ProjectKind,
+  ): Promise<string> =>
+    kind === "academic"
+      ? (await loadAcademicConfig(projectPath)).manuscriptDir
+      : CHAPTER_DIRECTORY;
+  /** 从“定稿 chapters/第三章.md”“定稿 manuscript/第一章.md”或“定稿第三章”里找出要定稿的文稿文件。 */
+  const finalizeTarget = async (
+    request: RunRequest,
+    documentDir = CHAPTER_DIRECTORY,
+  ) => {
+    const normalizedDir = normalizeChapterPath(documentDir).replace(
+      /^\/+|\/+$/gu,
+      "",
+    );
+    const direct =
+      normalizedDir === CHAPTER_DIRECTORY
+        ? chapterPathInText(request.prompt)
+        : request.prompt.match(
+            new RegExp(
+              `${normalizedDir.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/[^\\s"“”'，。；;]+?\\.(?:md|markdown|txt)`,
+              "iu",
+            ),
+          )?.[0];
+    const chapters = await listChapters(request.projectPath!, normalizedDir);
     if (direct) return chapters.find((chapter) => chapter.path === direct);
-    const token = chapterNumberTokenInText(request.prompt, "章回");
+    const token = chapterNumberTokenInText(request.prompt, "章回节");
     const number = token ? parseChapterNumber(token) : undefined;
     return number === undefined
       ? undefined
       : chapters.find((chapter) => chapter.number === number);
   };
-  /** 史官成功后记下“定稿”：路径与当时的内容哈希，之后可判断定稿后是否又改过。 */
+  /** 史官/记录员成功后记下“定稿”：路径与当时的内容哈希，之后可判断定稿后是否又改过。 */
   const recordFinalization = async (
     store: WordHubStore,
     request: RunRequest,
+    documentDir = CHAPTER_DIRECTORY,
   ) => {
-    const target = await finalizeTarget(request);
+    const target = await finalizeTarget(request, documentDir);
     if (!target) return;
     const { contentHash } = await readChapter(
       request.projectPath!,
       target.path,
+      documentDir,
     );
     deps.append(
       store,
@@ -357,6 +397,7 @@ export function createWorkflowService(deps: {
         }
         return {
           store,
+          kind: project.kind,
           request: {
             type: "run",
             runId: id,
@@ -379,9 +420,10 @@ export function createWorkflowService(deps: {
       "prompt" | "agentId" | "projectPath" | "workflow" | "rawPrompt"
     >,
   ) {
-    const route = workflowRoute(input);
+    const kind = await deps.settings.projectKindFor(input.projectPath);
+    const route = workflowRoute(input, kind);
     const definition = route
-      ? await definitionFor(deps.workspaceRoot, route)
+      ? await definitionFor(deps.workspaceRoot, route, kind)
       : undefined;
     const nodes = definition?.nodes ?? [
       { id: input.agentId ?? "planner", agent: input.agentId ?? "planner" },
@@ -409,9 +451,14 @@ export function createWorkflowService(deps: {
     store: WordHubStore,
     request: RunRequest,
     definition: WorkflowDefinition,
+    kind: ProjectKind = "novel",
   ) {
     if (driving.has(request.runId)) return;
     driving.add(request.runId);
+    const isAcademic = kind === "academic";
+    const documentDir = request.projectPath
+      ? await resolveDocumentDir(request.projectPath, kind)
+      : CHAPTER_DIRECTORY;
     try {
       while (!stopped.has(request.runId)) {
         const tasks = store.listTasks(request.runId);
@@ -529,18 +576,21 @@ export function createWorkflowService(deps: {
                 agent: event.actor.id,
                 ...event.payload,
               }));
-            // 编辑节点：把写手产出的章节过一遍静态“机器味”检查，把标出的位置交给编辑改写
-            const writtenChapter = outputs
-              .filter(
-                (output) =>
-                  typeof (output as { content?: unknown }).content ===
-                    "string" &&
-                  String((output as { path?: unknown }).path).startsWith(
-                    CHAPTER_PATH_PREFIX,
-                  ),
-              )
-              .at(-1) as { content: string } | undefined;
+            // 编辑节点：小说项目把写手产出的章节过一遍静态“机器味”检查，把标出的位置交给编辑改写
+            const writtenChapter = !isAcademic
+              ? (outputs
+                  .filter(
+                    (output) =>
+                      typeof (output as { content?: unknown }).content ===
+                        "string" &&
+                      String((output as { path?: unknown }).path).startsWith(
+                        CHAPTER_PATH_PREFIX,
+                      ),
+                  )
+                  .at(-1) as { content: string } | undefined)
+              : undefined;
             const styleHint =
+              !isAcademic &&
               node.kind === "edit" &&
               writtenChapter &&
               // 文风评测用开关：对照组不给编辑附静态检查清单
@@ -549,9 +599,10 @@ export function createWorkflowService(deps: {
                 : "";
             const finalizeChapterPath =
               node.kind === "observe"
-                ? (await finalizeTarget(request))?.path
+                ? (await finalizeTarget(request, documentDir))?.path
                 : undefined;
-            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${node.kind === "edit" ? `读取写手已写入的章节，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿章节：${finalizeChapterPath ?? "见任务描述中的章号"}。按史官职责：用fact.propose提出带逐字原文锚点的待确认事实，最后用chapter.summarize写本章摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改章节，先读取最新正文和设定，再用doc.write写回同一路径。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物：${JSON.stringify(outputs)}\n章节路径以doc.read读取chapters目录清单为准，沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
+            const observerRole = isAcademic ? "记录员" : "史官";
+            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再用doc.write写回同一路径。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物：${JSON.stringify(outputs)}\n文稿路径以doc.read读取${documentDir}目录清单为准，沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
             try {
               await deps.run({
                 ...request,
@@ -570,6 +621,7 @@ export function createWorkflowService(deps: {
               /* Agent运行已持久化错误与任务失败。 */
             }
             if (
+              !isAcademic &&
               node.kind === "edit" &&
               store.getTask(task.id)?.status === "succeeded"
             )
@@ -578,7 +630,7 @@ export function createWorkflowService(deps: {
               node.kind === "observe" &&
               store.getTask(task.id)?.status === "succeeded"
             )
-              await recordFinalization(store, request);
+              await recordFinalization(store, request, documentDir);
             ensureEscalations(store, request, node.id);
             expandChallenge(store, request, definition);
             const allEvents = challengeEvents(store, request);
@@ -605,9 +657,11 @@ export function createWorkflowService(deps: {
     }
   }
   async function start(request: RunRequest) {
-    const route = workflowRoute(request);
+    const kind = await resolveKind(request);
+    const route = workflowRoute(request, kind);
     if (!route) {
       if (
+        kind === "novel" &&
         deps.intake &&
         request.agentId === "planner" &&
         isNovelIntakePrompt(request.prompt)
@@ -622,9 +676,13 @@ export function createWorkflowService(deps: {
       sessionId: linked.sessionId,
       workflow: route,
     });
-    const definition = await definitionFor(deps.workspaceRoot, route);
+    const definition = await definitionFor(
+      deps.workspaceRoot,
+      route,
+      linked.kind,
+    );
     if (
-      route === "finalize-chapter" &&
+      (route === "finalize-chapter" || route === "finalize-section") &&
       (await loadProjectPrefs(linked.projectPath)).autoReviewOnFinalize
     )
       definition.nodes.push({
@@ -690,7 +748,7 @@ export function createWorkflowService(deps: {
         { taskId: id, kind: node.kind, assignedAgent: node.agent },
       );
     }
-    await drive(linked.store, request, definition);
+    await drive(linked.store, request, definition, linked.kind);
   }
   async function continueWorkflow(id: string) {
     const located = await locate(id);
@@ -714,7 +772,12 @@ export function createWorkflowService(deps: {
           appendTaskSucceeded(located.store, located.request, task.id);
         }
     stopped.delete(id);
-    await drive(located.store, located.request, located.definition);
+    await drive(
+      located.store,
+      located.request,
+      located.definition,
+      located.kind,
+    );
   }
   function stop(id: string) {
     stopped.add(id);

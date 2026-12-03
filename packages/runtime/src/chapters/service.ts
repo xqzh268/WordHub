@@ -3,7 +3,6 @@ import path from "node:path";
 import type { ChapterContent, ChapterInfo } from "@wordhub/contracts";
 import {
   CHAPTER_DIRECTORY,
-  CHAPTER_PATH_PREFIX,
   chapterNumberFromName,
   chapterPathForName,
   compareChapters,
@@ -21,10 +20,22 @@ export {
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-export async function listChapters(folder: string): Promise<ChapterInfo[]> {
+function normalizeDirectory(directory = CHAPTER_DIRECTORY): {
+  dir: string;
+  prefix: string;
+} {
+  const dir = normalizeChapterPath(directory).replace(/^\/+|\/+$/gu, "");
+  return { dir, prefix: `${dir}/` };
+}
+
+export async function listChapters(
+  folder: string,
+  directoryName = CHAPTER_DIRECTORY,
+): Promise<ChapterInfo[]> {
+  const { dir, prefix } = normalizeDirectory(directoryName);
   let directory: string;
   try {
-    directory = await safeProjectTarget(folder, CHAPTER_DIRECTORY);
+    directory = await safeProjectTarget(folder, dir);
   } catch {
     return [];
   }
@@ -35,7 +46,10 @@ export async function listChapters(folder: string): Promise<ChapterInfo[]> {
     const info = await lstat(path.join(directory, name)).catch(() => undefined);
     if (!info?.isFile()) continue; // 跳过目录与符号链接
     chapters.push({
-      path: chapterPathForName(name),
+      path:
+        dir === CHAPTER_DIRECTORY
+          ? chapterPathForName(name)
+          : `${prefix}${name}`,
       name,
       number: chapterNumberFromName(name),
       size: info.size,
@@ -45,17 +59,19 @@ export async function listChapters(folder: string): Promise<ChapterInfo[]> {
   return chapters.sort(compareChapters);
 }
 
-/** 只允许读 chapters/ 下的章节文件；路径穿越、符号链接、超大文件都会被拒绝。 */
+/** 只允许读受控文稿目录下的章节/文稿文件；路径穿越、符号链接、超大文件都会被拒绝。 */
 export async function readChapter(
   folder: string,
   relativePath: string,
+  directoryName = CHAPTER_DIRECTORY,
 ): Promise<ChapterContent> {
+  const { prefix } = normalizeDirectory(directoryName);
   const normalized = normalizeChapterPath(relativePath);
   if (
-    !normalized.startsWith(CHAPTER_PATH_PREFIX) ||
+    !normalized.startsWith(prefix) ||
     !isChapterFileName(path.posix.basename(normalized))
   )
-    throw new Error(`只能读取 ${CHAPTER_PATH_PREFIX} 下的章节文件`);
+    throw new Error(`只能读取 ${prefix} 下的文稿文件`);
   const target = await safeProjectTarget(folder, normalized);
   const info = await lstat(target);
   if (!info.isFile()) throw new Error("章节不是普通文件");
@@ -81,6 +97,7 @@ export function watchChapters(
   folder: string,
   onChange: (chapters: ChapterInfo[]) => void,
   intervalMs = 800,
+  directoryName = CHAPTER_DIRECTORY,
 ): () => void {
   let stopped = false;
   let last: string | undefined;
@@ -89,7 +106,7 @@ export function watchChapters(
     if (stopped || busy) return;
     busy = true;
     try {
-      const chapters = await listChapters(folder);
+      const chapters = await listChapters(folder, directoryName);
       const next = signature(chapters);
       if (last !== undefined && next !== last && !stopped) onChange(chapters);
       last = next;

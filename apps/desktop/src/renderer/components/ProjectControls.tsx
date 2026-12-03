@@ -103,7 +103,7 @@ export function ProjectControls() {
             }
           >
             <option value="novel">小说写作</option>
-            <option value="academic">学术写作（占位）</option>
+            <option value="academic">学术写作</option>
           </select>
           {error?.kind && (
             <p className="project-error" role="alert">

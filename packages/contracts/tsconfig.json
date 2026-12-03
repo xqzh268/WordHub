@@ -8,5 +8,5 @@
     "composite": true
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "../novel" }]
+  "references": [{ "path": "../academic" }, { "path": "../novel" }]
 }

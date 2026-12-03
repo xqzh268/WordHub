@@ -6,7 +6,15 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
 import path from "node:path";
-import { NOVEL_PROJECT_TYPE, canonicalChapterPath } from "@wordhub/novel";
+import {
+  ACADEMIC_PROJECT_TYPE,
+  DEFAULT_MANUSCRIPT_DIR,
+} from "@wordhub/academic";
+import {
+  NOVEL_PROJECT_TYPE,
+  canonicalChapterName,
+  canonicalChapterPath,
+} from "@wordhub/novel";
 import { WordHubStore, createId, timestamp } from "@wordhub/store";
 import { ModelSettings } from "../models/settings.js";
 import { fetchRemoteModels } from "../models/remote.js";
@@ -142,24 +150,52 @@ export function createRunExecutor(options: ExecutorOptions) {
         }),
         { stopReason: "toolUse" },
       );
-    if (state.callCount === 1 && names.includes("bible_read"))
+    const fullText = context.messages.map(textOfMessage).join("\n");
+    const academicDirMatch = /受控文稿目录：([^\s/]+(?:\/[^\s/]+)*)\//u.exec(
+      fullText,
+    );
+    const isAcademic =
+      Boolean(academicDirMatch) ||
+      textOfMessage(context.messages[0]).includes("你是文枢的学术");
+    const isAcademicWriter =
+      isAcademic &&
+      names.includes("doc_write") &&
+      !fullText.includes("任务角色：edit");
+    const hasReadBible = context.messages.some(
+      (message) =>
+        message.role === "toolResult" && message.toolName === "bible_read",
+    );
+    if (
+      names.includes("bible_read") &&
+      !hasReadBible &&
+      (state.callCount === 1 || isAcademicWriter)
+    )
       return fauxAssistantMessage(
         fauxToolCall("bible_read", { path: "bible.md" }),
         { stopReason: "toolUse" },
       );
-    if (state.callCount === 2 && names.includes("doc_write"))
+    if (
+      names.includes("doc_write") &&
+      (state.callCount === 2 || (isAcademicWriter && hasReadBible))
+    ) {
+      const targetPath = isAcademic
+        ? `${academicDirMatch?.[1] ?? DEFAULT_MANUSCRIPT_DIR}/${canonicalChapterName(1)}`
+        : canonicalChapterPath(1);
       return fauxAssistantMessage(
         fauxToolCall("doc_write", {
-          path: canonicalChapterPath(1),
-          content: "模拟模式的中文章节正文。",
+          path: targetPath,
+          content: isAcademic
+            ? "# 第一章 绪论\n\n模拟模式的学术章节正文。"
+            : "模拟模式的中文章节正文。",
         }),
         { stopReason: "toolUse" },
       );
+    }
     return fauxAssistantMessage("文枢后台进程正在流式写作。", {
       stopReason: "stop",
     });
   };
-  faux.setResponses(Array.from({ length: 20 }, () => fauxStep));
+  faux.setResponses(Array.from({ length: 40 }, () => fauxStep));
   const active = new Map<string, { abort(): void }>();
   type RunContext = {
     store: WordHubStore;
@@ -179,10 +215,16 @@ export function createRunExecutor(options: ExecutorOptions) {
   const pendingApprovals = new Map<string, PendingApproval>();
   const restoredApprovals = new Map<string, boolean>();
   const projectService = new ProjectService(options.storageRoot);
-  const modelSettings = new ModelSettings(
-    projectService,
-    path.join(options.workspaceRoot, NOVEL_PROJECT_TYPE.rolePack.directory),
-  );
+  const modelSettings = new ModelSettings(projectService, {
+    novel: path.join(
+      options.workspaceRoot,
+      NOVEL_PROJECT_TYPE.rolePack.directory,
+    ),
+    academic: path.join(
+      options.workspaceRoot,
+      ACADEMIC_PROJECT_TYPE.rolePack.directory,
+    ),
+  });
   /** 把models.json里的自定义Provider注册进Pi；文件损坏时只记录，不阻止启动。 */
   const syncProviders = async () => {
     if (options.models) return;

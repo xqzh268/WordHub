@@ -1,20 +1,30 @@
 import { readdir, readFile } from "node:fs/promises";
 import {
+  ACADEMIC_PROJECT_TYPE,
+  DEFAULT_MANUSCRIPT_DIR,
+  academicScenarioById,
+} from "@wordhub/academic";
+import {
   FACT_KIND_LABELS,
+  type ProjectKind,
   projectFacts,
   projectSummaries,
 } from "@wordhub/contracts";
 import {
   CHAPTER_DIRECTORY,
-  CHAPTER_PATH_PREFIX,
   NOVEL_PROJECT_TYPE,
   chapterNumberFromName,
   chapterNumberTokenInText,
   chapterOrdinal,
   chapterPathForName,
+  normalizeChapterPath,
   parseChapterNumber,
 } from "@wordhub/novel";
 import { safeProjectTarget, type WordHubStore } from "@wordhub/store";
+import {
+  type AcademicConfig,
+  defaultAcademicConfig,
+} from "../academic/config.js";
 import { parseStyleSamples } from "../references/style.js";
 import { ContextBuilder } from "./builder.js";
 import type { AgentDefinition, ContextLayer } from "../types.js";
@@ -22,11 +32,13 @@ import type { AgentDefinition, ContextLayer } from "../types.js";
 const BIBLE_FILES = {
   setting: "setting.md",
   characters: "characters.md",
+  terminology: "terminology.md",
   style: "style.md",
 } as const;
 
 const STYLE_SAMPLES_NAME = "style-samples.md";
 const { contextLayers, rolePack } = NOVEL_PROJECT_TYPE;
+const academicContextLayers = ACADEMIC_PROJECT_TYPE.contextLayers;
 
 const chapterNumber = (text: string): number | undefined => {
   const token = chapterNumberTokenInText(text, "章回节", {
@@ -228,15 +240,21 @@ async function previousChapter(
     projectPath: string;
   },
   number: number | undefined,
+  documentDir = CHAPTER_DIRECTORY,
 ): Promise<{ path: string; text: string } | undefined> {
   if (number === undefined || number <= 1) return undefined;
   const targetNumber = number - 1;
+  const normalizedDir = normalizeChapterPath(documentDir).replace(
+    /^\/+|\/+$/gu,
+    "",
+  );
+  const prefix = `${normalizedDir}/`;
   const revision = [...input.store.listAllRevisions(input.projectId)]
     .reverse()
     .find(
       (candidate) =>
         candidate.status === "current" &&
-        candidate.artifactId.startsWith(`file:${CHAPTER_PATH_PREFIX}`) &&
+        candidate.artifactId.startsWith(`file:${prefix}`) &&
         chapterNameMatches(candidate.artifactId, targetNumber),
     );
   if (revision)
@@ -244,10 +262,7 @@ async function previousChapter(
       path: revision.artifactId.slice(5),
       text: await readFile(revision.snapshotPath, "utf8"),
     };
-  const directory = await safeProjectTarget(
-    input.projectPath,
-    CHAPTER_DIRECTORY,
-  );
+  const directory = await safeProjectTarget(input.projectPath, normalizedDir);
   const names = await readdir(directory).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [];
@@ -258,9 +273,34 @@ async function previousChapter(
     .filter((candidate) => chapterNameMatches(candidate, targetNumber))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
   if (!name) return undefined;
-  const relativePath = chapterPathForName(name);
+  const relativePath =
+    normalizedDir === CHAPTER_DIRECTORY
+      ? chapterPathForName(name)
+      : `${prefix}${name}`;
   const target = await safeProjectTarget(input.projectPath, relativePath);
   return { path: relativePath, text: await readFile(target, "utf8") };
+}
+
+function academicBriefText(
+  config: AcademicConfig,
+  documentDir: string,
+): string {
+  const scenario = academicScenarioById(config.scenario);
+  const lines = [
+    `当前学术写作场景：${scenario.label}（${scenario.id}）`,
+    `场景说明：${scenario.description}`,
+    `建议结构参考：${scenario.outlineHint}`,
+    `受控文稿目录：${documentDir}/（正文仅允许写入此目录，禁止修改项目内代码或外部挂载目录）`,
+  ];
+  if (config.mounts.length) {
+    lines.push(
+      `已挂载只读目录：${config.mounts.map((item) => `${item.label}（${item.path}）`).join("；")}`,
+    );
+  }
+  if (config.templatePath) {
+    lines.push(`目标 Word 模板：${config.templatePath}`);
+  }
+  return lines.join("\n");
 }
 
 export async function collectProjectContextLayers(input: {
@@ -269,20 +309,43 @@ export async function collectProjectContextLayers(input: {
   projectPath: string;
   prompt: string;
   agent: AgentDefinition;
+  projectKind?: ProjectKind;
+  documentDir?: string;
+  academicConfig?: AcademicConfig;
 }): Promise<ContextLayer[]> {
+  const isAcademic = input.projectKind === "academic";
   const scopes = new Set(input.agent.memoryScopes.read);
   const layers: ContextLayer[] = [];
   const number = chapterNumber(input.prompt);
   let chapterOutline = "";
+  const documentDir =
+    input.documentDir ??
+    (isAcademic
+      ? (input.academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR)
+      : CHAPTER_DIRECTORY);
+
+  if (isAcademic) {
+    const config = input.academicConfig ?? defaultAcademicConfig();
+    layers.push({
+      ...academicContextLayers.brief,
+      sourcePath: ".wordhub/academic.json",
+      text: academicBriefText(config, documentDir),
+    });
+  }
 
   if (scopes.has("outline") || scopes.has("bible")) {
     const outline = await readBibleFile(input.projectPath, "outline.md");
     chapterOutline = outline ? outlineForChapter(outline.text, number) : "";
     if (chapterOutline.trim())
       layers.push({
-        ...contextLayers.outline,
+        ...(isAcademic ? academicContextLayers.outline : contextLayers.outline),
         id:
-          number === undefined ? contextLayers.outline.id : `chapter-${number}`,
+          number === undefined
+            ? (isAcademic
+                ? academicContextLayers.outline
+                : contextLayers.outline
+              ).id
+            : `chapter-${number}`,
         sourcePath: outline
           ? `${outline.path}${number === undefined ? "" : `#${chapterOrdinal(number)}`}`
           : undefined,
@@ -294,26 +357,40 @@ export async function collectProjectContextLayers(input: {
     const setting = await readBibleFile(input.projectPath, BIBLE_FILES.setting);
     if (setting?.text.trim())
       layers.push({
-        ...contextLayers.setting,
+        ...(isAcademic ? academicContextLayers.setting : contextLayers.setting),
         sourcePath: setting.path,
         text: setting.text,
       });
-    const characters = await readBibleFile(
-      input.projectPath,
-      BIBLE_FILES.characters,
-    );
-    if (characters?.text.trim())
-      layers.push({
-        ...contextLayers.characters,
-        sourcePath: characters.path,
-        text: charactersForChapter(
-          characters.text,
-          `${chapterOutline}\n${input.prompt}`,
-        ),
-      });
+    if (isAcademic) {
+      const terminology = await readBibleFile(
+        input.projectPath,
+        BIBLE_FILES.terminology,
+      );
+      if (terminology?.text.trim())
+        layers.push({
+          ...academicContextLayers.terminology,
+          sourcePath: terminology.path,
+          text: terminology.text,
+        });
+    } else {
+      const characters = await readBibleFile(
+        input.projectPath,
+        BIBLE_FILES.characters,
+      );
+      if (characters?.text.trim())
+        layers.push({
+          ...contextLayers.characters,
+          sourcePath: characters.path,
+          text: charactersForChapter(
+            characters.text,
+            `${chapterOutline}\n${input.prompt}`,
+          ),
+        });
+    }
   }
 
-  if (scopes.has("bible") || scopes.has("chapters")) {
+  const hasDocScope = scopes.has("chapters") || scopes.has("manuscript");
+  if (scopes.has("bible") || hasDocScope) {
     const events = input.store.listEvents(input.projectId);
     // 只给“当前章之前”的章节：写第 3 章不该看到第 5 章的事实。
     const before = (chapter: string) => {
@@ -331,8 +408,10 @@ export async function collectProjectContextLayers(input: {
       .sort((a, b) => order(a.chapter) - order(b.chapter));
     if (summaries.length)
       layers.push({
-        ...contextLayers.summaries,
-        sourcePath: "章节摘要",
+        ...(isAcademic
+          ? academicContextLayers.summaries
+          : contextLayers.summaries),
+        sourcePath: isAcademic ? "文稿摘要" : "章节摘要",
         text: summaries
           .map((item) => `${item.chapter}：${item.text}`)
           .join("\n"),
@@ -342,8 +421,8 @@ export async function collectProjectContextLayers(input: {
       .sort((a, b) => order(a.chapter) - order(b.chapter));
     if (facts.length)
       layers.push({
-        ...contextLayers.facts,
-        sourcePath: "已确认事实",
+        ...(isAcademic ? academicContextLayers.facts : contextLayers.facts),
+        sourcePath: isAcademic ? "已确认记录" : "已确认事实",
         text: facts
           .map(
             (fact) =>
@@ -357,11 +436,13 @@ export async function collectProjectContextLayers(input: {
       });
   }
 
-  if (scopes.has("chapters")) {
-    const previous = await previousChapter(input, number);
+  if (hasDocScope) {
+    const previous = await previousChapter(input, number, documentDir);
     if (previous?.text.trim())
       layers.push({
-        ...contextLayers.previousChapter,
+        ...(isAcademic
+          ? academicContextLayers.previousSection
+          : contextLayers.previousChapter),
         id: `previous-chapter-${number! - 1}`,
         sourcePath: previous.path,
         text: previousChapterTail(previous.text),
@@ -372,27 +453,29 @@ export async function collectProjectContextLayers(input: {
     const style = await readBibleFile(input.projectPath, BIBLE_FILES.style);
     if (style?.text.trim())
       layers.push({
-        ...contextLayers.style,
+        ...(isAcademic ? academicContextLayers.style : contextLayers.style),
         sourcePath: style.path,
         text: style.text,
       });
-    // 文风示范（作者从参考库里挑的片段）：只给会写正文的 Agent 和纲领
-    const writes =
-      input.agent.name === rolePack.coordinator ||
-      input.agent.tools.some(
-        (tool) => tool === "doc.write" || tool === "doc.propose",
-      );
-    if (writes) {
-      const samples = await readBibleFile(
-        input.projectPath,
-        STYLE_SAMPLES_NAME,
-      );
-      if (samples?.text.trim() && parseStyleSamples(samples.text).length)
-        layers.push({
-          ...contextLayers.styleSamples,
-          sourcePath: samples.path,
-          text: samples.text,
-        });
+    if (!isAcademic) {
+      // 文风示范（作者从参考库里挑的片段）：只给会写正文的 Agent 和纲领
+      const writes =
+        input.agent.name === rolePack.coordinator ||
+        input.agent.tools.some(
+          (tool) => tool === "doc.write" || tool === "doc.propose",
+        );
+      if (writes) {
+        const samples = await readBibleFile(
+          input.projectPath,
+          STYLE_SAMPLES_NAME,
+        );
+        if (samples?.text.trim() && parseStyleSamples(samples.text).length)
+          layers.push({
+            ...contextLayers.styleSamples,
+            sourcePath: samples.path,
+            text: samples.text,
+          });
+      }
     }
   }
   return layers;
@@ -406,6 +489,9 @@ export async function projectContext(input: {
   runId: string;
   prompt: string;
   agent: AgentDefinition;
+  projectKind?: ProjectKind;
+  documentDir?: string;
+  academicConfig?: AcademicConfig;
 }) {
   const layers = await collectProjectContextLayers(input);
   return new ContextBuilder().build(layers, input.prompt);

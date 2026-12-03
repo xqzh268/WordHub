@@ -2,7 +2,9 @@ import type { AliasLink } from "./aliases.js";
 import type { ChapterSummary, NovelFact } from "./facts.js";
 import type { KnowledgeEntry } from "./knowledge.js";
 import type { ProjectKind } from "./projects.js";
+import type { AcademicScenario, AcademicWorkflowId } from "@wordhub/academic";
 import type { NovelExportFormat, NovelWorkflowId } from "@wordhub/novel";
+export type WorkflowId = NovelWorkflowId | AcademicWorkflowId;
 export type WorkspaceCommand =
   | "workspace.getSnapshot"
   | "workspace.chooseFolder"
@@ -90,6 +92,8 @@ export type WorkspaceCommand =
   | "latex.syncSourceToPdf"
   | "latex.syncPdfToSource"
   | "latex.abort"
+  | "academic.getConfig"
+  | "academic.setConfig"
   | "app.setTheme";
 
 export interface SimulationBasePayload {
@@ -343,6 +347,28 @@ export interface LatexSyncPdfToSourcePayload {
   width: number;
 }
 
+export interface AcademicMountPayload {
+  id: string;
+  label: string;
+  path: string;
+  readonly: true;
+}
+
+export interface AcademicConfigPayload {
+  schemaVersion: 1;
+  scenario: AcademicScenario;
+  manuscriptDir: string;
+  mounts: AcademicMountPayload[];
+  templatePath?: string;
+}
+
+export interface AcademicConfigPatchPayload {
+  scenario?: AcademicScenario;
+  manuscriptDir?: string;
+  mounts?: AcademicMountPayload[];
+  templatePath?: string | null;
+}
+
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
@@ -445,7 +471,7 @@ export interface CommandPayloads {
   "project.prefs.get": { projectId: string };
   "project.prefs.set": { projectId: string; autoReviewOnFinalize?: boolean; runBudgetUsd?: number | null };
   "run.start": { prompt: string; rawPrompt?: string; agentId?: string; mentions?: string[]; projectPath?: string; projectId?: string; sessionId?: string; runId?: string };
-  "run.estimate": { prompt: string; rawPrompt?: string; agentId?: string; projectPath?: string; workflow?: NovelWorkflowId };
+  "run.estimate": { prompt: string; rawPrompt?: string; agentId?: string; projectPath?: string; workflow?: WorkflowId };
   "run.abort": { runId: string };
   "run.resume": { runId: string };
   "run.approve": { runId: string; approved: boolean };
@@ -517,6 +543,8 @@ export interface CommandPayloads {
     y: number;
   };
   "latex.abort": { projectId: string };
+  "academic.getConfig": { projectId: string };
+  "academic.setConfig": { projectId: string; patch: AcademicConfigPatchPayload };
   "app.setTheme": { preference: ThemePreference; resolved: ResolvedTheme };
 }
 
@@ -682,6 +710,8 @@ export interface CommandResults {
   "latex.syncSourceToPdf": LatexSyncSourceToPdfPayload | null;
   "latex.syncPdfToSource": LatexSyncPdfToSourcePayload | null;
   "latex.abort": { aborted: boolean };
+  "academic.getConfig": AcademicConfigPayload;
+  "academic.setConfig": AcademicConfigPayload;
   "app.setTheme": { applied: boolean };
 }
 

@@ -1,5 +1,13 @@
+import {
+  ACADEMIC_REVIEW_CHECKLIST,
+  DEFAULT_MANUSCRIPT_DIR,
+} from "@wordhub/academic";
+import {
+  FACT_KINDS,
+  type FactKind,
+  type ProjectKind,
+} from "@wordhub/contracts";
 import { canonicalChapterPath, NOVEL_REVIEW_CHECKLIST } from "@wordhub/novel";
-import { FACT_KINDS, type FactKind } from "@wordhub/contracts";
 import { type ChallengeCategory, type Citation } from "./citations.js";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { type Static, Type } from "typebox";
@@ -100,38 +108,49 @@ const writeParameters = Type.Object({
 const searchParameters = Type.Object({
   query: Type.String({ minLength: 1, maxLength: 200 }),
 });
-const challengeParameters = Type.Object({
-  threadId: Type.Optional(Type.String({ maxLength: 100 })),
-  target: Type.String({ minLength: 1, maxLength: 64 }),
-  claim: Type.String({ minLength: 1, maxLength: 2000 }),
-  path: Type.Optional(Type.String({ maxLength: 500 })),
-  range: Type.Optional(Type.String({ maxLength: 200 })),
-  evidence: Type.Optional(
-    Type.Array(Type.String({ maxLength: 500 }), { maxItems: 8 }),
-  ),
-  category: Type.Union(
-    NOVEL_REVIEW_CHECKLIST.map(({ id }) => Type.Literal(id)),
-    {
-      description: `一致性分类：${NOVEL_REVIEW_CHECKLIST.map(({ id, label }) => id + label).join(" / ")}`,
-    },
-  ),
-  citations: Type.Array(
-    Type.Object({
-      source: Type.String({
-        minLength: 1,
-        maxLength: 300,
-        description: `出处文件的相对路径，如 ${canonicalChapterPath(3)} 或 .wordhub/bible/characters.md`,
+const buildChallengeParameters = (
+  kind: ProjectKind = "novel",
+  documentDir?: string,
+) => {
+  const checklist =
+    kind === "academic" ? ACADEMIC_REVIEW_CHECKLIST : NOVEL_REVIEW_CHECKLIST;
+  const exampleSource =
+    kind === "academic"
+      ? `${documentDir ?? DEFAULT_MANUSCRIPT_DIR}/第一章.md 或 .wordhub/bible/terminology.md`
+      : `${canonicalChapterPath(3)} 或 .wordhub/bible/characters.md`;
+  return Type.Object({
+    threadId: Type.Optional(Type.String({ maxLength: 100 })),
+    target: Type.String({ minLength: 1, maxLength: 64 }),
+    claim: Type.String({ minLength: 1, maxLength: 2000 }),
+    path: Type.Optional(Type.String({ maxLength: 500 })),
+    range: Type.Optional(Type.String({ maxLength: 200 })),
+    evidence: Type.Optional(
+      Type.Array(Type.String({ maxLength: 500 }), { maxItems: 8 }),
+    ),
+    category: Type.Union(
+      checklist.map(({ id }) => Type.Literal(id)),
+      {
+        description: `评审分类：${checklist.map(({ id, label }) => id + label).join(" / ")}`,
+      },
+    ),
+    citations: Type.Array(
+      Type.Object({
+        source: Type.String({
+          minLength: 1,
+          maxLength: 300,
+          description: `出处文件的相对路径，如 ${exampleSource}`,
+        }),
+        quote: Type.String({
+          minLength: 1,
+          maxLength: 400,
+          description: "逐字复制的原文片段（可用……连接两段）",
+        }),
       }),
-      quote: Type.String({
-        minLength: 1,
-        maxLength: 400,
-        description: "逐字复制的原文片段（可用……连接两段）",
-      }),
-    }),
-    { minItems: 1, maxItems: 6 },
-  ),
-  severity: Type.Union([Type.Literal("blocking"), Type.Literal("minor")]),
-});
+      { minItems: 1, maxItems: 6 },
+    ),
+    severity: Type.Union([Type.Literal("blocking"), Type.Literal("minor")]),
+  });
+};
 const replyParameters = Type.Object({
   threadId: Type.String({ minLength: 1, maxLength: 100 }),
   disposition: Type.Union([
@@ -246,7 +265,14 @@ const textResult = (text: string, details: Record<string, unknown> = {}) => ({
   details,
 });
 
-export function createBuiltinTools(runtime: BuiltinToolRuntime): AgentTool[] {
+export function createBuiltinTools(
+  runtime: BuiltinToolRuntime,
+  options?: { kind?: ProjectKind; documentDir?: string },
+): AgentTool[] {
+  const challengeParameters = buildChallengeParameters(
+    options?.kind ?? "novel",
+    options?.documentDir,
+  );
   const docRead: AgentTool<typeof pathParameters> = {
     name: "doc.read",
     label: "读取文档",
@@ -354,11 +380,20 @@ export function createBuiltinTools(runtime: BuiltinToolRuntime): AgentTool[] {
     name: "challenge.raise",
     label: "发起质询",
     description:
-      "针对正文或设定提出质询。必须选择分类，并用 citations 逐字引用出处原文（时间线/人物/基本事实类要引用矛盾的两端）；引文不是逐字原文时会被拒绝。",
+      options?.kind === "academic"
+        ? "针对学术文稿、设定或来源提出质询。必须选择分类，并用 citations 逐字引用出处原文（术语/逻辑类要引用矛盾的两端）；引文不是逐字原文时会被拒绝。"
+        : "针对正文或设定提出质询。必须选择分类，并用 citations 逐字引用出处原文（时间线/人物/基本事实类要引用矛盾的两端）；引文不是逐字原文时会被拒绝。",
     parameters: challengeParameters,
     execute: async (_id, params) =>
       runtime.challengeRaise
-        ? textResult(JSON.stringify(await runtime.challengeRaise(params)))
+        ? textResult(
+            JSON.stringify(
+              await runtime.challengeRaise({
+                ...params,
+                category: params.category as ChallengeCategory,
+              }),
+            ),
+          )
         : textResult("当前运行时未提供质询能力", { isError: true }),
   };
   const challengeReply: AgentTool<typeof replyParameters> = {

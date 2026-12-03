@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AgentFormPayload, CommandResults } from "@wordhub/contracts";
+import { DEFAULT_MANUSCRIPT_DIR, manuscriptGlob } from "@wordhub/academic";
 import { CHAPTER_DIRECTORY, CHAPTER_GLOB } from "@wordhub/novel";
 import { cleanIpcError } from "../lib/errors";
 import { pickReasoning } from "../lib/models";
@@ -7,15 +8,25 @@ import { useWorkbench } from "../state/store";
 
 type ModelData = CommandResults["settings.models"];
 
-const READ_TOOLS: Array<{ name: string; label: string }> = [
-  { name: "doc.read", label: "读章节" },
-  { name: "bible.read", label: "读设定集" },
+const readToolOptionsFor = (
+  academic: boolean,
+): Array<{ name: string; label: string }> => [
+  { name: "doc.read", label: academic ? "读文稿" : "读章节" },
+  { name: "bible.read", label: academic ? "读术语与设定" : "读设定集" },
   { name: "history.search", label: "搜对话记录" },
   { name: "history.get", label: "查看历史详情" },
   { name: "question.ask", label: "向我提问" },
   // 一个勾选对应参考库的三个只读工具（列出、检索、阅读）
   { name: "reference.read", label: "查阅参考库" },
 ];
+const READ_TOOL_NAMES = new Set([
+  "doc.read",
+  "bible.read",
+  "history.search",
+  "history.get",
+  "question.ask",
+  "reference.read",
+]);
 const WRITE_LEVELS: Array<{
   id: AgentFormPayload["write"];
   label: string;
@@ -29,13 +40,16 @@ const WRITE_LEVELS: Array<{
     hint: "在所选范围内写文件，每次都是可撤销的修订",
   },
 ];
-const WRITE_SCOPES: Array<{ id: string; label: string }> = [
-  { id: CHAPTER_GLOB, label: `章节（${CHAPTER_DIRECTORY}/）` },
-  { id: ".wordhub/bible/**", label: "设定集（.wordhub/bible/）" },
-];
-const READ_SCOPES: Array<{ id: string; label: string }> = [
+const NOVEL_READ_SCOPES: Array<{ id: string; label: string }> = [
   { id: CHAPTER_DIRECTORY, label: "章节" },
   { id: "bible", label: "设定集" },
+  { id: "outline", label: "大纲" },
+  { id: "references", label: "参考库" },
+];
+const ACADEMIC_READ_SCOPES: Array<{ id: string; label: string }> = [
+  { id: "manuscript", label: "文稿" },
+  { id: "workspace", label: "工作区资料" },
+  { id: "bible", label: "术语与设定" },
   { id: "outline", label: "大纲" },
   { id: "references", label: "参考库" },
 ];
@@ -71,14 +85,14 @@ type Draft = {
 };
 
 /** 写入类工具由“写权限 + 写入范围”推出，避免勾出自相矛盾的组合。 */
-function deriveTools(draft: Draft): string[] {
+function deriveTools(draft: Draft, documentGlob: string): string[] {
   const tools = draft.readTools.flatMap((tool) =>
     tool === "reference.read"
       ? ["reference.list", "reference.search", "reference.read"]
       : [tool],
   );
   if (draft.write === "none") return tools;
-  if (draft.writeScopes.includes(CHAPTER_GLOB))
+  if (draft.writeScopes.includes(documentGlob))
     tools.push(draft.write === "write" ? "doc.write" : "doc.propose");
   if (draft.writeScopes.includes(".wordhub/bible/**"))
     tools.push("bible.propose");
@@ -96,6 +110,33 @@ export function AgentForm({
   onClose: () => void;
 }) {
   const bumpModels = useWorkbench((s) => s.bumpModels);
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const manuscriptDir = useWorkbench(
+    (s) => s.academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR,
+  );
+  const documentGlob = academic ? manuscriptGlob(manuscriptDir) : CHAPTER_GLOB;
+  const writeScopeOptions = useMemo(
+    () => [
+      {
+        id: documentGlob,
+        label: academic
+          ? `文稿（${manuscriptDir}/）`
+          : `章节（${CHAPTER_DIRECTORY}/）`,
+      },
+      {
+        id: ".wordhub/bible/**",
+        label: academic
+          ? "术语与资料设定（.wordhub/bible/）"
+          : "设定集（.wordhub/bible/）",
+      },
+    ],
+    [academic, documentGlob, manuscriptDir],
+  );
+  const readToolOptions = useMemo(
+    () => readToolOptionsFor(academic),
+    [academic],
+  );
+  const readScopeOptions = academic ? ACADEMIC_READ_SCOPES : NOVEL_READ_SCOPES;
   const [loading, setLoading] = useState(Boolean(editing));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,7 +153,9 @@ export function AgentForm({
     readTools: ["doc.read", "bible.read"],
     write: "none",
     writeScopes: [],
-    readScopes: [CHAPTER_DIRECTORY, "bible", "outline"],
+    readScopes: academic
+      ? ["manuscript", "workspace", "bible", "outline"]
+      : [CHAPTER_DIRECTORY, "bible", "outline"],
     confirmBeforeWrite: true,
     maxTurns: "8",
     glyph: "",
@@ -134,9 +177,7 @@ export function AgentForm({
           provider: agent.model.provider,
           modelId: agent.model.id,
           reasoning: agent.model.reasoning,
-          readTools: agent.tools.filter((tool) =>
-            READ_TOOLS.some((item) => item.name === tool),
-          ),
+          readTools: agent.tools.filter((tool) => READ_TOOL_NAMES.has(tool)),
           write: agent.write,
           writeScopes: agent.writeScopes,
           readScopes: agent.readScopes,
@@ -153,7 +194,10 @@ export function AgentForm({
   const provider = models.providers.find((item) => item.id === draft.provider);
   const model = provider?.models.find((item) => item.id === draft.modelId);
   const levels = model?.supportedReasoning ?? [draft.reasoning];
-  const tools = useMemo(() => deriveTools(draft), [draft]);
+  const tools = useMemo(
+    () => deriveTools(draft, documentGlob),
+    [draft, documentGlob],
+  );
   const toggle = (list: string[], value: string): string[] =>
     list.includes(value)
       ? list.filter((item) => item !== value)
@@ -162,7 +206,11 @@ export function AgentForm({
   const submit = async () => {
     if (!window.wordhub) return;
     if (draft.write !== "none" && draft.writeScopes.length === 0) {
-      setError("选择了写权限，请至少选择一个写入范围（章节或设定集）。");
+      setError(
+        academic
+          ? "选择了写权限，请至少选择一个写入范围（文稿或设定集）。"
+          : "选择了写权限，请至少选择一个写入范围（章节或设定集）。",
+      );
       return;
     }
     setBusy(true);
@@ -334,7 +382,7 @@ export function AgentForm({
             </label>
             <fieldset>
               <legend>可以读取</legend>
-              {READ_TOOLS.map((tool) => (
+              {readToolOptions.map((tool) => (
                 <label key={tool.name} className="check">
                   <input
                     type="checkbox"
@@ -348,7 +396,7 @@ export function AgentForm({
               ))}
               <div className="scope-row">
                 <span>读取范围</span>
-                {READ_SCOPES.map((scope) => (
+                {readScopeOptions.map((scope) => (
                   <label key={scope.id} className="check">
                     <input
                       type="checkbox"
@@ -386,7 +434,7 @@ export function AgentForm({
                 <>
                   <div className="scope-row">
                     <span>可写入的范围</span>
-                    {WRITE_SCOPES.map((scope) => (
+                    {writeScopeOptions.map((scope) => (
                       <label key={scope.id} className="check">
                         <input
                           type="checkbox"

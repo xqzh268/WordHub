@@ -43,8 +43,13 @@ export function SessionPanel() {
       })
       .catch(() => undefined);
   }, []);
-  // 切换项目、设置页或这里改了模型后重新读取；项目文件夹不同，逐 Agent 配置也可能不同。
-  useEffect(reloadModels, [reloadModels, modelsVersion, project.folder]);
+  // 切换项目、设置页或这里改了模型后重新读取；项目文件夹或类型不同，角色和逐 Agent 配置也可能不同。
+  useEffect(reloadModels, [
+    reloadModels,
+    modelsVersion,
+    project.folder,
+    project.kind,
+  ]);
   // 回到窗口时重新读取：在外部编辑器里新增或修改了 AGENT.md，不用重启就能看到
   useEffect(() => {
     window.addEventListener("focus", reloadModels);

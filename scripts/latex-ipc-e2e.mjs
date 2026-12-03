@@ -615,9 +615,10 @@ try {
   );
   pass("重启后信任保留；撤销信任后再次拒绝编译");
 
-  // 9. 新建（空文件夹）的学术项目默认信任
+  // 9. 新建（空文件夹）的学术项目默认信任（空项目默认落在文稿模式，切到 LaTeX 查看空文件树）
   const freshId = await createProject(page, fresh, "academic");
   assert.notEqual(freshId, externalId);
+  await page.getByTestId("academic-mode-latex").click();
   const freshTree = page.getByRole("complementary", { name: "LaTeX 文件树" });
   await freshTree.getByText("项目中还没有可打开的 LaTeX 文件。").waitFor();
   const freshSource = article("New project");
@@ -715,7 +716,7 @@ try {
     await page.getByTestId("latex-compile").click();
     await page
       .locator('[data-testid="latex-compile-status"][data-status="succeeded"]')
-      .waitFor();
+      .waitFor({ timeout: 90000 });
     const realRendered = await renderedInkPages(page, 1);
     assert.ok(realRendered.dimensions[0].width > 0);
     assert.ok(realRendered.dimensions[0].height > 0);

@@ -1,3 +1,4 @@
+import { ACADEMIC_REVIEW_CHECKLIST } from "@wordhub/academic";
 import { NOVEL_REVIEW_CHECKLIST } from "@wordhub/novel";
 import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -5,6 +6,11 @@ import { useState } from "react";
 import { agentById } from "../../lib/agents";
 import type { ChatItem } from "../../state/types";
 import { Seal } from "../Seal";
+
+const ALL_REVIEW_CHECKLIST = [
+  ...NOVEL_REVIEW_CHECKLIST,
+  ...ACADEMIC_REVIEW_CHECKLIST,
+];
 
 type ThreadItem = Extract<ChatItem, { kind: "thread" }>;
 
@@ -36,7 +42,7 @@ export function ThreadCard({ item }: { item: ThreadItem }) {
           </span>
           {item.category && (
             <span className="tag">
-              {NOVEL_REVIEW_CHECKLIST.find(({ id }) => id === item.category)
+              {ALL_REVIEW_CHECKLIST.find(({ id }) => id === item.category)
                 ?.label ?? item.category}
             </span>
           )}

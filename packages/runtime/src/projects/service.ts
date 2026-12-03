@@ -173,6 +173,7 @@ export class ProjectService {
     projectId: string;
     projectPath: string;
     sessionId: string;
+    kind: ProjectKind;
   }> {
     let id = input.projectId;
     if (!id)
@@ -190,15 +191,19 @@ export class ProjectService {
     const store = await this.store(id);
     const project = store.getProject(id);
     if (!project) throw new Error("项目不存在");
-    if (project.kind !== "novel")
-      throw new Error("学术项目目前尚未开放写作功能");
     const sessionId =
       input.sessionId &&
       store.listSessions(id).some((session) => session.id === input.sessionId)
         ? input.sessionId
         : (store.listSessions(id)[0]?.id ??
           store.createSession({ projectId: id, title: "新会话" }).id);
-    return { store, projectId: id, projectPath: project.folderPath, sessionId };
+    return {
+      store,
+      projectId: id,
+      projectPath: project.folderPath,
+      sessionId,
+      kind: project.kind,
+    };
   }
   async saveJson(file: string, value: unknown): Promise<void> {
     await mkdir(path.dirname(file), { recursive: true });

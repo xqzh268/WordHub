@@ -15,6 +15,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
+    "@wordhub/academic": "0.1.0-alpha.0",
     "@wordhub/novel": "0.1.0-alpha.0"
   }
 }

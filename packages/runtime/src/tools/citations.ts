@@ -1,4 +1,11 @@
 import {
+  ACADEMIC_REVIEW_CHECKLIST,
+  DEFAULT_MANUSCRIPT_DIR,
+  type AcademicReviewCategory,
+  isDocumentPath,
+} from "@wordhub/academic";
+import type { ProjectKind } from "@wordhub/contracts";
+import {
   CHAPTER_PATH_PREFIX,
   isChapterPath,
   NOVEL_REVIEW_CHECKLIST,
@@ -7,10 +14,15 @@ import {
 import { readFile } from "node:fs/promises";
 import { safeProjectTarget } from "@wordhub/store";
 
-/** 评审质询的一致性分类（M4.4 清单）。 */
-export type ChallengeCategory = NovelReviewCategory;
+/** 评审质询的一致性分类（兼容小说与学术评审清单）。 */
+export type ChallengeCategory = NovelReviewCategory | AcademicReviewCategory;
 
 export type Citation = { source: string; quote: string };
+
+export type VerifyCitationOptions = {
+  kind?: ProjectKind;
+  documentDir?: string;
+};
 
 const MIN_QUOTE_LENGTH = 4;
 
@@ -25,24 +37,51 @@ const segments = (quote: string): string[] =>
     .map(normalize)
     .filter((part) => part.length > 0);
 
+function isAllowedCitationSource(
+  source: string,
+  options?: VerifyCitationOptions,
+): boolean {
+  if (options?.kind === "academic") {
+    const dir = options.documentDir ?? DEFAULT_MANUSCRIPT_DIR;
+    if (isDocumentPath(source, dir) || source.startsWith(".wordhub/bible/"))
+      return true;
+    // 学术项目允许引用项目内可读源码或资料文件，但不允许引用 .wordhub 内部状态文件。
+    return (
+      source.length > 0 &&
+      !source.startsWith("/") &&
+      !source.includes("..") &&
+      source !== ".wordhub" &&
+      !source.startsWith(".wordhub/")
+    );
+  }
+  return isChapterPath(source) || source.startsWith(".wordhub/bible/");
+}
+
 /**
- * 逐条核验引文：出处必须是项目里的章节或设定文件，引文必须逐字出现在出处里。
+ * 逐条核验引文：出处必须是项目内允许引用的文稿、设定或学术源码文件，引文必须逐字出现在出处里。
  * 任何一条不成立就抛错（工具错误会回到模型，让它重新核对原文或撤销质询）。
  */
 export async function verifyCitations(
   projectPath: string,
   category: ChallengeCategory,
   citations: readonly Citation[] | undefined,
+  options?: VerifyCitationOptions,
 ): Promise<void> {
   const list = citations ?? [];
-  const rule = NOVEL_REVIEW_CHECKLIST.find(({ id }) => id === category);
+  const checklist =
+    options?.kind === "academic"
+      ? ACADEMIC_REVIEW_CHECKLIST
+      : options?.kind === "novel"
+        ? NOVEL_REVIEW_CHECKLIST
+        : [...NOVEL_REVIEW_CHECKLIST, ...ACADEMIC_REVIEW_CHECKLIST];
+  const rule = checklist.find(({ id }) => id === category);
   if (!rule) throw new Error("未知的质询分类");
   const needed = rule.requiredCitations;
   if (list.length < needed)
     throw new Error(
       `「${rule.label}」类质询至少要引用${needed}处原文（${
         needed === 2
-          ? "矛盾的两端：正文与设定，或正文与另一章"
+          ? "矛盾的两端：正文与设定，或正文与另一处原文"
           : "正文中的问题处"
       }），并写明出处文件。`,
     );
@@ -53,10 +92,13 @@ export async function verifyCitations(
     throw new Error("引用的原文重复，请分别引用矛盾的两端。");
   for (const item of list) {
     const source = item.source.replaceAll("\\", "/").replace(/#.*$/u, "");
-    if (!isChapterPath(source) && !source.startsWith(".wordhub/bible/"))
-      throw new Error(
-        `出处「${item.source}」无效：只能引用 ${CHAPTER_PATH_PREFIX} 下的章节或 .wordhub/bible/ 下的设定文件。`,
-      );
+    if (!isAllowedCitationSource(source, options)) {
+      const allowedHint =
+        options?.kind === "academic"
+          ? `${options.documentDir ?? DEFAULT_MANUSCRIPT_DIR}/ 下的文稿、.wordhub/bible/ 下的设定或项目内可读文件`
+          : `${CHAPTER_PATH_PREFIX} 下的章节或 .wordhub/bible/ 下的设定文件`;
+      throw new Error(`出处「${item.source}」无效：只能引用 ${allowedHint}。`);
+    }
     const parts = segments(item.quote);
     if (!parts.length || parts.some((part) => part.length < MIN_QUOTE_LENGTH))
       throw new Error(
