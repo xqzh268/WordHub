@@ -33,6 +33,8 @@ jobs:
         timeout-minutes: 8
       - run: npm run test:academic-workspace:e2e
         timeout-minutes: 8
+      - run: npm run test:academic-template:e2e
+        timeout-minutes: 8
       - run: npm run test:budget:e2e
         timeout-minutes: 8
       - run: npm run test:chapters:e2e

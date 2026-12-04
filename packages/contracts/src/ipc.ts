@@ -99,6 +99,10 @@ export type WorkspaceCommand =
   | "academic.workspaceTree"
   | "academic.workspaceSearch"
   | "academic.workspaceRead"
+  | "academic.chooseTemplate"
+  | "academic.clearTemplate"
+  | "academic.inspectTemplate"
+  | "academic.exportTemplateDocx"
   | "app.setTheme";
 
 export interface SimulationBasePayload {
@@ -437,6 +441,64 @@ export interface AcademicChooseMountResultPayload {
   mount?: AcademicMountPayload;
 }
 
+export interface AcademicDocxTemplateSectionPayload {
+  index: number;
+  bodyIndex: number;
+  level: 1 | 2 | 3 | 4;
+  title: string;
+  styleId?: string;
+}
+
+export interface AcademicDocxTemplateInspectionPayload {
+  templatePath: string;
+  fileName: string;
+  headingStyles: {
+    h1?: string;
+    h2?: string;
+    h3?: string;
+    h4?: string;
+  };
+  bodyStyleId: string;
+  sections: AcademicDocxTemplateSectionPayload[];
+  hasToc: boolean;
+  headerCount: number;
+  footerCount: number;
+  hasNumbering: boolean;
+  hasCoverOrFrontMatter: boolean;
+  marginsMm: {
+    top?: number;
+    bottom?: number;
+    left?: number;
+    right?: number;
+  };
+}
+
+export interface AcademicChooseTemplateResultPayload {
+  canceled: boolean;
+  config?: AcademicConfigPayload;
+  inspection?: AcademicDocxTemplateInspectionPayload;
+}
+
+export interface AcademicInspectTemplateResultPayload {
+  configured: boolean;
+  templatePath?: string;
+  inspection?: AcademicDocxTemplateInspectionPayload;
+  error?: string;
+}
+
+export interface AcademicExportTemplateDocxResultPayload {
+  canceled: boolean;
+  outPath?: string;
+  templatePath?: string;
+  bytes?: number;
+  chapters?: number;
+  matchedCount?: number;
+  appendedCount?: number;
+  preservedHeaders?: number;
+  preservedFooters?: number;
+  tocMarkedDirty?: boolean;
+}
+
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
@@ -640,6 +702,14 @@ export interface CommandPayloads {
     startLine?: number;
     endLine?: number;
   };
+  "academic.chooseTemplate": { projectId: string };
+  "academic.clearTemplate": { projectId: string };
+  "academic.inspectTemplate": { projectId: string };
+  "academic.exportTemplateDocx": {
+    projectId: string;
+    scope: "chapter" | "book";
+    chapterPath?: string;
+  };
   "app.setTheme": { preference: ThemePreference; resolved: ResolvedTheme };
 }
 
@@ -812,6 +882,10 @@ export interface CommandResults {
   "academic.workspaceTree": AcademicWorkspaceTreePayload;
   "academic.workspaceSearch": AcademicWorkspaceSearchPayload;
   "academic.workspaceRead": AcademicWorkspaceReadPayload;
+  "academic.chooseTemplate": AcademicChooseTemplateResultPayload;
+  "academic.clearTemplate": AcademicConfigPayload;
+  "academic.inspectTemplate": AcademicInspectTemplateResultPayload;
+  "academic.exportTemplateDocx": AcademicExportTemplateDocxResultPayload;
   "app.setTheme": { applied: boolean };
 }
 

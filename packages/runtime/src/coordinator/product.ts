@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { ProjectKind } from "@wordhub/contracts";
 import { createId, type WordHubStore } from "@wordhub/store";
 import { loadAcademicConfig } from "../academic/config.js";
+import { isAcademicIntakePrompt } from "../academic/intake.js";
 import type { RunRequest, AppendRunEvent } from "../runs/run-types.js";
 import type { ProjectService } from "../projects/service.js";
 import type { ModelSettings } from "../models/settings.js";
@@ -32,6 +33,7 @@ export function createWorkflowService(deps: {
   run: (request: RunRequest) => Promise<void>;
   append: AppendRunEvent;
   intake?: { start(request: RunRequest): Promise<void> };
+  academicIntake?: { start(request: RunRequest): Promise<void> };
 }) {
   const driving = new Set<string>();
   const stopped = new Set<string>();
@@ -667,6 +669,13 @@ export function createWorkflowService(deps: {
         isNovelIntakePrompt(request.prompt)
       )
         return deps.intake.start(request);
+      if (
+        kind === "academic" &&
+        deps.academicIntake &&
+        request.agentId === "planner" &&
+        isAcademicIntakePrompt(request.prompt)
+      )
+        return deps.academicIntake.start(request);
       return deps.run(request);
     }
     const linked = await deps.projects.ensure(request);

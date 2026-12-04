@@ -13,6 +13,10 @@ import {
   saveAcademicConfig,
 } from "../academic/config.js";
 import {
+  exportAcademicTemplateDocx,
+  inspectDocxTemplate,
+} from "../academic/docx-template.js";
+import {
   createMountId,
   listWorkspaceTree,
   readWorkspaceFile,
@@ -1083,6 +1087,84 @@ export function createRequestHandler(deps: DispatcherDeps) {
             endLine: request.endLine,
           }),
         );
+        return;
+      }
+      if (request.type === "academic.setTemplate") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目可以配置 Word 模板");
+        const inspection = await inspectDocxTemplate(request.templatePath);
+        const config = await saveAcademicConfig(project.folderPath, {
+          templatePath: inspection.templatePath,
+        });
+        sendResponse(request.requestId, { config, inspection });
+        return;
+      }
+      if (request.type === "academic.clearTemplate") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目可以清除 Word 模板");
+        const config = await saveAcademicConfig(project.folderPath, {
+          templatePath: null,
+        });
+        sendResponse(request.requestId, config);
+        return;
+      }
+      if (request.type === "academic.inspectTemplate") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目支持解析 Word 模板");
+        const config = await loadAcademicConfig(project.folderPath);
+        if (!config.templatePath) {
+          sendResponse(request.requestId, { configured: false });
+          return;
+        }
+        try {
+          const inspection = await inspectDocxTemplate(config.templatePath);
+          sendResponse(request.requestId, {
+            configured: true,
+            templatePath: config.templatePath,
+            inspection,
+          });
+        } catch (error) {
+          sendResponse(request.requestId, {
+            configured: true,
+            templatePath: config.templatePath,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return;
+      }
+      if (request.type === "academic.exportTemplateDocx") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目支持按 Word 模板导出");
+        const config = await loadAcademicConfig(project.folderPath);
+        if (!config.templatePath) {
+          throw new Error(
+            "尚未绑定 Word（.docx）模板，请先在工作区面板选择模板",
+          );
+        }
+        const exported = await exportAcademicTemplateDocx({
+          folder: project.folderPath,
+          directory: config.manuscriptDir,
+          templatePath: config.templatePath,
+          scope: request.scope,
+          chapterPath: request.chapterPath,
+          outPath: request.outPath,
+        });
+        sendResponse(request.requestId, {
+          canceled: false,
+          outPath: exported.outPath,
+          templatePath: exported.templatePath,
+          bytes: exported.bytes,
+          chapters: exported.chapters,
+          matchedCount: exported.matchedCount,
+          appendedCount: exported.appendedCount,
+          preservedHeaders: exported.preservedHeaders,
+          preservedFooters: exported.preservedFooters,
+          tocMarkedDirty: exported.tocMarkedDirty,
+        });
         return;
       }
       if (request.type === "settings.fetchModels") {

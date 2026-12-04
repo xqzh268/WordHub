@@ -860,6 +860,95 @@ function registerIpc(): void {
           endLine: payload.endLine,
         });
       }
+      if (command === "academic.chooseTemplate") {
+        const payload =
+          request.payload as CommandPayloads["academic.chooseTemplate"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能为当前活动项目绑定 Word 模板");
+        if (projectKind !== "academic")
+          throw new Error("只有学术项目支持 Word 模板导出");
+        const choice = await dialog.showOpenDialog({
+          title: "选择 Word 模板（.docx）",
+          properties: ["openFile"],
+          filters: [{ name: "Word 文档（.docx）", extensions: ["docx"] }],
+        });
+        const templatePath = choice.filePaths[0];
+        if (choice.canceled || !templatePath)
+          return {
+            canceled: true,
+          } as CommandResults["academic.chooseTemplate"];
+        const setResult = await worker.request<{
+          config: CommandResults["academic.getConfig"];
+          inspection: NonNullable<
+            CommandResults["academic.chooseTemplate"]["inspection"]
+          >;
+        }>({
+          type: "academic.setTemplate",
+          projectId: payload.projectId,
+          templatePath,
+        });
+        return {
+          canceled: false,
+          config: setResult.config,
+          inspection: setResult.inspection,
+        } as CommandResults["academic.chooseTemplate"];
+      }
+      if (command === "academic.clearTemplate") {
+        const payload =
+          request.payload as CommandPayloads["academic.clearTemplate"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能清除当前活动项目的 Word 模板");
+        if (projectKind !== "academic")
+          throw new Error("只有学术项目支持 Word 模板管理");
+        return await worker.request<CommandResults["academic.clearTemplate"]>({
+          type: "academic.clearTemplate",
+          projectId: payload.projectId,
+        });
+      }
+      if (command === "academic.inspectTemplate") {
+        const payload =
+          request.payload as CommandPayloads["academic.inspectTemplate"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能检查当前活动项目的 Word 模板");
+        if (projectKind !== "academic")
+          throw new Error("只有学术项目支持 Word 模板解析");
+        return await worker.request<CommandResults["academic.inspectTemplate"]>(
+          {
+            type: "academic.inspectTemplate",
+            projectId: payload.projectId,
+          },
+        );
+      }
+      if (command === "academic.exportTemplateDocx") {
+        const payload =
+          request.payload as CommandPayloads["academic.exportTemplateDocx"];
+        if (!projectId || payload.projectId !== projectId || !linkedFolder)
+          throw new Error("只能在当前活动项目中按模板导出 Word");
+        if (projectKind !== "academic")
+          throw new Error("只有学术项目支持按 Word 模板导出");
+        const baseName =
+          payload.scope === "chapter" && payload.chapterPath
+            ? chapterPathLabel(path.basename(payload.chapterPath))
+            : projectName;
+        const choice = await dialog.showSaveDialog({
+          title: "保存按模板导出的 Word 文档",
+          defaultPath: path.join(linkedFolder, `${baseName}-成品.docx`),
+          filters: [{ name: "Word 文档", extensions: ["docx"] }],
+        });
+        if (choice.canceled || !choice.filePath)
+          return {
+            canceled: true,
+          } as CommandResults["academic.exportTemplateDocx"];
+        return await worker.request<
+          CommandResults["academic.exportTemplateDocx"]
+        >({
+          type: "academic.exportTemplateDocx",
+          projectId: payload.projectId,
+          scope: payload.scope,
+          chapterPath: payload.chapterPath,
+          outPath: choice.filePath,
+        });
+      }
       if (command === "app.setTheme") {
         const payload = request.payload as CommandPayloads["app.setTheme"];
         applyTheme(payload.preference, payload.resolved);

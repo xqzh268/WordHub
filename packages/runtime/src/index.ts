@@ -1,4 +1,6 @@
 export * from "./academic/config.js";
+export * from "./academic/docx-template.js";
+export * from "./academic/intake.js";
 export * from "./academic/workspace.js";
 export * from "./agents/registry.js";
 export * from "./context/builder.js";

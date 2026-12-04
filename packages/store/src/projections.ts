@@ -276,12 +276,20 @@ export function applyChatEvent(
         payload.documents && typeof payload.documents === "object"
           ? (payload.documents as Record<string, unknown>)
           : {};
-      const titles: Record<string, string> = {
-        "outline.md": "大纲",
-        "characters.md": "人物档案",
-        "setting.md": "设定词典",
-        "style.md": "文风基准",
-      };
+      const isAcademicDraft = Object.hasOwn(documents, "terminology.md");
+      const titles: Record<string, string> = isAcademicDraft
+        ? {
+            "outline.md": "大纲",
+            "setting.md": "研究设定",
+            "terminology.md": "术语与符号表",
+            "style.md": "写作规范",
+          }
+        : {
+            "outline.md": "大纲",
+            "characters.md": "人物档案",
+            "setting.md": "设定词典",
+            "style.md": "文风基准",
+          };
       item.documents = Object.entries(documents).flatMap(([file, content]) =>
         typeof content === "string"
           ? [{ file, title: titles[file] ?? file, content }]
@@ -345,7 +353,12 @@ export function applyChatEvent(
       typeof payload.intakeId === "string" ? payload.intakeId : undefined;
     const fromKey =
       typeof payload.fromKey === "string" ? payload.fromKey : undefined;
-    if (!intakeId || !fromKey) return state;
+    const explicitResetKeys = Array.isArray(payload.resetKeys)
+      ? payload.resetKeys.filter(
+          (item): item is string => typeof item === "string",
+        )
+      : undefined;
+    if (!intakeId || (!fromKey && !explicitResetKeys?.length)) return state;
     const order = [
       "premise",
       "protagonist",
@@ -359,8 +372,16 @@ export function applyChatEvent(
       "forbidden",
       "confirm",
     ];
-    const fromIndex = order.indexOf(fromKey);
-    const reset = new Set(fromIndex >= 0 ? order.slice(fromIndex) : [fromKey]);
+    const fromIndex = fromKey ? order.indexOf(fromKey) : -1;
+    const reset = new Set(
+      explicitResetKeys?.length
+        ? explicitResetKeys
+        : fromIndex >= 0
+          ? order.slice(fromIndex)
+          : fromKey
+            ? [fromKey]
+            : [],
+    );
     for (const item of state.items)
       if (
         item.kind === "question" &&

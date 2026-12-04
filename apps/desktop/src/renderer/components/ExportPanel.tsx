@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { CommandPayloads } from "@wordhub/contracts";
 import { NOVEL_PROJECT_TYPE, type NovelExportFormat } from "@wordhub/novel";
 import { cleanIpcError } from "../lib/errors";
+import { useWorkbench } from "../state/store";
 
 type Scope = CommandPayloads["export.run"]["scope"];
 
@@ -45,11 +46,15 @@ export function ExportPanel({
   activeChapter: string | null;
   disabled: boolean;
 }) {
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const projectId = useWorkbench((s) => s.project.id);
+  const templatePath = useWorkbench((s) => s.academicConfig?.templatePath);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<Scope>("chapter");
   const [format, setFormat] = useState<NovelExportFormat>(
     NOVEL_PROJECT_TYPE.exportFormats[0],
   );
+  const [useTemplate, setUseTemplate] = useState(true);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [fonts, setFonts] = useState<string[]>([]);
   const [fontsState, setFontsState] = useState<"idle" | "loading" | "done">(
@@ -59,6 +64,10 @@ export function ExportPanel({
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
+
+  useEffect(() => {
+    setUseTemplate(Boolean(templatePath));
+  }, [templatePath]);
 
   useEffect(() => {
     if (!open || fontsState !== "idle" || !window.wordhub) return;
@@ -83,26 +92,47 @@ export function ExportPanel({
       return next;
     });
 
+  const usingTemplate =
+    academic && format === "docx" && Boolean(templatePath) && useTemplate;
+
   const run = async () => {
     if (!window.wordhub) return;
     setBusy(true);
     setMessage(null);
     try {
-      const result = await window.wordhub.invoke("export.run", {
-        scope,
-        chapterPath:
-          scope === "chapter" ? (activeChapter ?? undefined) : undefined,
-        format,
-        fonts: { body: prefs.body.trim(), heading: prefs.heading.trim() },
-        bodySizePt: Number(prefs.sizePt),
-        lineSpacing: Number(prefs.spacing),
-      });
-      if (result.canceled) setMessage(null);
-      else
-        setMessage({
-          ok: true,
-          text: `已导出 ${result.chapters} 章（${Math.max(1, Math.round((result.bytes ?? 0) / 1024))} KB）：${result.path}`,
+      if (usingTemplate && projectId) {
+        const result = await window.wordhub.invoke(
+          "academic.exportTemplateDocx",
+          {
+            projectId,
+            scope,
+            chapterPath:
+              scope === "chapter" ? (activeChapter ?? undefined) : undefined,
+          },
+        );
+        if (result.canceled) setMessage(null);
+        else
+          setMessage({
+            ok: true,
+            text: `已按模板导出 ${result.chapters ?? 0} 节（匹配模板 ${result.matchedCount ?? 0} 节，追加 ${result.appendedCount ?? 0} 节，${Math.max(1, Math.round((result.bytes ?? 0) / 1024))} KB）：${result.outPath}`,
+          });
+      } else {
+        const result = await window.wordhub.invoke("export.run", {
+          scope,
+          chapterPath:
+            scope === "chapter" ? (activeChapter ?? undefined) : undefined,
+          format,
+          fonts: { body: prefs.body.trim(), heading: prefs.heading.trim() },
+          bodySizePt: Number(prefs.sizePt),
+          lineSpacing: Number(prefs.spacing),
         });
+        if (result.canceled) setMessage(null);
+        else
+          setMessage({
+            ok: true,
+            text: `已导出 ${result.chapters} 章（${Math.max(1, Math.round((result.bytes ?? 0) / 1024))} KB）：${result.path}`,
+          });
+      }
     } catch (error) {
       setMessage({
         ok: false,
@@ -143,9 +173,9 @@ export function ExportPanel({
               aria-label="导出范围"
             >
               <option value="chapter" disabled={!activeChapter}>
-                当前章
+                {academic ? "当前文稿" : "当前章"}
               </option>
-              <option value="book">全书</option>
+              <option value="book">{academic ? "全部文稿" : "全书"}</option>
             </select>
           </label>
           <label>
@@ -165,7 +195,31 @@ export function ExportPanel({
               ))}
             </select>
           </label>
-          {isDocx && (
+          {academic && isDocx && templatePath && (
+            <div className="academic-export-template">
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  data-testid="export-use-template"
+                  checked={useTemplate}
+                  onChange={(event) => setUseTemplate(event.target.checked)}
+                />
+                <span>
+                  按 Word 模板保样式导出（{templatePath.split(/[\\/]/).pop()}）
+                </span>
+              </label>
+              <p className="export-note">
+                保留原模板封面、页眉页脚、页边距、标题样式与目录域，导出为新文件，绝不修改原模板。
+              </p>
+            </div>
+          )}
+          {academic && isDocx && !templatePath && (
+            <p className="export-note">
+              可在顶栏「工作区与挂载」绑定现有
+              Word（.docx）模板以启用保样式填充导出。
+            </p>
+          )}
+          {isDocx && !usingTemplate && (
             <>
               <label>
                 <span>正文字体</span>

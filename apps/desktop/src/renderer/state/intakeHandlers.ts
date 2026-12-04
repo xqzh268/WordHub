@@ -48,7 +48,10 @@ export function handleIntake(
         );
       break;
     case "intake.reset":
-      if (message.intakeId && (message.fromKey ?? message.key))
+      if (
+        message.intakeId &&
+        (message.fromKey ?? message.key ?? message.resetKeys?.length)
+      )
         patchItems(get().activeSessionId, (items) =>
           items.map((item) => {
             const order = [
@@ -64,11 +67,19 @@ export function handleIntake(
               "forbidden",
               "confirm",
             ];
-            const fromIndex = order.indexOf(message.fromKey ?? message.key!);
+            const resetSet = Array.isArray(message.resetKeys)
+              ? new Set(message.resetKeys)
+              : undefined;
+            const targetKey = message.fromKey ?? message.key;
+            const fromIndex = targetKey ? order.indexOf(targetKey) : -1;
+            const shouldReset = resetSet
+              ? resetSet.has(item.kind === "question" ? item.key : "")
+              : fromIndex >= 0 &&
+                order.indexOf(item.kind === "question" ? item.key : "") >=
+                  fromIndex;
             return item.kind === "question" &&
               item.intakeId === message.intakeId &&
-              fromIndex >= 0 &&
-              order.indexOf(item.key) >= fromIndex
+              shouldReset
               ? { ...item, value: undefined, resolved: false }
               : item;
           }),
@@ -84,17 +95,24 @@ export function handleIntake(
           ),
         );
       break;
-    case "intake.artifacts.created":
+    case "intake.artifacts.created": {
+      const isAcademic =
+        get().project.kind === "academic" ||
+        (Array.isArray(message.paths) &&
+          message.paths.some((p) => p.includes("terminology.md")));
       patchItems(get().activeSessionId, (items) => [
         ...items,
         {
           kind: "notice",
           id: uid("intake-artifacts"),
           at: Date.now(),
-          text: "纲领已确认，人物档案、大纲、设定词典、文风基准和写作计划已写入项目。",
+          text: isAcademic
+            ? "纲领已确认，大纲、研究设定、术语与符号表、写作规范和写作计划已写入项目。"
+            : "纲领已确认，人物档案、大纲、设定词典、文风基准和写作计划已写入项目。",
         },
       ]);
       break;
+    }
     case "editor.check": {
       const metrics = message.metrics ?? {};
       const violations = Array.isArray(message.violations)
@@ -147,25 +165,32 @@ export function handleIntake(
           else if (message.type === "intake.draft.failed")
             next = { ...base, error: message.error ?? "未知错误" };
           else {
-            const titles: Record<string, string> = {
-              "outline.md": "大纲",
-              "characters.md": "人物档案",
-              "setting.md": "设定词典",
-              "style.md": "文风基准",
-            };
+            const docs = message.documents ?? {};
+            const isAcademicDraft = Object.hasOwn(docs, "terminology.md");
+            const titles: Record<string, string> = isAcademicDraft
+              ? {
+                  "outline.md": "大纲",
+                  "setting.md": "研究设定",
+                  "terminology.md": "术语与符号表",
+                  "style.md": "写作规范",
+                }
+              : {
+                  "outline.md": "大纲",
+                  "characters.md": "人物档案",
+                  "setting.md": "设定词典",
+                  "style.md": "文风基准",
+                };
             next = {
               ...base,
               status: "ready",
               source: message.source === "model" ? "model" : "template",
               model: message.model,
               error: message.error ?? base.error,
-              documents: Object.entries(message.documents ?? {}).map(
-                ([file, content]) => ({
-                  file,
-                  title: titles[file] ?? file,
-                  content,
-                }),
-              ),
+              documents: Object.entries(docs).map(([file, content]) => ({
+                file,
+                title: titles[file] ?? file,
+                content,
+              })),
             };
           }
           return existing

@@ -1,6 +1,14 @@
 import type { CommandResults } from "@wordhub/contracts";
 import { DEFAULT_MANUSCRIPT_DIR } from "@wordhub/academic";
-import { FileCode2, Folder, FolderPlus, Search, Trash2, X } from "lucide-react";
+import {
+  FileCode2,
+  FileText,
+  Folder,
+  FolderPlus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
 import { useWorkbench } from "../state/store";
@@ -8,6 +16,7 @@ import { useWorkbench } from "../state/store";
 type TreeResult = CommandResults["academic.workspaceTree"];
 type SearchResult = CommandResults["academic.workspaceSearch"];
 type ReadResult = CommandResults["academic.workspaceRead"];
+type InspectTemplateResult = CommandResults["academic.inspectTemplate"];
 
 export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
   const projectId = useWorkbench((s) => s.project.id);
@@ -15,13 +24,19 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
   const updateAcademicConfig = useWorkbench((s) => s.updateAcademicConfig);
   const chooseAcademicMount = useWorkbench((s) => s.chooseAcademicMount);
   const removeAcademicMount = useWorkbench((s) => s.removeAcademicMount);
+  const chooseAcademicTemplate = useWorkbench((s) => s.chooseAcademicTemplate);
+  const clearAcademicTemplate = useWorkbench((s) => s.clearAcademicTemplate);
 
   const manuscriptDir = academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR;
   const mounts = academicConfig?.mounts ?? [];
+  const templatePath = academicConfig?.templatePath;
 
   const [dirInput, setDirInput] = useState(manuscriptDir);
   const [savingDir, setSavingDir] = useState(false);
   const [mounting, setMounting] = useState(false);
+  const [choosingTemplate, setChoosingTemplate] = useState(false);
+  const [templateInfo, setTemplateInfo] =
+    useState<InspectTemplateResult | null>(null);
   const [error, setError] = useState("");
 
   const [activeRoot, setActiveRoot] = useState<string>("project");
@@ -78,6 +93,26 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
     void loadTree(activeRoot, basePath);
   }, [loadTree, activeRoot, basePath, mounts]);
 
+  useEffect(() => {
+    if (!projectId || !window.wordhub) return;
+    if (!templatePath) {
+      setTemplateInfo({ configured: false });
+      return;
+    }
+    let canceled = false;
+    void window.wordhub
+      .invoke("academic.inspectTemplate", { projectId })
+      .then((result) => {
+        if (!canceled) setTemplateInfo(result);
+      })
+      .catch(() => {
+        if (!canceled) setTemplateInfo(null);
+      });
+    return () => {
+      canceled = true;
+    };
+  }, [projectId, templatePath]);
+
   const handleSaveManuscriptDir = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
@@ -111,6 +146,28 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       await removeAcademicMount(mountId);
+    } catch (cause) {
+      setError(cleanIpcError(cause));
+    }
+  };
+
+  const handleChooseTemplate = async () => {
+    if (!projectId || choosingTemplate) return;
+    setChoosingTemplate(true);
+    setError("");
+    try {
+      await chooseAcademicTemplate();
+    } catch (cause) {
+      setError(cleanIpcError(cause));
+    } finally {
+      setChoosingTemplate(false);
+    }
+  };
+
+  const handleClearTemplate = async () => {
+    setError("");
+    try {
+      await clearAcademicTemplate();
     } catch (cause) {
       setError(cleanIpcError(cause));
     }
@@ -293,6 +350,93 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+
+          <div
+            className="academic-mounts-block academic-template-block"
+            data-testid="academic-template-section"
+          >
+            <div className="academic-mounts-head">
+              <span>Word 模板（.docx）</span>
+              <button
+                type="button"
+                className="btn"
+                data-testid="academic-choose-template"
+                onClick={() => void handleChooseTemplate()}
+                disabled={choosingTemplate}
+              >
+                <FileText size={13} strokeWidth={1.7} />
+                <span>{choosingTemplate ? "解析中…" : "选择 Word 模板"}</span>
+              </button>
+            </div>
+            {!templatePath ? (
+              <p className="academic-sources-empty">
+                未绑定 Word 模板。绑定学校/期刊 .docx
+                模板后，导出时保留封面、页眉页脚、页边距、标题样式与目录域，并导出为新文件。
+              </p>
+            ) : (
+              <div className="academic-template-card">
+                <div className="academic-mount-item">
+                  <div className="academic-mount-meta">
+                    <div className="academic-mount-title">
+                      <strong data-testid="academic-template-name">
+                        {templateInfo?.inspection?.fileName ??
+                          templatePath.split(/[\\/]/).pop() ??
+                          templatePath}
+                      </strong>
+                      <span className="academic-readonly-badge">
+                        不改动原件
+                      </span>
+                    </div>
+                    <span className="academic-mount-path" title={templatePath}>
+                      {templatePath}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn academic-mount-remove"
+                    data-testid="academic-clear-template"
+                    onClick={() => void handleClearTemplate()}
+                    title="清除已绑定的 Word 模板"
+                  >
+                    <Trash2 size={12} strokeWidth={1.7} />
+                    <span>清除</span>
+                  </button>
+                </div>
+                {templateInfo?.error ? (
+                  <p className="academic-sources-error" role="alert">
+                    模板读取失败：{templateInfo.error}
+                  </p>
+                ) : (
+                  templateInfo?.inspection && (
+                    <div
+                      className="academic-template-summary"
+                      data-testid="academic-template-summary"
+                    >
+                      <span>
+                        样式：H1=
+                        {templateInfo.inspection.headingStyles.h1 ?? "无"}
+                        ，正文={templateInfo.inspection.bodyStyleId} · 页眉{" "}
+                        {templateInfo.inspection.headerCount} / 页脚{" "}
+                        {templateInfo.inspection.footerCount} ·{" "}
+                        {templateInfo.inspection.hasToc
+                          ? "含目录域"
+                          : "无目录域"}
+                      </span>
+                      {templateInfo.inspection.sections.length > 0 && (
+                        <span>
+                          骨架节：
+                          {templateInfo.inspection.sections
+                            .filter((s) => s.level === 1)
+                            .map((s) => s.title)
+                            .join("、") || "已检测到标题样式"}
+                        </span>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
             )}
           </div>
         </div>

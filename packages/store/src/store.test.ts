@@ -639,4 +639,60 @@ describe("WordHub M1 store", () => {
       citations: [{ source: "chapters/第三章.md", quote: "右手按住刀柄" }],
     });
   });
+
+  it("学术纲领草稿映射术语表与 resetKeys 重设", () => {
+    const make = (
+      seq: number,
+      type: string,
+      payload: Record<string, unknown>,
+    ) => ({
+      id: `acad_${seq}`,
+      seq,
+      schemaVersion: 1 as const,
+      projectId: "p",
+      sessionId: "s",
+      runId: "r",
+      type,
+      actor: { type: "system" as const, id: "planner-intake" },
+      occurredAt: new Date().toISOString(),
+      visibility: "room" as const,
+      payload,
+    });
+    const items = projectChat([
+      make(1, "intake.question", {
+        intakeId: "acad_intake_1",
+        questionId: "acad_intake_1:topic",
+        key: "topic",
+        level: 1,
+        prompt: "请写明题目",
+      }),
+      make(2, "intake.answer", {
+        intakeId: "acad_intake_1",
+        questionId: "acad_intake_1:topic",
+        key: "topic",
+        value: "旧题目",
+      }),
+      make(3, "intake.reset", {
+        intakeId: "acad_intake_1",
+        fromKey: "topic",
+        resetKeys: ["topic", "problem", "confirm"],
+      }),
+      make(4, "intake.draft.ready", {
+        intakeId: "acad_intake_1",
+        source: "template",
+        documents: {
+          "outline.md": "# 大纲",
+          "setting.md": "# 研究设定",
+          "terminology.md": "# 术语",
+          "style.md": "# 规范",
+        },
+      }),
+    ]);
+    const question = items.find((item) => item.kind === "question");
+    expect(question?.kind === "question" && question.resolved).toBe(false);
+    const draft = items.find((item) => item.kind === "draft");
+    expect(
+      draft?.kind === "draft" && draft.documents.map((doc) => doc.title),
+    ).toEqual(["大纲", "研究设定", "术语与符号表", "写作规范"]);
+  });
 });

@@ -38,6 +38,8 @@ export type RunMessage = {
   options?: string[];
   value?: string;
   fromKey?: string;
+  resetKeys?: string[];
+  paths?: string[];
   estimate?: { costUsd?: number };
   ok?: boolean;
   metrics?: { wordCount?: number; dialogueRatio?: number };

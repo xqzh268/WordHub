@@ -31,6 +31,10 @@ export type { ExecutorOptions, RuntimeRequest } from "./executor-types.js";
 import { createRequestHandler } from "./dispatcher.js";
 import { createRunSupport } from "./support.js";
 import { createWorkflowService } from "../coordinator/product.js";
+import {
+  createAcademicIntakeService,
+  isAcademicIntakeId,
+} from "../academic/intake.js";
 import { createNovelIntakeService } from "../novel/intake.js";
 import { createGraphService } from "../graph/service.js";
 import { createLinkService } from "../graph/links.js";
@@ -259,31 +263,40 @@ export function createRunExecutor(options: ExecutorOptions) {
   };
   const { resolveAgent, buildRunContext, createAgentTools, appendRunEvent } =
     createRunSupport({ post, modelSettings, runContexts });
+  const resolveDraftModel = async (
+    projectPath: string,
+    mode?: "live" | "mock",
+  ) => {
+    const resolved = await modelSettings.resolve({
+      agentId: "planner",
+      projectPath,
+    });
+    const runtimeModels = mode === "mock" ? mockModels : models;
+    const model = runtimeModels.getModel(
+      resolved.ref.provider,
+      resolved.ref.id,
+    );
+    if (!model)
+      throw new Error(
+        `model not found: ${resolved.ref.provider}/${resolved.ref.id}`,
+      );
+    if (mode !== "mock") await assertAuth(resolved.ref.provider);
+    return {
+      models: runtimeModels,
+      config: resolved.config,
+      model,
+      reasoning: resolved.ref.reasoning,
+    };
+  };
   const intake = createNovelIntakeService({
     projects: projectService,
     append: appendRunEvent,
-    resolveDraftModel: async (projectPath, mode) => {
-      const resolved = await modelSettings.resolve({
-        agentId: "planner",
-        projectPath,
-      });
-      const runtimeModels = mode === "mock" ? mockModels : models;
-      const model = runtimeModels.getModel(
-        resolved.ref.provider,
-        resolved.ref.id,
-      );
-      if (!model)
-        throw new Error(
-          `model not found: ${resolved.ref.provider}/${resolved.ref.id}`,
-        );
-      if (mode !== "mock") await assertAuth(resolved.ref.provider);
-      return {
-        models: runtimeModels,
-        config: resolved.config,
-        model,
-        reasoning: resolved.ref.reasoning,
-      };
-    },
+    resolveDraftModel,
+  });
+  const academicIntake = createAcademicIntakeService({
+    projects: projectService,
+    append: appendRunEvent,
+    resolveDraftModel,
   });
   function sendResponse(requestId: string, result: unknown): void {
     post({ type: "response", requestId, ok: true, result });
@@ -338,6 +351,7 @@ export function createRunExecutor(options: ExecutorOptions) {
     run: runLive,
     append: appendRunEvent,
     intake,
+    academicIntake,
   });
   const decideChallenge = async (
     request: Extract<RuntimeRequest, { type: "challenge.decide" }>,
@@ -364,10 +378,16 @@ export function createRunExecutor(options: ExecutorOptions) {
   };
   const intakeAnswer = async (
     request: Extract<RuntimeRequest, { type: "intake.answer" }>,
-  ) => intake.answer(request);
+  ) =>
+    isAcademicIntakeId(request.intakeId)
+      ? academicIntake.answer(request)
+      : intake.answer(request);
   const intakeConfirm = async (
     request: Extract<RuntimeRequest, { type: "intake.confirm" }>,
-  ) => intake.confirm(request);
+  ) =>
+    isAcademicIntakeId(request.intakeId)
+      ? academicIntake.confirm(request)
+      : intake.confirm(request);
   const resumeRun = async (runId: string) => {
     for (const project of projectService.recent()) {
       const store = await projectService.store(project.id);

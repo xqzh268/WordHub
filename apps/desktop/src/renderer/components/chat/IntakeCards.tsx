@@ -9,6 +9,7 @@ export function DraftCard({
 }: {
   item: Extract<ChatItem, { kind: "draft" }>;
 }) {
+  const academic = useWorkbench((s) => s.project.kind === "academic");
   return (
     <>
       <span className="approval-mark" aria-hidden="true">
@@ -22,7 +23,9 @@ export function DraftCard({
         </h3>
         {item.status === "generating" ? (
           <p className="draft-wait">
-            正在根据你的回答生成大纲、人物档案、设定词典和文风基准，通常需要两三分钟……
+            {academic
+              ? "正在结合代码仓与模板骨架生成学术大纲、研究设定、术语与符号表和写作规范，请稍候……"
+              : "正在根据你的回答生成大纲、人物档案、设定词典和文风基准，通常需要两三分钟……"}
           </p>
         ) : (
           <>
@@ -128,7 +131,11 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
                 继续
               </button>
               {item.options.map((option) => (
-                <button key={option} className="btn" onClick={() => submit("")}>
+                <button
+                  key={option}
+                  className="btn"
+                  onClick={() => submit(option === "跳过" ? "" : option)}
+                >
                   {option}
                 </button>
               ))}

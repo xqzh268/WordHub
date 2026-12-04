@@ -138,6 +138,8 @@ export type State = Prefs & {
   updateAcademicConfig(patch: AcademicConfigPatchPayload): Promise<void>;
   chooseAcademicMount(): Promise<boolean>;
   removeAcademicMount(mountId: string): Promise<void>;
+  chooseAcademicTemplate(): Promise<boolean>;
+  clearAcademicTemplate(): Promise<void>;
   refreshFacts(): Promise<void>;
   decideFact(factId: string, decision: "confirm" | "reject"): Promise<void>;
   selectChapter(path: string): Promise<void>;
@@ -316,6 +318,28 @@ export const useWorkbench = create<State>((set, get) => {
       const updated = await window.wordhub.invoke("academic.removeMount", {
         projectId,
         mountId,
+      });
+      if (get().project.id !== projectId) return;
+      set({ academicConfig: updated });
+    },
+
+    async chooseAcademicTemplate() {
+      const { id: projectId, kind } = get().project;
+      if (!projectId || kind !== "academic" || !window.wordhub) return false;
+      const result = await window.wordhub.invoke("academic.chooseTemplate", {
+        projectId,
+      });
+      if (result.canceled || !result.config || get().project.id !== projectId)
+        return false;
+      set({ academicConfig: result.config });
+      return true;
+    },
+
+    async clearAcademicTemplate() {
+      const { id: projectId, kind } = get().project;
+      if (!projectId || kind !== "academic" || !window.wordhub) return;
+      const updated = await window.wordhub.invoke("academic.clearTemplate", {
+        projectId,
       });
       if (get().project.id !== projectId) return;
       set({ academicConfig: updated });

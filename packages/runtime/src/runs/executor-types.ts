@@ -440,6 +440,22 @@ export type RuntimeRequest =
       endLine?: number;
       requestId: string;
     }
+  | {
+      type: "academic.setTemplate";
+      projectId: string;
+      templatePath: string;
+      requestId: string;
+    }
+  | { type: "academic.clearTemplate"; projectId: string; requestId: string }
+  | { type: "academic.inspectTemplate"; projectId: string; requestId: string }
+  | {
+      type: "academic.exportTemplateDocx";
+      projectId: string;
+      scope: "chapter" | "book";
+      chapterPath?: string;
+      outPath: string;
+      requestId: string;
+    }
   | { type: "credentials.sync"; keys: Record<string, string> }
   | {
       type: "run.estimate";
