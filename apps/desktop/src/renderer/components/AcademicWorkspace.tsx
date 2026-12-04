@@ -4,10 +4,11 @@ import {
   DEFAULT_MANUSCRIPT_DIR,
   isAcademicScenario,
 } from "@wordhub/academic";
-import { GraduationCap } from "lucide-react";
+import { FolderTree, GraduationCap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useWorkbench } from "../state/store";
+import { AcademicSourcesPanel } from "./AcademicSourcesPanel";
 import { ChatPane } from "./Chat";
 import { LatexWorkspace } from "./LatexWorkspace";
 import { PaperPane } from "./Paper";
@@ -20,6 +21,7 @@ export function AcademicWorkspace() {
   const academicConfig = useWorkbench((s) => s.academicConfig);
   const updateAcademicConfig = useWorkbench((s) => s.updateAcademicConfig);
   const [savingScenario, setSavingScenario] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [modeState, setModeState] = useState<{
     projectId?: string;
     mode: RightMode;
@@ -30,6 +32,7 @@ export function AcademicWorkspace() {
     modeState.projectId === projectId ? modeState.mode : "manuscript";
   const scenario = academicConfig?.scenario ?? DEFAULT_ACADEMIC_SCENARIO;
   const manuscriptDir = academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR;
+  const mountCount = academicConfig?.mounts.length ?? 0;
 
   useEffect(() => {
     if (!projectId || !window.wordhub) return;
@@ -128,37 +131,57 @@ export function AcademicWorkspace() {
                   文稿：{manuscriptDir}/
                 </span>
               </div>
-              <div
-                className="seg academic-mode-seg"
-                role="group"
-                aria-label="右侧工作台模式"
-              >
+              <div className="academic-toolbar-actions">
                 <button
                   type="button"
-                  className={rightMode === "manuscript" ? "active" : ""}
-                  aria-pressed={rightMode === "manuscript"}
-                  data-testid="academic-mode-manuscript"
-                  onClick={() => selectMode("manuscript")}
+                  className={`btn academic-sources-btn${sourcesOpen ? " is-active" : ""}`}
+                  aria-expanded={sourcesOpen}
+                  data-testid="academic-sources-toggle"
+                  disabled={!projectId}
+                  onClick={() => setSourcesOpen((open) => !open)}
                 >
-                  {rightMode === "manuscript" && (
-                    <span className="seg-pill" aria-hidden="true" />
-                  )}
-                  <span>文稿</span>
+                  <FolderTree size={13} strokeWidth={1.6} />
+                  <span>
+                    {mountCount > 0
+                      ? `工作区与挂载 (${mountCount})`
+                      : "工作区与挂载"}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  className={rightMode === "latex" ? "active" : ""}
-                  aria-pressed={rightMode === "latex"}
-                  data-testid="academic-mode-latex"
-                  onClick={() => selectMode("latex")}
+                <div
+                  className="seg academic-mode-seg"
+                  role="group"
+                  aria-label="右侧工作台模式"
                 >
-                  {rightMode === "latex" && (
-                    <span className="seg-pill" aria-hidden="true" />
-                  )}
-                  <span>LaTeX</span>
-                </button>
+                  <button
+                    type="button"
+                    className={rightMode === "manuscript" ? "active" : ""}
+                    aria-pressed={rightMode === "manuscript"}
+                    data-testid="academic-mode-manuscript"
+                    onClick={() => selectMode("manuscript")}
+                  >
+                    {rightMode === "manuscript" && (
+                      <span className="seg-pill" aria-hidden="true" />
+                    )}
+                    <span>文稿</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={rightMode === "latex" ? "active" : ""}
+                    aria-pressed={rightMode === "latex"}
+                    data-testid="academic-mode-latex"
+                    onClick={() => selectMode("latex")}
+                  >
+                    {rightMode === "latex" && (
+                      <span className="seg-pill" aria-hidden="true" />
+                    )}
+                    <span>LaTeX</span>
+                  </button>
+                </div>
               </div>
             </header>
+            {sourcesOpen && projectId && (
+              <AcademicSourcesPanel onClose={() => setSourcesOpen(false)} />
+            )}
             <div className="academic-right-body">
               {rightMode === "manuscript" ? (
                 <PaperPane />

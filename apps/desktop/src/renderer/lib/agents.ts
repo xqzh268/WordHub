@@ -170,6 +170,12 @@ const TOOL_LABELS: Record<string, string> = {
   "doc.write": "写入文档",
   "bible.read": "读取项目设定",
   "history.search": "检索对话记录",
+  "reference.list": "列出参考库",
+  "reference.search": "检索参考库",
+  "reference.read": "阅读参考库章节",
+  "workspace.tree": "浏览工作区目录",
+  "workspace.search": "检索工作区代码与资料",
+  "workspace.read": "只读查看工作区文件",
 };
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name;
 

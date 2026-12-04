@@ -18,6 +18,9 @@ export const BUILTIN_TOOLS: ToolDescriptor[] = [
   { name: "reference.list", kind: "read" },
   { name: "reference.search", kind: "read" },
   { name: "reference.read", kind: "read" },
+  { name: "workspace.tree", kind: "read" },
+  { name: "workspace.search", kind: "read" },
+  { name: "workspace.read", kind: "read" },
   { name: "question.ask", kind: "system" },
   { name: "fact.propose", kind: "system" },
   { name: "chapter.summarize", kind: "system" },
@@ -52,6 +55,15 @@ export class PermissionGuard {
       !agent.memoryScopes.read.includes("references")
     )
       throw new PermissionDeniedError(toolName, "Agent没有参考库的读取范围");
+    // 工作区与外部挂载目录是只读代码/实验资料范围：声明了工具还要在 memoryScopes.read 里声明 workspace
+    if (
+      toolName.startsWith("workspace.") &&
+      !agent.memoryScopes.read.includes("workspace")
+    )
+      throw new PermissionDeniedError(
+        toolName,
+        "Agent没有工作区代码/资料的读取范围",
+      );
     if (tool.kind !== "write") return;
     const level: WriteLevel = agent.write;
     if (level === "none")

@@ -25,6 +25,7 @@ import {
   type AcademicConfig,
   defaultAcademicConfig,
 } from "../academic/config.js";
+import { summarizeAcademicWorkspace } from "../academic/workspace.js";
 import { parseStyleSamples } from "../references/style.js";
 import { ContextBuilder } from "./builder.js";
 import type { AgentDefinition, ContextLayer } from "../types.js";
@@ -284,6 +285,7 @@ async function previousChapter(
 function academicBriefText(
   config: AcademicConfig,
   documentDir: string,
+  workspaceSummary?: string,
 ): string {
   const scenario = academicScenarioById(config.scenario);
   const lines = [
@@ -294,11 +296,14 @@ function academicBriefText(
   ];
   if (config.mounts.length) {
     lines.push(
-      `已挂载只读目录：${config.mounts.map((item) => `${item.label}（${item.path}）`).join("；")}`,
+      `已挂载只读目录：${config.mounts.map((item) => `${item.label}（mount:${item.id} -> ${item.path}）`).join("；")}`,
     );
   }
   if (config.templatePath) {
     lines.push(`目标 Word 模板：${config.templatePath}`);
+  }
+  if (workspaceSummary?.trim()) {
+    lines.push(workspaceSummary.trim());
   }
   return lines.join("\n");
 }
@@ -326,10 +331,16 @@ export async function collectProjectContextLayers(input: {
 
   if (isAcademic) {
     const config = input.academicConfig ?? defaultAcademicConfig();
+    const workspaceSummary = scopes.has("workspace")
+      ? await summarizeAcademicWorkspace(input.projectPath, {
+          ...config,
+          manuscriptDir: documentDir,
+        }).catch(() => undefined)
+      : undefined;
     layers.push({
       ...academicContextLayers.brief,
       sourcePath: ".wordhub/academic.json",
-      text: academicBriefText(config, documentDir),
+      text: academicBriefText(config, documentDir, workspaceSummary),
     });
   }
 

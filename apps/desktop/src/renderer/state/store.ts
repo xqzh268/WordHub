@@ -136,6 +136,8 @@ export type State = Prefs & {
   setPaperTab(tab: PaperTab): void;
   refreshAcademicConfig(): Promise<void>;
   updateAcademicConfig(patch: AcademicConfigPatchPayload): Promise<void>;
+  chooseAcademicMount(): Promise<boolean>;
+  removeAcademicMount(mountId: string): Promise<void>;
   refreshFacts(): Promise<void>;
   decideFact(factId: string, decision: "confirm" | "reject"): Promise<void>;
   selectChapter(path: string): Promise<void>;
@@ -294,6 +296,29 @@ export const useWorkbench = create<State>((set, get) => {
         void get().syncChapters();
         void get().refreshAgents();
       }
+    },
+
+    async chooseAcademicMount() {
+      const { id: projectId, kind } = get().project;
+      if (!projectId || kind !== "academic" || !window.wordhub) return false;
+      const result = await window.wordhub.invoke("academic.chooseMount", {
+        projectId,
+      });
+      if (result.canceled || !result.config || get().project.id !== projectId)
+        return false;
+      set({ academicConfig: result.config });
+      return true;
+    },
+
+    async removeAcademicMount(mountId) {
+      const { id: projectId, kind } = get().project;
+      if (!projectId || kind !== "academic" || !window.wordhub) return;
+      const updated = await window.wordhub.invoke("academic.removeMount", {
+        projectId,
+        mountId,
+      });
+      if (get().project.id !== projectId) return;
+      set({ academicConfig: updated });
     },
 
     async refreshFacts() {

@@ -94,6 +94,11 @@ export type WorkspaceCommand =
   | "latex.abort"
   | "academic.getConfig"
   | "academic.setConfig"
+  | "academic.chooseMount"
+  | "academic.removeMount"
+  | "academic.workspaceTree"
+  | "academic.workspaceSearch"
+  | "academic.workspaceRead"
   | "app.setTheme";
 
 export interface SimulationBasePayload {
@@ -369,6 +374,69 @@ export interface AcademicConfigPatchPayload {
   templatePath?: string | null;
 }
 
+export interface AcademicWorkspaceRootPayload {
+  id: string;
+  label: string;
+  kind: "project" | "mount";
+  path: string;
+  readonly: true;
+  available: boolean;
+}
+
+export interface AcademicWorkspaceTreeEntryPayload {
+  root: string;
+  path: string;
+  citationPath: string;
+  name: string;
+  kind: "directory" | "file";
+  size?: number;
+}
+
+export interface AcademicWorkspaceTreePayload {
+  root: string;
+  basePath: string;
+  entries: AcademicWorkspaceTreeEntryPayload[];
+  truncated: boolean;
+  totalShown: number;
+  roots: AcademicWorkspaceRootPayload[];
+}
+
+export interface AcademicWorkspaceSearchMatchPayload {
+  root: string;
+  path: string;
+  citationPath: string;
+  line: number;
+  text: string;
+}
+
+export interface AcademicWorkspaceSearchPayload {
+  query: string;
+  root: string;
+  matches: AcademicWorkspaceSearchMatchPayload[];
+  truncated: boolean;
+  scannedFiles: number;
+}
+
+export interface AcademicWorkspaceReadPayload {
+  root: string;
+  path: string;
+  citationPath: string;
+  startLine: number;
+  endLine: number;
+  totalLines: number;
+  hasMore: boolean;
+  binary: boolean;
+  content: string;
+  numberedContent: string;
+  notice?: string;
+}
+
+export interface AcademicChooseMountResultPayload {
+  canceled: boolean;
+  config?: AcademicConfigPayload;
+  mount?: AcademicMountPayload;
+}
+
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
@@ -545,6 +613,33 @@ export interface CommandPayloads {
   "latex.abort": { projectId: string };
   "academic.getConfig": { projectId: string };
   "academic.setConfig": { projectId: string; patch: AcademicConfigPatchPayload };
+  "academic.chooseMount": { projectId: string; label?: string };
+  "academic.removeMount": { projectId: string; mountId: string };
+  "academic.workspaceTree": {
+    projectId: string;
+    root?: string;
+    path?: string;
+    maxDepth?: number;
+    maxEntries?: number;
+    includeIgnored?: boolean;
+  };
+  "academic.workspaceSearch": {
+    projectId: string;
+    query: string;
+    root?: string;
+    path?: string;
+    glob?: string;
+    caseSensitive?: boolean;
+    maxResults?: number;
+    includeIgnored?: boolean;
+  };
+  "academic.workspaceRead": {
+    projectId: string;
+    path: string;
+    root?: string;
+    startLine?: number;
+    endLine?: number;
+  };
   "app.setTheme": { preference: ThemePreference; resolved: ResolvedTheme };
 }
 
@@ -712,6 +807,11 @@ export interface CommandResults {
   "latex.abort": { aborted: boolean };
   "academic.getConfig": AcademicConfigPayload;
   "academic.setConfig": AcademicConfigPayload;
+  "academic.chooseMount": AcademicChooseMountResultPayload;
+  "academic.removeMount": AcademicConfigPayload;
+  "academic.workspaceTree": AcademicWorkspaceTreePayload;
+  "academic.workspaceSearch": AcademicWorkspaceSearchPayload;
+  "academic.workspaceRead": AcademicWorkspaceReadPayload;
   "app.setTheme": { applied: boolean };
 }
 

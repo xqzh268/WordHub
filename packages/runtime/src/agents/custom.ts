@@ -28,6 +28,12 @@ export const FORM_TOOLS = [
   "reference.search",
   "reference.read",
 ] as const;
+/** 学术项目额外允许的只读工作区/挂载目录工具。 */
+export const ACADEMIC_WORKSPACE_TOOLS = [
+  "workspace.tree",
+  "workspace.search",
+  "workspace.read",
+] as const;
 const WRITE_TOOLS = new Set(["doc.write", "doc.propose", "bible.propose"]);
 
 /** 可写范围只提供这两个，不允许自定义路径（例如 .wordhub/agents 或项目外）。 */
@@ -41,7 +47,10 @@ export function agentCatalogFor(
   const docGlob =
     projectKind === "academic" ? manuscriptGlob(documentDir) : CHAPTER_GLOB;
   return {
-    tools: [...FORM_TOOLS],
+    tools:
+      projectKind === "academic"
+        ? [...FORM_TOOLS, ...ACADEMIC_WORKSPACE_TOOLS]
+        : [...FORM_TOOLS],
     writeScopes: [docGlob, ".wordhub/bible/**"],
     readScopes:
       projectKind === "academic"
@@ -146,9 +155,7 @@ export function validateAgentForm(
   if (hasControl(prompt)) fail("系统提示词含有不允许的控制字符");
 
   const tools = [...new Set(input.tools)];
-  const unknown = tools.filter(
-    (tool) => !(FORM_TOOLS as readonly string[]).includes(tool),
-  );
+  const unknown = tools.filter((tool) => !catalog.tools.includes(tool));
   if (unknown.length) fail(`不支持的工具：${unknown.join("、")}`);
   if (!tools.length) fail("至少选择一个工具");
   const writeTools = tools.filter((tool) => WRITE_TOOLS.has(tool));
@@ -192,6 +199,11 @@ export function validateAgentForm(
     !readScopes.includes("references")
   )
     fail("使用参考库工具需要把读取范围选上“参考库”");
+  if (
+    tools.some((tool) => tool.startsWith("workspace.")) &&
+    !readScopes.includes("workspace")
+  )
+    fail("使用工作区代码与挂载目录工具需要把读取范围选上“工作区资料”");
   if (
     !Number.isInteger(input.maxTurns) ||
     input.maxTurns < 1 ||

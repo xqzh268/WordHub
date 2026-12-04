@@ -396,6 +396,50 @@ export type RuntimeRequest =
       patch: AcademicConfigPatchPayload;
       requestId: string;
     }
+  | {
+      type: "academic.addMount";
+      projectId: string;
+      folderPath: string;
+      label?: string;
+      requestId: string;
+    }
+  | {
+      type: "academic.removeMount";
+      projectId: string;
+      mountId: string;
+      requestId: string;
+    }
+  | {
+      type: "academic.workspaceTree";
+      projectId: string;
+      root?: string;
+      path?: string;
+      maxDepth?: number;
+      maxEntries?: number;
+      includeIgnored?: boolean;
+      requestId: string;
+    }
+  | {
+      type: "academic.workspaceSearch";
+      projectId: string;
+      query: string;
+      root?: string;
+      path?: string;
+      glob?: string;
+      caseSensitive?: boolean;
+      maxResults?: number;
+      includeIgnored?: boolean;
+      requestId: string;
+    }
+  | {
+      type: "academic.workspaceRead";
+      projectId: string;
+      path: string;
+      root?: string;
+      startLine?: number;
+      endLine?: number;
+      requestId: string;
+    }
   | { type: "credentials.sync"; keys: Record<string, string> }
   | {
       type: "run.estimate";

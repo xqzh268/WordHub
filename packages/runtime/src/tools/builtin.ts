@@ -88,6 +88,28 @@ export type BuiltinToolRuntime = {
     start?: number;
     end?: number;
   }): Promise<unknown>;
+  workspaceTree?(input: {
+    root?: string;
+    path?: string;
+    maxDepth?: number;
+    maxEntries?: number;
+    includeIgnored?: boolean;
+  }): Promise<unknown>;
+  workspaceSearch?(input: {
+    query: string;
+    root?: string;
+    path?: string;
+    glob?: string;
+    caseSensitive?: boolean;
+    maxResults?: number;
+    includeIgnored?: boolean;
+  }): Promise<unknown>;
+  workspaceRead?(input: {
+    path: string;
+    root?: string;
+    startLine?: number;
+    endLine?: number;
+  }): Promise<unknown>;
   questionAsk?(input: {
     target: string;
     question: string;
@@ -116,7 +138,7 @@ const buildChallengeParameters = (
     kind === "academic" ? ACADEMIC_REVIEW_CHECKLIST : NOVEL_REVIEW_CHECKLIST;
   const exampleSource =
     kind === "academic"
-      ? `${documentDir ?? DEFAULT_MANUSCRIPT_DIR}/第一章.md 或 .wordhub/bible/terminology.md`
+      ? `${documentDir ?? DEFAULT_MANUSCRIPT_DIR}/第一章.md、src/model.py、mount:<id>/... 或 .wordhub/bible/terminology.md`
       : `${canonicalChapterPath(3)} 或 .wordhub/bible/characters.md`;
   return Type.Object({
     threadId: Type.Optional(Type.String({ maxLength: 100 })),
@@ -258,6 +280,91 @@ const questionParameters = Type.Object({
   target: Type.String({ minLength: 1, maxLength: 64 }),
   question: Type.String({ minLength: 1, maxLength: 2000 }),
   blocking: Type.Optional(Type.Boolean()),
+});
+const workspaceTreeParameters = Type.Object({
+  root: Type.Optional(
+    Type.String({
+      maxLength: 80,
+      description:
+        '目录标识："project"（默认，当前代码仓）或 "mount:<id>"（外部只读挂载目录）',
+    }),
+  ),
+  path: Type.Optional(
+    Type.String({
+      maxLength: 500,
+      description: '相对子目录路径（也可直接传 "mount:<id>/subdir"）',
+    }),
+  ),
+  maxDepth: Type.Optional(
+    Type.Integer({ minimum: 1, maximum: 6, description: "递归深度，默认 3" }),
+  ),
+  maxEntries: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      maximum: 500,
+      description: "最多返回条数，默认 200",
+    }),
+  ),
+  includeIgnored: Type.Optional(
+    Type.Boolean({
+      description:
+        "是否包含 .gitignore / 默认构建忽略项（始终不含 .git 和 .wordhub）",
+    }),
+  ),
+});
+const workspaceSearchParameters = Type.Object({
+  query: Type.String({
+    minLength: 1,
+    maxLength: 200,
+    description: "要检索的代码或实验文本关键词",
+  }),
+  root: Type.Optional(
+    Type.String({
+      maxLength: 80,
+      description:
+        '检索范围："all"（默认，项目+所有挂载）、"project" 或 "mount:<id>"',
+    }),
+  ),
+  path: Type.Optional(
+    Type.String({
+      maxLength: 500,
+      description: "限定只搜某个相对子目录或文件",
+    }),
+  ),
+  glob: Type.Optional(
+    Type.String({
+      maxLength: 120,
+      description: '文件名通配符，例如 "*.py" 或 "src/*.ts"',
+    }),
+  ),
+  caseSensitive: Type.Optional(Type.Boolean()),
+  maxResults: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      maximum: 100,
+      description: "最多返回匹配行数，默认 40",
+    }),
+  ),
+  includeIgnored: Type.Optional(Type.Boolean()),
+});
+const workspaceReadParameters = Type.Object({
+  path: Type.String({
+    minLength: 1,
+    maxLength: 500,
+    description: '相对路径（如 "src/model.py" 或 "mount:<id>/metrics.csv"）',
+  }),
+  root: Type.Optional(
+    Type.String({
+      maxLength: 80,
+      description: '"project"（默认）或 "mount:<id>"',
+    }),
+  ),
+  startLine: Type.Optional(
+    Type.Integer({ minimum: 1, description: "起始行号（从 1 开始），默认 1" }),
+  ),
+  endLine: Type.Optional(
+    Type.Integer({ minimum: 1, description: "结束行号；单次最多 500 行" }),
+  ),
 });
 
 const textResult = (text: string, details: Record<string, unknown> = {}) => ({
@@ -472,6 +579,66 @@ export function createBuiltinTools(
         ? textResult(JSON.stringify(await runtime.questionAsk(params)))
         : textResult("当前运行时未提供提问能力", { isError: true }),
   };
+  const workspaceTree: AgentTool<typeof workspaceTreeParameters> = {
+    name: "workspace.tree",
+    label: "浏览工作区目录",
+    description:
+      "只读列出当前项目代码仓（root='project'）或外部挂载目录（root='mount:<id>'）的文件树，自动跳过 .git、.wordhub、node_modules 及 .gitignore 忽略文件。",
+    parameters: workspaceTreeParameters,
+    execute: async (_id, params) =>
+      runtime.workspaceTree
+        ? textResult(
+            JSON.stringify(await runtime.workspaceTree(params), null, 2),
+          )
+        : textResult("当前项目未启用工作区只读访问", { isError: true }),
+  };
+  const workspaceSearch: AgentTool<typeof workspaceSearchParameters> = {
+    name: "workspace.search",
+    label: "检索工作区代码与资料",
+    description:
+      "在当前项目代码仓和外部只读挂载目录中全文检索代码、实验记录或配置文本，返回文件名、行号与引用路径。",
+    parameters: workspaceSearchParameters,
+    execute: async (_id, params) =>
+      runtime.workspaceSearch
+        ? textResult(
+            JSON.stringify(await runtime.workspaceSearch(params), null, 2),
+          )
+        : textResult("当前项目未启用工作区只读检索", { isError: true }),
+  };
+  const workspaceRead: AgentTool<typeof workspaceReadParameters> = {
+    name: "workspace.read",
+    label: "只读查看工作区文件",
+    description:
+      "按行号区间只读读取项目源码或挂载目录文件（如 src/model.py 或 mount:<id>/metrics.csv）。返回带行号文本，严禁据此修改代码或挂载目录。",
+    parameters: workspaceReadParameters,
+    execute: async (_id, params) => {
+      if (!runtime.workspaceRead)
+        return textResult("当前项目未启用工作区只读读取", { isError: true });
+      const result = (await runtime.workspaceRead(params)) as {
+        binary?: boolean;
+        notice?: string;
+        citationPath?: string;
+        startLine?: number;
+        endLine?: number;
+        totalLines?: number;
+        hasMore?: boolean;
+        numberedContent?: string;
+      };
+      if (result.binary) {
+        return textResult(
+          `${result.citationPath ?? params.path}：${result.notice ?? "二进制文件"}`,
+          result,
+        );
+      }
+      const header = [
+        `路径：${result.citationPath ?? params.path}（第 ${result.startLine ?? 1}–${result.endLine ?? 0} 行 / 共 ${result.totalLines ?? 0} 行${result.hasMore ? "，仍有后续内容" : ""}）`,
+        result.notice,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return textResult(`${header}\n${result.numberedContent ?? ""}`, result);
+    },
+  };
   return [
     docRead,
     docWrite,
@@ -485,6 +652,9 @@ export function createBuiltinTools(
     ...(runtime.referenceList ? [referenceList] : []),
     ...(runtime.referenceSearch ? [referenceSearch] : []),
     ...(runtime.referenceRead ? [referenceRead] : []),
+    ...(runtime.workspaceTree ? [workspaceTree] : []),
+    ...(runtime.workspaceSearch ? [workspaceSearch] : []),
+    ...(runtime.workspaceRead ? [workspaceRead] : []),
     ...(runtime.questionAsk ? [questionAsk] : []),
     ...(runtime.factPropose ? [factPropose] : []),
     ...(runtime.chapterSummarize ? [chapterSummarize] : []),

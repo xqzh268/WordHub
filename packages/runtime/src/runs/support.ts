@@ -112,9 +112,8 @@ export function createRunSupport(deps: SupportDeps) {
     store: WordHubStore,
     definition: AgentDefinition,
   ) {
-    const { projectKind, documentDir } = await resolveProjectRuntime(
-      request.projectPath,
-    );
+    const { projectKind, academicConfig, documentDir } =
+      await resolveProjectRuntime(request.projectPath);
     return projectTools({
       store,
       projectId: request.projectId!,
@@ -124,6 +123,7 @@ export function createRunSupport(deps: SupportDeps) {
       agent: definition,
       projectKind,
       documentDir,
+      academicMounts: academicConfig?.mounts,
       expectedChapterPath: expectedChapterPathForRequest(
         request,
         definition,

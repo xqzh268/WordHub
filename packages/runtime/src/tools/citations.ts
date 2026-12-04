@@ -13,6 +13,8 @@ import {
 } from "@wordhub/novel";
 import { readFile } from "node:fs/promises";
 import { safeProjectTarget } from "@wordhub/store";
+import type { AcademicMount } from "../academic/config.js";
+import { readWorkspaceTextForCitation } from "../academic/workspace.js";
 
 /** 评审质询的一致性分类（兼容小说与学术评审清单）。 */
 export type ChallengeCategory = NovelReviewCategory | AcademicReviewCategory;
@@ -22,9 +24,11 @@ export type Citation = { source: string; quote: string };
 export type VerifyCitationOptions = {
   kind?: ProjectKind;
   documentDir?: string;
+  mounts?: readonly AcademicMount[];
 };
 
 const MIN_QUOTE_LENGTH = 4;
+const MOUNT_CITATION_RE = /^mount:[a-zA-Z0-9_-]+\/.+/u;
 
 /** 去掉空白与引号差异：模型复制原文时常常改动换行、全半角引号。 */
 const normalize = (text: string): string =>
@@ -45,13 +49,18 @@ function isAllowedCitationSource(
     const dir = options.documentDir ?? DEFAULT_MANUSCRIPT_DIR;
     if (isDocumentPath(source, dir) || source.startsWith(".wordhub/bible/"))
       return true;
-    // 学术项目允许引用项目内可读源码或资料文件，但不允许引用 .wordhub 内部状态文件。
+    if (MOUNT_CITATION_RE.test(source)) {
+      return !source.includes("..") && !source.includes("\0");
+    }
+    // 学术项目允许引用项目内可读源码或资料文件，但不允许引用 .wordhub 或 .git 内部文件。
     return (
       source.length > 0 &&
       !source.startsWith("/") &&
       !source.includes("..") &&
       source !== ".wordhub" &&
-      !source.startsWith(".wordhub/")
+      !source.startsWith(".wordhub/") &&
+      source !== ".git" &&
+      !source.startsWith(".git/")
     );
   }
   return isChapterPath(source) || source.startsWith(".wordhub/bible/");
@@ -95,7 +104,7 @@ export async function verifyCitations(
     if (!isAllowedCitationSource(source, options)) {
       const allowedHint =
         options?.kind === "academic"
-          ? `${options.documentDir ?? DEFAULT_MANUSCRIPT_DIR}/ 下的文稿、.wordhub/bible/ 下的设定或项目内可读文件`
+          ? `${options.documentDir ?? DEFAULT_MANUSCRIPT_DIR}/ 下的文稿、.wordhub/bible/ 下的设定、项目内可读文件或 mount:<id>/... 挂载目录文件`
           : `${CHAPTER_PATH_PREFIX} 下的章节或 .wordhub/bible/ 下的设定文件`;
       throw new Error(`出处「${item.source}」无效：只能引用 ${allowedHint}。`);
     }
@@ -106,8 +115,18 @@ export async function verifyCitations(
       );
     let text: string;
     try {
-      const target = await safeProjectTarget(projectPath, source, true);
-      text = normalize(await readFile(target, "utf8"));
+      if (options?.kind === "academic" && source.startsWith("mount:")) {
+        text = normalize(
+          await readWorkspaceTextForCitation(
+            projectPath,
+            options.mounts ?? [],
+            source,
+          ),
+        );
+      } else {
+        const target = await safeProjectTarget(projectPath, source, true);
+        text = normalize(await readFile(target, "utf8"));
+      }
     } catch {
       throw new Error(`出处「${source}」读取失败或不存在，请核对路径。`);
     }

@@ -1,4 +1,5 @@
 export * from "./academic/config.js";
+export * from "./academic/workspace.js";
 export * from "./agents/registry.js";
 export * from "./context/builder.js";
 export * from "./host/pi-agent-host.js";

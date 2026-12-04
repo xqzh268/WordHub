@@ -16,6 +16,12 @@ import {
 import { createBuiltinTools, type WriteToolInput } from "./builtin.js";
 import type { AgentDefinition } from "../types.js";
 import { verifyCitations } from "./citations.js";
+import type { AcademicMount } from "../academic/config.js";
+import {
+  listWorkspaceTree,
+  readWorkspaceFile,
+  searchWorkspace,
+} from "../academic/workspace.js";
 import {
   getReference,
   listReferences,
@@ -37,6 +43,7 @@ export function projectTools(input: {
   agent: AgentDefinition;
   projectKind?: ProjectKind;
   documentDir?: string;
+  academicMounts?: readonly AcademicMount[];
   /** 写手/编辑节点的目标章路径，由协调器从用户请求确定。 */
   expectedChapterPath?: string;
   event: (type: string, payload: Record<string, unknown>) => string;
@@ -195,6 +202,28 @@ export function projectTools(input: {
           value.chapterId,
           { start: value.start, end: value.end },
         ),
+      ...(projectKind === "academic"
+        ? {
+            workspaceTree: async (value) =>
+              listWorkspaceTree(
+                input.projectPath,
+                input.academicMounts ?? [],
+                value,
+              ),
+            workspaceSearch: async (value) =>
+              searchWorkspace(
+                input.projectPath,
+                input.academicMounts ?? [],
+                value,
+              ),
+            workspaceRead: async (value) =>
+              readWorkspaceFile(
+                input.projectPath,
+                input.academicMounts ?? [],
+                value,
+              ),
+          }
+        : {}),
       searchHistory: async (query) =>
         input.store.searchEvents(input.projectId, query).map(summary),
       getHistory: async (seq) => {
@@ -211,6 +240,7 @@ export function projectTools(input: {
           {
             kind: projectKind,
             documentDir,
+            mounts: input.academicMounts,
           },
         );
         const threadId =

@@ -18,6 +18,9 @@ const readToolOptionsFor = (
   { name: "question.ask", label: "向我提问" },
   // 一个勾选对应参考库的三个只读工具（列出、检索、阅读）
   { name: "reference.read", label: "查阅参考库" },
+  ...(academic
+    ? [{ name: "workspace.read", label: "查阅代码仓与挂载目录" }]
+    : []),
 ];
 const READ_TOOL_NAMES = new Set([
   "doc.read",
@@ -26,6 +29,7 @@ const READ_TOOL_NAMES = new Set([
   "history.get",
   "question.ask",
   "reference.read",
+  "workspace.read",
 ]);
 const WRITE_LEVELS: Array<{
   id: AgentFormPayload["write"];
@@ -86,11 +90,13 @@ type Draft = {
 
 /** 写入类工具由“写权限 + 写入范围”推出，避免勾出自相矛盾的组合。 */
 function deriveTools(draft: Draft, documentGlob: string): string[] {
-  const tools = draft.readTools.flatMap((tool) =>
-    tool === "reference.read"
-      ? ["reference.list", "reference.search", "reference.read"]
-      : [tool],
-  );
+  const tools = draft.readTools.flatMap((tool) => {
+    if (tool === "reference.read")
+      return ["reference.list", "reference.search", "reference.read"];
+    if (tool === "workspace.read")
+      return ["workspace.tree", "workspace.search", "workspace.read"];
+    return [tool];
+  });
   if (draft.write === "none") return tools;
   if (draft.writeScopes.includes(documentGlob))
     tools.push(draft.write === "write" ? "doc.write" : "doc.propose");
@@ -233,10 +239,18 @@ export function AgentForm({
           tools,
           write: draft.write,
           writeScopes: draft.write === "none" ? [] : draft.writeScopes,
-          // 勾选了参考库工具就带上参考库读取范围，免得提交后被校验拒绝
-          readScopes: draft.readTools.includes("reference.read")
-            ? [...new Set([...draft.readScopes, "references"])]
-            : draft.readScopes,
+          // 勾选了参考库/工作区工具就带上对应读取范围，免得提交后被校验拒绝
+          readScopes: [
+            ...new Set([
+              ...draft.readScopes,
+              ...(draft.readTools.includes("reference.read")
+                ? ["references"]
+                : []),
+              ...(draft.readTools.includes("workspace.read")
+                ? ["workspace"]
+                : []),
+            ]),
+          ],
           confirmBeforeWrite: draft.confirmBeforeWrite,
           maxTurns: Number(draft.maxTurns),
           avatar: { glyph, color: draft.color },

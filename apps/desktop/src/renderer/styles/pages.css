@@ -124,9 +124,12 @@ button.latex-diagnostic .latex-diagnostic-location { color: var(--accent-ink); t
 /* 学术三栏工作台与右栏模式切换 */
 .academic-workspace-shell { height: 100%; width: 100%; min-width: 0; }
 .academic-right-pane { height: 100%; display: flex; flex-direction: column; min-width: 0; background: var(--bg-canvas); }
-.academic-toolbar { flex: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--bg-sidebar); }
+.academic-toolbar { flex: none; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--bg-sidebar); }
 .academic-toolbar-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-size: 12.5px; }
 .academic-toolbar-meta svg { flex: none; color: var(--accent-ink); }
+.academic-toolbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.academic-sources-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.academic-sources-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .academic-scenario-select { min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink-1); font-size: 12.5px; outline: none; }
 .academic-scenario-select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .academic-dir-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--bg-active); color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
@@ -143,4 +146,56 @@ button.latex-diagnostic .latex-diagnostic-location { color: var(--accent-ink); t
 @container (max-width: 560px) {
   .latex-workspace { grid-template-columns: 1fr; }
   .latex-file-tree { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* 方式 C：学术工作区代码仓与只读挂载面板 */
+.academic-sources-panel { flex: none; max-height: min(46vh, 410px); overflow-y: auto; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--bg-raised); display: flex; flex-direction: column; gap: 12px; }
+.academic-sources-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.academic-sources-head strong { display: block; font-size: 13px; font-weight: 600; color: var(--ink-1); }
+.academic-sources-head span { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+.academic-sources-close { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 26px; padding: 0 9px; font-size: 12px; }
+.academic-sources-error { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--danger-soft); color: var(--danger); font-size: 12px; line-height: 1.5; }
+.academic-sources-empty { margin: 0; padding: 8px 0; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+.academic-sources-grid { display: grid; grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr); gap: 14px; min-width: 0; }
+.academic-sources-config { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.academic-dir-form { display: flex; flex-direction: column; gap: 6px; }
+.academic-dir-form label { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.academic-dir-input-row { display: flex; gap: 6px; min-width: 0; }
+.academic-dir-input-row .text-input { padding: 6px 9px; font-size: 12px; }
+.academic-mounts-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.academic-mounts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.academic-mounts-head .btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+.academic-mounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.academic-mount-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: var(--r-sm); background: var(--bg-canvas); box-shadow: 0 0 0 1px var(--line); min-width: 0; }
+.academic-mount-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.academic-mount-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.academic-mount-title code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.academic-readonly-badge { padding: 1px 6px; border-radius: 999px; background: var(--bg-active); color: var(--ink-2); font-size: 10.5px; font-weight: 500; }
+.academic-mount-path { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.academic-mount-remove { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 7px; font-size: 11.5px; }
+.academic-sources-browser { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.academic-browser-controls { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.academic-root-select { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-canvas); color: var(--ink-1); font-size: 12px; max-width: 200px; outline: none; }
+.academic-search-form { flex: 1; min-width: 180px; display: flex; gap: 6px; }
+.academic-search-form .text-input { padding: 5px 9px; font-size: 12px; }
+.academic-search-form .btn { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+.academic-browser-columns { display: grid; grid-template-columns: minmax(180px, 0.9fr) minmax(0, 1.1fr); gap: 10px; min-height: 170px; max-height: 230px; min-width: 0; }
+.academic-tree-box, .academic-preview-box { min-width: 0; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-canvas); padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.academic-tree-box ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.academic-tree-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3); }
+.academic-tree-bar .btn { height: 22px; padding: 0 7px; font-size: 11px; }
+.academic-tree-entry { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--ink-2); text-align: left; cursor: pointer; font-size: 12px; min-width: 0; }
+.academic-tree-entry:hover { background: var(--bg-active); color: var(--ink-1); }
+.academic-tree-entry svg { flex: none; color: var(--ink-3); }
+.academic-entry-name { font-family: var(--font-mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.academic-tree-entry small { flex: none; font-size: 10.5px; color: var(--ink-4); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.academic-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3); }
+.academic-preview-head code { font-family: var(--font-mono); color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.academic-preview-notice { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.academic-preview-code { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.academic-preview-more { align-self: flex-start; margin-top: 4px; height: 24px; padding: 0 8px; font-size: 11.5px; }
+@media (max-width: 1160px) {
+  .academic-sources-grid { grid-template-columns: 1fr; }
+  .academic-browser-columns { grid-template-columns: 1fr; max-height: none; }
+  .academic-tree-box, .academic-preview-box { max-height: 180px; }
 }

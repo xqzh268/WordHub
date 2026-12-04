@@ -741,6 +741,8 @@ function registerIpc(): void {
       if (command === "academic.getConfig") {
         const payload =
           request.payload as CommandPayloads["academic.getConfig"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能读取当前活动项目的学术配置");
         return await worker.request<CommandResults["academic.getConfig"]>({
           type: "academic.getConfig",
           projectId: payload.projectId,
@@ -749,10 +751,113 @@ function registerIpc(): void {
       if (command === "academic.setConfig") {
         const payload =
           request.payload as CommandPayloads["academic.setConfig"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能修改当前活动项目的学术配置");
+        if (
+          payload.patch.mounts !== undefined ||
+          payload.patch.templatePath !== undefined
+        )
+          throw new Error("外部目录和模板必须通过系统选择对话框配置");
         return await worker.request<CommandResults["academic.setConfig"]>({
           type: "academic.setConfig",
           projectId: payload.projectId,
-          patch: payload.patch,
+          patch: {
+            ...(payload.patch.scenario !== undefined
+              ? { scenario: payload.patch.scenario }
+              : {}),
+            ...(payload.patch.manuscriptDir !== undefined
+              ? { manuscriptDir: payload.patch.manuscriptDir }
+              : {}),
+          },
+        });
+      }
+      if (command === "academic.chooseMount") {
+        const payload =
+          request.payload as CommandPayloads["academic.chooseMount"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能为当前活动项目挂载外部目录");
+        if (projectKind !== "academic")
+          throw new Error("只有学术项目支持挂载只读外部目录");
+        // 目录路径只来自系统对话框，渲染端不能自行传入宿主机路径
+        const choice = await dialog.showOpenDialog({
+          title: "挂载只读外部目录",
+          properties: ["openDirectory"],
+        });
+        const folder = choice.filePaths[0];
+        if (choice.canceled || !folder)
+          return { canceled: true } as CommandResults["academic.chooseMount"];
+        const added = await worker.request<{
+          config: CommandResults["academic.getConfig"];
+          mount: NonNullable<CommandResults["academic.chooseMount"]["mount"]>;
+        }>({
+          type: "academic.addMount",
+          projectId: payload.projectId,
+          folderPath: folder,
+          ...(payload.label ? { label: payload.label } : {}),
+        });
+        return {
+          canceled: false,
+          config: added.config,
+          mount: added.mount,
+        } as CommandResults["academic.chooseMount"];
+      }
+      if (command === "academic.removeMount") {
+        const payload =
+          request.payload as CommandPayloads["academic.removeMount"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能移除当前活动项目的挂载目录");
+        return await worker.request<CommandResults["academic.removeMount"]>({
+          type: "academic.removeMount",
+          projectId: payload.projectId,
+          mountId: payload.mountId,
+        });
+      }
+      if (command === "academic.workspaceTree") {
+        const payload =
+          request.payload as CommandPayloads["academic.workspaceTree"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能查看当前活动项目的工作区文件");
+        return await worker.request<CommandResults["academic.workspaceTree"]>({
+          type: "academic.workspaceTree",
+          projectId: payload.projectId,
+          root: payload.root,
+          path: payload.path,
+          maxDepth: payload.maxDepth,
+          maxEntries: payload.maxEntries,
+          includeIgnored: payload.includeIgnored,
+        });
+      }
+      if (command === "academic.workspaceSearch") {
+        const payload =
+          request.payload as CommandPayloads["academic.workspaceSearch"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能检索当前活动项目的工作区内容");
+        return await worker.request<CommandResults["academic.workspaceSearch"]>(
+          {
+            type: "academic.workspaceSearch",
+            projectId: payload.projectId,
+            query: payload.query,
+            root: payload.root,
+            path: payload.path,
+            glob: payload.glob,
+            caseSensitive: payload.caseSensitive,
+            maxResults: payload.maxResults,
+            includeIgnored: payload.includeIgnored,
+          },
+        );
+      }
+      if (command === "academic.workspaceRead") {
+        const payload =
+          request.payload as CommandPayloads["academic.workspaceRead"];
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("只能读取当前活动项目的工作区文件");
+        return await worker.request<CommandResults["academic.workspaceRead"]>({
+          type: "academic.workspaceRead",
+          projectId: payload.projectId,
+          path: payload.path,
+          root: payload.root,
+          startLine: payload.startLine,
+          endLine: payload.endLine,
         });
       }
       if (command === "app.setTheme") {

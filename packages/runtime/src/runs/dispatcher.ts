@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { isEditableDocumentPath } from "@wordhub/academic";
 import {
@@ -7,7 +7,17 @@ import {
   isEditableChapterPath,
   normalizeChapterPath,
 } from "@wordhub/novel";
-import { loadAcademicConfig, saveAcademicConfig } from "../academic/config.js";
+import {
+  type AcademicMount,
+  loadAcademicConfig,
+  saveAcademicConfig,
+} from "../academic/config.js";
+import {
+  createMountId,
+  listWorkspaceTree,
+  readWorkspaceFile,
+  searchWorkspace,
+} from "../academic/workspace.js";
 import {
   STYLE_SAMPLES_FILE,
   STYLE_SAMPLE_LIMITS,
@@ -962,6 +972,117 @@ export function createRequestHandler(deps: DispatcherDeps) {
           });
         }
         sendResponse(request.requestId, updated);
+        return;
+      }
+      if (request.type === "academic.addMount") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目可以挂载只读目录");
+        const resolvedMountPath = path.resolve(request.folderPath);
+        const mountStat = await stat(resolvedMountPath).catch(() => undefined);
+        if (!mountStat?.isDirectory())
+          throw new Error("只能挂载已存在的文件夹");
+        const norm = (value: string) =>
+          process.platform === "win32" ? value.toLowerCase() : value;
+        const mountReal = await realpath(resolvedMountPath);
+        const projectReal = await realpath(project.folderPath).catch(() =>
+          path.resolve(project.folderPath),
+        );
+        if (
+          norm(resolvedMountPath) === norm(path.resolve(project.folderPath)) ||
+          norm(mountReal) === norm(projectReal)
+        )
+          throw new Error("该项目目录已直接打开，无需重复挂载");
+        const current = await loadAcademicConfig(project.folderPath);
+        const existing = current.mounts.find(
+          (item) => norm(path.resolve(item.path)) === norm(resolvedMountPath),
+        );
+        if (existing) {
+          sendResponse(request.requestId, { config: current, mount: existing });
+          return;
+        }
+        const rawLabel =
+          request.label?.trim() ||
+          path.basename(resolvedMountPath) ||
+          "外部目录";
+        const label = rawLabel.slice(0, 80);
+        const id = createMountId(
+          label,
+          new Set(current.mounts.map((item) => item.id)),
+        );
+        const mount: AcademicMount = {
+          id,
+          label,
+          path: resolvedMountPath,
+          readonly: true,
+        };
+        const updated = await saveAcademicConfig(project.folderPath, {
+          mounts: [...current.mounts, mount],
+        });
+        sendResponse(request.requestId, { config: updated, mount });
+        return;
+      }
+      if (request.type === "academic.removeMount") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目可以管理挂载目录");
+        const current = await loadAcademicConfig(project.folderPath);
+        const updated = await saveAcademicConfig(project.folderPath, {
+          mounts: current.mounts.filter((item) => item.id !== request.mountId),
+        });
+        sendResponse(request.requestId, updated);
+        return;
+      }
+      if (request.type === "academic.workspaceTree") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目支持工作区浏览");
+        const config = await loadAcademicConfig(project.folderPath);
+        sendResponse(
+          request.requestId,
+          await listWorkspaceTree(project.folderPath, config.mounts, {
+            root: request.root,
+            path: request.path,
+            maxDepth: request.maxDepth,
+            maxEntries: request.maxEntries,
+            includeIgnored: request.includeIgnored,
+          }),
+        );
+        return;
+      }
+      if (request.type === "academic.workspaceSearch") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目支持工作区检索");
+        const config = await loadAcademicConfig(project.folderPath);
+        sendResponse(
+          request.requestId,
+          await searchWorkspace(project.folderPath, config.mounts, {
+            query: request.query,
+            root: request.root,
+            path: request.path,
+            glob: request.glob,
+            caseSensitive: request.caseSensitive,
+            maxResults: request.maxResults,
+            includeIgnored: request.includeIgnored,
+          }),
+        );
+        return;
+      }
+      if (request.type === "academic.workspaceRead") {
+        const project = projectRecord(request.projectId);
+        if (project.kind !== "academic")
+          throw new Error("只有学术项目支持只读查看工作区文件");
+        const config = await loadAcademicConfig(project.folderPath);
+        sendResponse(
+          request.requestId,
+          await readWorkspaceFile(project.folderPath, config.mounts, {
+            path: request.path,
+            root: request.root,
+            startLine: request.startLine,
+            endLine: request.endLine,
+          }),
+        );
         return;
       }
       if (request.type === "settings.fetchModels") {
