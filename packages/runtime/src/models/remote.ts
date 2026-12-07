@@ -1,4 +1,4 @@
-import type { CustomProviderApi, ReasoningLevel } from "../types.js";
+import type { ReasoningLevel } from "../types.js";
 import { catalogMatch } from "./providers.js";
 
 /** 从服务商 /models 接口拿到的模型，已尽量用接口数据或Pi目录同名模型补全能力与价格。 */
@@ -37,7 +37,7 @@ const perMillion = (value: unknown): number | undefined => {
     : undefined;
 };
 
-/** 解析 /models 返回；兼容OpenAI、OpenRouter与Anthropic的列表格式。 */
+/** 解析 /models 返回；兼容OpenAI、OpenRouter、Anthropic与Google Gemini的列表格式。 */
 export function parseRemoteModels(body: unknown): RemoteModel[] {
   const data =
     body && typeof body === "object"
@@ -56,7 +56,10 @@ export function parseRemoteModels(body: unknown): RemoteModel[] {
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
-    const id = typeof raw.id === "string" ? raw.id.trim() : "";
+    const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
+    const rawGoogleName =
+      !rawId && typeof raw.name === "string" ? raw.name.trim() : "";
+    const id = rawId || rawGoogleName.replace(/^models\//u, "");
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const pricing = (raw.pricing ?? {}) as Record<string, unknown>;
@@ -67,23 +70,30 @@ export function parseRemoteModels(body: unknown): RemoteModel[] {
     const contextWindow =
       positiveInt(raw.context_length) ??
       positiveInt(raw.context_window) ??
-      positiveInt(raw.max_input_tokens);
+      positiveInt(raw.max_input_tokens) ??
+      positiveInt(raw.inputTokenLimit);
     const maxOutputTokens =
       positiveInt(top.max_completion_tokens) ??
       positiveInt(raw.max_output_tokens) ??
-      positiveInt(raw.max_tokens);
+      positiveInt(raw.max_tokens) ??
+      positiveInt(raw.outputTokenLimit);
     const input = perMillion(pricing.prompt);
     const output = perMillion(pricing.completion);
     const matched = catalogMatch(id);
     const label =
       (typeof raw.display_name === "string" && raw.display_name.trim()) ||
-      (typeof raw.name === "string" && raw.name.trim()) ||
+      (typeof raw.displayName === "string" && raw.displayName.trim()) ||
+      (typeof raw.name === "string" &&
+        !raw.name.startsWith("models/") &&
+        raw.name.trim()) ||
       matched?.label ||
       id;
     const remotePrice = input !== undefined || output !== undefined;
     const reasoning = params
       ? params.includes("reasoning") || params.includes("include_reasoning")
-      : (matched?.supportsReasoning ?? false);
+      : typeof raw.thinking === "boolean"
+        ? raw.thinking
+        : (matched?.supportsReasoning ?? false);
     result.push({
       id,
       label,
@@ -118,10 +128,10 @@ export function parseRemoteModels(body: unknown): RemoteModel[] {
   return result.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** 向服务商的 /models 接口请求模型列表。Anthropic协议的Base URL通常不含/v1，两种路径都会尝试。 */
+/** 向服务商的 /models 接口请求模型列表。兼容 OpenAI、Anthropic 与 Google Gemini，并自动探测是否带 /v1。 */
 export async function fetchRemoteModels(input: {
   baseUrl: string;
-  api: CustomProviderApi;
+  api: string;
   apiKey?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -135,18 +145,27 @@ export async function fetchRemoteModels(input: {
   } catch {
     throw new Error("Base URL必须是有效的http(s)地址");
   }
+  const google = input.api === "google-generative-ai";
   const anthropic = input.api === "anthropic-messages";
   const headers: Record<string, string> = { accept: "application/json" };
   if (input.apiKey) {
-    headers.authorization = `Bearer ${input.apiKey}`;
-    if (anthropic) headers["x-api-key"] = input.apiKey;
+    if (google) {
+      headers["x-goog-api-key"] = input.apiKey;
+    } else {
+      headers.authorization = `Bearer ${input.apiKey}`;
+      if (anthropic) headers["x-api-key"] = input.apiKey;
+    }
   }
   if (anthropic) headers["anthropic-version"] = "2023-06-01";
-  const urls = anthropic
-    ? /\/v1$/u.test(base)
-      ? [`${base}/models?limit=1000`]
-      : [`${base}/v1/models?limit=1000`, `${base}/models?limit=1000`]
-    : [`${base}/models`];
+  const urls = google
+    ? [`${base}/models?pageSize=1000`]
+    : anthropic
+      ? /\/v1$/u.test(base)
+        ? [`${base}/models?limit=1000`]
+        : [`${base}/v1/models?limit=1000`, `${base}/models?limit=1000`]
+      : /\/v\d+$/u.test(base)
+        ? [`${base}/models`]
+        : [`${base}/models`, `${base}/v1/models`];
   const doFetch = input.fetchImpl ?? fetch;
   let notFound = "";
   for (const url of urls) {

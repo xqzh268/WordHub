@@ -1,6 +1,7 @@
+import { Plus, Trash2 } from "lucide-react";
 import { EMPTY_ROW, type ModelRow, type ThinkSetting } from "./model-draft";
 
-const THINK_LABELS: Record<ThinkSetting, string> = {
+export const THINK_LABELS: Record<ThinkSetting, string> = {
   none: "不支持思考",
   auto: "思考：自动",
   minimal: "思考最高 minimal",
@@ -24,98 +25,134 @@ export function ProviderModelRows({
     );
 
   return (
-    <>
+    <div className="model-rows-stack">
       {rows.map((row, index) => (
         <div
           key={index}
-          className="credential-row"
-          style={{ marginTop: 0, flexWrap: "wrap" }}
+          className="model-row-card"
           data-testid={`model-row-${index}`}
         >
-          <input
-            className="text-input mono"
-            value={row.id}
-            onChange={(event) => patchRow(index, { id: event.target.value })}
-            placeholder="模型ID"
-            aria-label={`模型ID-${index}`}
-          />
-          <input
-            className="text-input"
-            value={row.label}
-            onChange={(event) => patchRow(index, { label: event.target.value })}
-            placeholder="显示名（可空）"
-            aria-label={`显示名-${index}`}
-          />
-          <input
-            className="text-input mono"
-            value={row.contextWindow}
-            onChange={(event) =>
-              patchRow(index, { contextWindow: event.target.value })
-            }
-            placeholder="上下文长度（默认128000）"
-            aria-label={`上下文长度-${index}`}
-          />
-          <input
-            className="text-input mono"
-            value={row.maxOutput}
-            onChange={(event) =>
-              patchRow(index, { maxOutput: event.target.value })
-            }
-            placeholder="最大输出（默认8192）"
-            aria-label={`最大输出-${index}`}
-          />
-          <input
-            className="text-input mono"
-            value={row.input}
-            onChange={(event) => patchRow(index, { input: event.target.value })}
-            placeholder="输入价 $/百万token"
-            aria-label={`输入价格-${index}`}
-          />
-          <input
-            className="text-input mono"
-            value={row.output}
-            onChange={(event) =>
-              patchRow(index, { output: event.target.value })
-            }
-            placeholder="输出价 $/百万token"
-            aria-label={`输出价格-${index}`}
-          />
-          <select
-            className="text-input"
-            value={row.think}
-            onChange={(event) =>
-              patchRow(index, {
-                think: event.target.value as ThinkSetting,
-              })
-            }
-            aria-label={`思考档位-${index}`}
-          >
-            {(Object.keys(THINK_LABELS) as ThinkSetting[]).map((value) => (
-              <option key={value} value={value}>
-                {THINK_LABELS[value]}
-              </option>
-            ))}
-          </select>
-          <button
-            className="btn"
-            disabled={rows.length === 1}
-            onClick={() =>
-              onChange((current) => current.filter((_, i) => i !== index))
-            }
-            aria-label={`删除模型行-${index}`}
-          >
-            删除
-          </button>
+          <div className="model-row-card-head">
+            <span className="model-row-index">模型 #{index + 1}</span>
+            <button
+              type="button"
+              className="btn model-row-delete"
+              disabled={rows.length === 1}
+              onClick={() =>
+                onChange((current) => current.filter((_, i) => i !== index))
+              }
+              aria-label={`删除模型行-${index}`}
+            >
+              <Trash2 size={12} />
+              <span>删除</span>
+            </button>
+          </div>
+
+          <div className="model-row-grid">
+            <label className="form-field">
+              <span>模型 ID *</span>
+              <input
+                className="text-input mono"
+                value={row.id}
+                onChange={(event) =>
+                  patchRow(index, { id: event.target.value })
+                }
+                placeholder="如 gpt-4o-mini"
+                aria-label={`模型ID-${index}`}
+              />
+            </label>
+            <label className="form-field">
+              <span>显示名（可选）</span>
+              <input
+                className="text-input"
+                value={row.label}
+                onChange={(event) =>
+                  patchRow(index, { label: event.target.value })
+                }
+                placeholder="留空则使用 ID"
+                aria-label={`显示名-${index}`}
+              />
+            </label>
+            <label className="form-field">
+              <span>思考能力</span>
+              <select
+                className="text-input"
+                value={row.think}
+                onChange={(event) =>
+                  patchRow(index, {
+                    think: event.target.value as ThinkSetting,
+                  })
+                }
+                aria-label={`思考档位-${index}`}
+              >
+                {(Object.keys(THINK_LABELS) as ThinkSetting[]).map((value) => (
+                  <option key={value} value={value}>
+                    {THINK_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>上下文长度</span>
+              <input
+                className="text-input mono"
+                value={row.contextWindow}
+                onChange={(event) =>
+                  patchRow(index, { contextWindow: event.target.value })
+                }
+                placeholder="默认 128000"
+                aria-label={`上下文长度-${index}`}
+              />
+            </label>
+            <label className="form-field">
+              <span>最大输出</span>
+              <input
+                className="text-input mono"
+                value={row.maxOutput}
+                onChange={(event) =>
+                  patchRow(index, { maxOutput: event.target.value })
+                }
+                placeholder="默认 8192"
+                aria-label={`最大输出-${index}`}
+              />
+            </label>
+            <label className="form-field">
+              <span>输入价 $/1M</span>
+              <input
+                className="text-input mono"
+                value={row.input}
+                onChange={(event) =>
+                  patchRow(index, { input: event.target.value })
+                }
+                placeholder="可留空匹配目录"
+                aria-label={`输入价格-${index}`}
+              />
+            </label>
+            <label className="form-field">
+              <span>输出价 $/1M</span>
+              <input
+                className="text-input mono"
+                value={row.output}
+                onChange={(event) =>
+                  patchRow(index, { output: event.target.value })
+                }
+                placeholder="可留空匹配目录"
+                aria-label={`输出价格-${index}`}
+              />
+            </label>
+          </div>
         </div>
       ))}
       <div>
         <button
+          type="button"
           className="btn"
           onClick={() => onChange((current) => [...current, { ...EMPTY_ROW }])}
         >
-          添加模型行
+          <Plus size={13} />
+          <span>添加模型行</span>
         </button>
       </div>
-    </>
+    </div>
   );
 }

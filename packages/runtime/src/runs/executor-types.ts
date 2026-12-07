@@ -310,6 +310,16 @@ export type RuntimeRequest =
       requestId: string;
     }
   | {
+      type: "settings.updateProvider";
+      projectPath?: string;
+      id: string;
+      baseUrl?: string | null;
+      extraModels?: CustomProviderInput["models"];
+      visibleModels?: string[] | null;
+      pinnedModels?: string[];
+      requestId: string;
+    }
+  | {
       type: "settings.removeProvider";
       id: string;
       projectPath?: string;
@@ -325,7 +335,7 @@ export type RuntimeRequest =
   | {
       type: "settings.fetchModels";
       baseUrl: string;
-      api: CustomProviderInput["api"];
+      api: CustomProviderInput["api"] | "google-generative-ai";
       /** 已保存的服务商ID，未填apiKey时用它的已存密钥或环境变量。 */
       provider?: string;
       apiKey?: string;
@@ -471,6 +481,12 @@ export type RuntimeRequest =
       projectPath?: string;
       agentId: string;
       model: ModelRef;
+      requestId: string;
+    }
+  | {
+      type: "settings.resetAgentModel";
+      projectPath?: string;
+      agentId?: string;
       requestId: string;
     }
   | RunRequest

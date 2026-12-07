@@ -1,22 +1,34 @@
+import type { CommandPayloads } from "@wordhub/contracts";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
-import type { ModelRow } from "./model-draft";
-import type { CustomInput, RemoteModel } from "./types";
+import { formatContextWindow } from "../../lib/models";
+import type { RemoteModel } from "./types";
+
+type FetchApi = CommandPayloads["settings.fetchModels"]["api"];
 
 export function RemoteModelDiscovery({
-  connection,
+  baseUrl,
+  api,
+  apiKey,
   providerId,
-  rows,
+  existingIds,
   onApiKeyChange,
   onPicked,
   setError,
+  showApiKeyField = true,
+  triggerLabel = "从接口获取模型",
 }: {
-  connection: Pick<CustomInput, "baseUrl" | "api"> & { apiKey: string };
+  baseUrl: string;
+  api: FetchApi;
+  apiKey?: string;
   providerId?: string;
-  rows: ModelRow[];
-  onApiKeyChange: (apiKey: string) => void;
+  existingIds: readonly string[];
+  onApiKeyChange?: (apiKey: string) => void;
   onPicked: (models: RemoteModel[]) => void;
   setError: (message: string) => void;
+  showApiKeyField?: boolean;
+  triggerLabel?: string;
 }) {
   const [remote, setRemote] = useState<RemoteModel[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -27,18 +39,19 @@ export function RemoteModelDiscovery({
     `${model.id} ${model.label}`
       .toLowerCase()
       .includes(remoteFilter.trim().toLowerCase());
+
   const fetchRemote = async () => {
     setError("");
     setFetching(true);
     try {
       const result = await window.wordhub?.invoke("settings.fetchModels", {
-        baseUrl: connection.baseUrl.trim(),
-        api: connection.api,
+        baseUrl: baseUrl.trim(),
+        api,
         provider: providerId,
-        apiKey: connection.apiKey.trim() || undefined,
+        apiKey: apiKey?.trim() || undefined,
       });
       const list = result?.models ?? [];
-      const existing = new Set(rows.map((row) => row.id.trim()));
+      const existing = new Set(existingIds.map((id) => id.trim()));
       setRemote(list);
       setRemoteFilter("");
       // 模型不多时默认全选新模型；网关动辄上百个，让用户自己挑。
@@ -66,40 +79,37 @@ export function RemoteModelDiscovery({
     setPicked(new Set());
   };
 
+  const visibleRemote = (remote ?? []).filter(matches);
+
   return (
-    <>
+    <div className="remote-discovery-block">
       <div className="credential-row" style={{ marginTop: 0 }}>
-        <input
-          className="text-input mono"
-          type="password"
-          value={connection.apiKey}
-          onChange={(event) => onApiKeyChange(event.target.value)}
-          placeholder={
-            providerId !== undefined
-              ? "API key（留空则沿用已保存的密钥）"
-              : "API key（可选；用于获取模型列表，保存时一并加密保存）"
-          }
-          aria-label="自定义服务商API key"
-        />
+        {showApiKeyField && (
+          <input
+            className="text-input mono"
+            type="password"
+            value={apiKey ?? ""}
+            onChange={(event) => onApiKeyChange?.(event.target.value)}
+            placeholder={
+              providerId !== undefined
+                ? "API key（留空则沿用已保存的密钥）"
+                : "API key（可选；用于拉取模型，保存时一并加密存储）"
+            }
+            aria-label="自定义服务商API key"
+          />
+        )}
         <button
+          type="button"
           className="btn"
-          disabled={!connection.baseUrl.trim() || fetching}
+          disabled={!baseUrl.trim() || fetching}
           onClick={() => void fetchRemote()}
         >
-          {fetching ? "获取中…" : "从接口获取模型"}
+          <RefreshCw size={12} className={fetching ? "spin" : ""} />
+          <span>{fetching ? "获取中…" : triggerLabel}</span>
         </button>
       </div>
       {remote && remote.length > 0 && (
-        <div
-          data-testid="remote-models"
-          style={{
-            border: "1px solid var(--line, #ddd)",
-            borderRadius: 6,
-            padding: 8,
-            display: "grid",
-            gap: 6,
-          }}
-        >
+        <div className="remote-models-box" data-testid="remote-models">
           <div className="credential-row" style={{ marginTop: 0 }}>
             <input
               className="text-input"
@@ -109,29 +119,29 @@ export function RemoteModelDiscovery({
               aria-label="筛选接口模型"
             />
             <button
+              type="button"
               className="btn"
               onClick={() =>
                 setPicked((current) => {
                   const next = new Set(current);
-                  for (const model of remote.filter(matches))
-                    next.add(model.id);
+                  for (const model of visibleRemote) next.add(model.id);
                   return next;
                 })
               }
             >
               全选筛选结果
             </button>
-            <button className="btn" onClick={() => setPicked(new Set())}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setPicked(new Set())}
+            >
               清空
             </button>
           </div>
-          <div style={{ maxHeight: 240, overflowY: "auto" }}>
-            {remote.filter(matches).map((model) => (
-              <label
-                key={model.id}
-                className="toggle-row"
-                style={{ display: "flex", gap: 6 }}
-              >
+          <div className="remote-models-list">
+            {visibleRemote.slice(0, 150).map((model) => (
+              <label key={model.id} className="remote-model-option">
                 <input
                   type="checkbox"
                   checked={picked.has(model.id)}
@@ -146,11 +156,9 @@ export function RemoteModelDiscovery({
                   aria-label={`选择模型 ${model.id}`}
                 />
                 <span className="mono">{model.id}</span>
-                <span className="section-note" style={{ margin: 0 }}>
+                <span className="remote-model-meta">
                   {[
-                    model.contextWindow
-                      ? `${Math.round(model.contextWindow / 1000)}K`
-                      : "",
+                    formatContextWindow(model.contextWindow),
                     model.reasoning ? "思考" : "",
                     model.source === "unknown" ? "价格未知" : "",
                   ]
@@ -159,21 +167,32 @@ export function RemoteModelDiscovery({
                 </span>
               </label>
             ))}
+            {visibleRemote.length > 150 && (
+              <p className="section-note" style={{ margin: "6px 0 0" }}>
+                已展示前 150 项（共 {visibleRemote.length}{" "}
+                项匹配），请继续输入关键词过滤。
+              </p>
+            )}
           </div>
           <div className="credential-row" style={{ marginTop: 0 }}>
             <button
+              type="button"
               className="btn btn-primary"
               disabled={picked.size === 0}
               onClick={addPicked}
             >
               添加选中的 {picked.size} 个模型
             </button>
-            <button className="btn" onClick={() => setRemote(null)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setRemote(null)}
+            >
               关闭列表
             </button>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

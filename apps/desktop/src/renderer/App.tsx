@@ -58,6 +58,15 @@ function useBackend() {
           payload: { state: snapshot.worker },
         } satisfies AppEvent),
       );
+    void api
+      .invoke("app.updateState", undefined)
+      .then((updateState) =>
+        handle({
+          type: "app.update",
+          payload: updateState,
+        } satisfies AppEvent),
+      )
+      .catch(() => undefined);
     return unsubscribe;
   }, []);
 }

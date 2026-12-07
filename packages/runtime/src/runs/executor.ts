@@ -423,23 +423,43 @@ export function createRunExecutor(options: ExecutorOptions) {
 
   async function testConnection(
     request: Extract<RuntimeRequest, { type: "settings.testConnection" }>,
-  ): Promise<{ ok: boolean; message: string }> {
+  ): Promise<{
+    ok: boolean;
+    message: string;
+    model?: string;
+    latencyMs?: number;
+  }> {
     const config = await modelSettings.config(request.projectPath);
     const entry = config.providers.find((item) => item.id === request.provider);
+    if (!entry)
+      return { ok: false, message: `服务商不可用：${request.provider}` };
+    if (!entry.enabled)
+      return { ok: false, message: "该服务商已停用，请先启用后再测试连接" };
+    const visibleSet = entry.visibleModels
+      ? new Set(entry.visibleModels)
+      : undefined;
+    const pool = entry.models.filter(
+      (item) => !visibleSet || visibleSet.has(item.id),
+    );
+    const candidates = pool.length > 0 ? pool : entry.models;
     // 未指定模型时选输出价格最低且已知价格的模型，避免用贵模型做连通性测试。
-    const cheapest = [...(entry?.models ?? [])]
+    const cheapest = [...candidates]
       .filter((item) => item.pricingSource !== "unknown")
       .sort(
         (x, y) => x.pricing.outputUsdPerMillion - y.pricing.outputUsdPerMillion,
       )[0];
-    const modelId = request.model ?? cheapest?.id ?? entry?.models[0]?.id;
+    const modelId = request.model ?? cheapest?.id ?? candidates[0]?.id;
     const model = modelId
       ? models.getModel(request.provider, modelId)
       : undefined;
-    if (!entry || !model)
-      return { ok: false, message: `服务商或模型不可用：${request.provider}` };
+    if (!model)
+      return {
+        ok: false,
+        message: `服务商或模型不可用：${request.provider}`,
+        model: modelId,
+      };
     if (!(await models.getAuth(request.provider)))
-      return { ok: false, message: "尚未配置API密钥" };
+      return { ok: false, message: "尚未配置API密钥", model: modelId };
     const host = new PiAgentHost({
       models,
       model,
@@ -448,14 +468,24 @@ export function createRunExecutor(options: ExecutorOptions) {
       maxTurns: 1,
       emit: () => undefined,
     });
+    const startedAt = Date.now();
     try {
       await host.prompt("连接测试：请回复连接成功。");
-      return { ok: true, message: "连接成功，模型已返回响应。" };
+      const latencyMs = Math.max(1, Date.now() - startedAt);
+      return {
+        ok: true,
+        message: `连接成功（${modelId}，${latencyMs} ms）。`,
+        model: modelId,
+        latencyMs,
+      };
     } catch (error) {
+      const latencyMs = Math.max(1, Date.now() - startedAt);
       const message = error instanceof Error ? error.message : String(error);
       return {
         ok: false,
         message: message.replaceAll(/sk-[A-Za-z0-9_-]+/gu, "[已隐藏]"),
+        model: modelId,
+        latencyMs,
       };
     }
   }

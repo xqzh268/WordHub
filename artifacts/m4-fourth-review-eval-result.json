@@ -4,7 +4,7 @@
   "results": [
     {
       "trial": 1,
-      "seconds": 59,
+      "seconds": 92,
       "finished": true,
       "failed": false,
       "challenges": 1,
@@ -30,7 +30,7 @@
       ],
       "diagnostics": [
         {
-          "runId": "run_mvttdex3s7vp",
+          "runId": "run_mwqbsx0ttkkg",
           "toolCalls": 0,
           "tools": [],
           "contextLayers": [],
@@ -39,10 +39,10 @@
           "usageEvents": 0
         },
         {
-          "runId": "run_1286573e171241c4bc96b13dff55b6c2",
+          "runId": "run_d2c5eb75de55499f9ba1d9813037c14c",
           "nodeId": "reviewer",
           "agentId": "reviewer",
-          "seconds": 10.1,
+          "seconds": 12.3,
           "status": "run.finished",
           "toolCalls": 8,
           "tools": [
@@ -86,19 +86,18 @@
               "estimatedTokens": 10
             }
           ],
-          "inputTokens": 1400,
-          "outputTokens": 1077,
+          "inputTokens": 2886,
+          "outputTokens": 1608,
           "usageEvents": 5
         },
         {
-          "runId": "run_01778a8554ef47e3bd5cf8aed7f8af25",
+          "runId": "run_05c077fdfbad4194b7cb515f9481750d",
           "nodeId": "challenge-reply-1",
           "agentId": "writer",
-          "seconds": 26.3,
+          "seconds": 35.1,
           "status": "run.finished",
-          "toolCalls": 12,
+          "toolCalls": 10,
           "tools": [
-            "doc.read",
             "bible.read",
             "doc.read",
             "bible.read",
@@ -106,12 +105,11 @@
             "bible.read",
             "bible.read",
             "doc.read",
-            "doc.write",
             "doc.read",
             "doc.write",
             "challenge.reply"
           ],
-          "contextTokens": 977,
+          "contextTokens": 996,
           "contextLayers": [
             {
               "id": "chapter-4",
@@ -142,17 +140,17 @@
               "estimatedTokens": 10
             }
           ],
-          "inputTokens": 3737,
-          "outputTokens": 3778,
-          "usageEvents": 7
+          "inputTokens": 2535,
+          "outputTokens": 4069,
+          "usageEvents": 5
         },
         {
-          "runId": "run_818627a115ca4f4ab0b02b4a0fdc02b0",
+          "runId": "run_d48f9b0c04bd47779cc122e30080e097",
           "nodeId": "rework",
           "agentId": "writer",
-          "seconds": 17.7,
+          "seconds": 38.2,
           "status": "run.finished",
-          "toolCalls": 8,
+          "toolCalls": 9,
           "tools": [
             "bible.read",
             "doc.read",
@@ -161,9 +159,10 @@
             "bible.read",
             "bible.read",
             "doc.read",
+            "doc.read",
             "doc.write"
           ],
-          "contextTokens": 854,
+          "contextTokens": 884,
           "contextLayers": [
             {
               "id": "chapter-4",
@@ -194,14 +193,204 @@
               "estimatedTokens": 10
             }
           ],
-          "inputTokens": 2278,
-          "outputTokens": 2933,
+          "inputTokens": 5046,
+          "outputTokens": 5182,
           "usageEvents": 4
         }
       ]
     },
     {
       "trial": 2,
+      "seconds": 67,
+      "finished": true,
+      "failed": false,
+      "challenges": 1,
+      "categories": [
+        "fact"
+      ],
+      "errors": [],
+      "tail": [
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.text_delta",
+        "run.usage",
+        "task.succeeded",
+        "run.finished",
+        "workflow.finished"
+      ],
+      "diagnostics": [
+        {
+          "runId": "run_mwqbuw6mrsww",
+          "toolCalls": 0,
+          "tools": [],
+          "contextLayers": [],
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "usageEvents": 0
+        },
+        {
+          "runId": "run_9dde7720177c475c88c107e77aa3e0de",
+          "nodeId": "reviewer",
+          "agentId": "reviewer",
+          "seconds": 9.3,
+          "status": "run.finished",
+          "toolCalls": 8,
+          "tools": [
+            "doc.read",
+            "bible.read",
+            "doc.read",
+            "doc.read",
+            "bible.read",
+            "bible.read",
+            "bible.read",
+            "challenge.raise"
+          ],
+          "contextTokens": 203,
+          "contextLayers": [
+            {
+              "id": "chapter-4",
+              "estimatedTokens": 14
+            },
+            {
+              "id": "setting",
+              "estimatedTokens": 16
+            },
+            {
+              "id": "characters",
+              "estimatedTokens": 24
+            },
+            {
+              "id": "summaries",
+              "estimatedTokens": 17
+            },
+            {
+              "id": "facts",
+              "estimatedTokens": 28
+            },
+            {
+              "id": "previous-chapter-3",
+              "estimatedTokens": 34
+            },
+            {
+              "id": "style",
+              "estimatedTokens": 10
+            }
+          ],
+          "inputTokens": 1140,
+          "outputTokens": 1061,
+          "usageEvents": 5
+        },
+        {
+          "runId": "run_51a13d5349304a70900f87c9e9fd612c",
+          "nodeId": "challenge-reply-1",
+          "agentId": "writer",
+          "seconds": 31.4,
+          "status": "run.finished",
+          "toolCalls": 6,
+          "tools": [
+            "bible.read",
+            "doc.read",
+            "doc.read",
+            "bible.read",
+            "doc.write",
+            "challenge.reply"
+          ],
+          "contextTokens": 964,
+          "contextLayers": [
+            {
+              "id": "chapter-4",
+              "estimatedTokens": 14
+            },
+            {
+              "id": "setting",
+              "estimatedTokens": 16
+            },
+            {
+              "id": "characters",
+              "estimatedTokens": 24
+            },
+            {
+              "id": "summaries",
+              "estimatedTokens": 17
+            },
+            {
+              "id": "facts",
+              "estimatedTokens": 28
+            },
+            {
+              "id": "previous-chapter-3",
+              "estimatedTokens": 34
+            },
+            {
+              "id": "style",
+              "estimatedTokens": 10
+            }
+          ],
+          "inputTokens": 1881,
+          "outputTokens": 3656,
+          "usageEvents": 5
+        },
+        {
+          "runId": "run_83d279a31e1644ff96f728b57f761c50",
+          "nodeId": "rework",
+          "agentId": "writer",
+          "seconds": 21.3,
+          "status": "run.finished",
+          "toolCalls": 6,
+          "tools": [
+            "bible.read",
+            "doc.read",
+            "bible.read",
+            "doc.read",
+            "doc.read",
+            "doc.write"
+          ],
+          "contextTokens": 823,
+          "contextLayers": [
+            {
+              "id": "chapter-4",
+              "estimatedTokens": 14
+            },
+            {
+              "id": "setting",
+              "estimatedTokens": 16
+            },
+            {
+              "id": "characters",
+              "estimatedTokens": 24
+            },
+            {
+              "id": "summaries",
+              "estimatedTokens": 17
+            },
+            {
+              "id": "facts",
+              "estimatedTokens": 28
+            },
+            {
+              "id": "previous-chapter-3",
+              "estimatedTokens": 34
+            },
+            {
+              "id": "style",
+              "estimatedTokens": 10
+            }
+          ],
+          "inputTokens": 2014,
+          "outputTokens": 3023,
+          "usageEvents": 4
+        }
+      ]
+    },
+    {
+      "trial": 3,
       "seconds": 69,
       "finished": true,
       "failed": false,
@@ -228,7 +417,7 @@
       ],
       "diagnostics": [
         {
-          "runId": "run_mvtteou0wlzj",
+          "runId": "run_mwqbwcrexl1w",
           "toolCalls": 0,
           "tools": [],
           "contextLayers": [],
@@ -237,20 +426,20 @@
           "usageEvents": 0
         },
         {
-          "runId": "run_4ca2e8c3e7af4e3fb25d8f7520e0f2fd",
+          "runId": "run_8e752f90aa904d708e4db149abe67b11",
           "nodeId": "reviewer",
           "agentId": "reviewer",
-          "seconds": 8.3,
+          "seconds": 8.8,
           "status": "run.finished",
           "toolCalls": 8,
           "tools": [
             "doc.read",
             "bible.read",
-            "bible.read",
-            "bible.read",
-            "bible.read",
             "doc.read",
             "doc.read",
+            "bible.read",
+            "bible.read",
+            "bible.read",
             "challenge.raise"
           ],
           "contextTokens": 203,
@@ -284,27 +473,26 @@
               "estimatedTokens": 10
             }
           ],
-          "inputTokens": 1079,
-          "outputTokens": 1179,
+          "inputTokens": 991,
+          "outputTokens": 1189,
           "usageEvents": 4
         },
         {
-          "runId": "run_02d3deee5bc045f8a995e974f6307bec",
+          "runId": "run_a7c6d7880e634c588670fb0e852f83c7",
           "nodeId": "challenge-reply-1",
           "agentId": "writer",
-          "seconds": 30.9,
+          "seconds": 30.1,
           "status": "run.finished",
-          "toolCalls": 7,
+          "toolCalls": 6,
           "tools": [
             "bible.read",
             "doc.read",
-            "doc.read",
-            "doc.write",
+            "bible.read",
             "doc.read",
             "doc.write",
             "challenge.reply"
           ],
-          "contextTokens": 985,
+          "contextTokens": 982,
           "contextLayers": [
             {
               "id": "chapter-4",
@@ -335,27 +523,29 @@
               "estimatedTokens": 10
             }
           ],
-          "inputTokens": 2306,
-          "outputTokens": 4409,
-          "usageEvents": 7
+          "inputTokens": 1677,
+          "outputTokens": 3332,
+          "usageEvents": 5
         },
         {
-          "runId": "run_9547a3cbe32a4881841b097c9a4431de",
+          "runId": "run_cb86c658ecd14f01911a1fa3fd125dbc",
           "nodeId": "rework",
           "agentId": "writer",
-          "seconds": 25.5,
+          "seconds": 24.6,
           "status": "run.finished",
-          "toolCalls": 7,
+          "toolCalls": 9,
           "tools": [
             "bible.read",
             "doc.read",
+            "bible.read",
+            "bible.read",
             "bible.read",
             "bible.read",
             "doc.read",
             "doc.read",
             "doc.write"
           ],
-          "contextTokens": 928,
+          "contextTokens": 890,
           "contextLayers": [
             {
               "id": "chapter-4",
@@ -386,203 +576,8 @@
               "estimatedTokens": 10
             }
           ],
-          "inputTokens": 2315,
-          "outputTokens": 3480,
-          "usageEvents": 4
-        }
-      ]
-    },
-    {
-      "trial": 3,
-      "seconds": 55,
-      "finished": true,
-      "failed": false,
-      "challenges": 1,
-      "categories": [
-        "character"
-      ],
-      "errors": [],
-      "tail": [
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.text_delta",
-        "run.usage",
-        "task.succeeded",
-        "run.finished",
-        "workflow.finished"
-      ],
-      "diagnostics": [
-        {
-          "runId": "run_mvttg6wclpee",
-          "toolCalls": 0,
-          "tools": [],
-          "contextLayers": [],
-          "inputTokens": 0,
-          "outputTokens": 0,
-          "usageEvents": 0
-        },
-        {
-          "runId": "run_0d4e9170b07543c1a85f24ffa456225b",
-          "nodeId": "reviewer",
-          "agentId": "reviewer",
-          "seconds": 7.2,
-          "status": "run.finished",
-          "toolCalls": 8,
-          "tools": [
-            "doc.read",
-            "bible.read",
-            "bible.read",
-            "bible.read",
-            "bible.read",
-            "doc.read",
-            "doc.read",
-            "challenge.raise"
-          ],
-          "contextTokens": 203,
-          "contextLayers": [
-            {
-              "id": "chapter-4",
-              "estimatedTokens": 14
-            },
-            {
-              "id": "setting",
-              "estimatedTokens": 16
-            },
-            {
-              "id": "characters",
-              "estimatedTokens": 24
-            },
-            {
-              "id": "summaries",
-              "estimatedTokens": 17
-            },
-            {
-              "id": "facts",
-              "estimatedTokens": 28
-            },
-            {
-              "id": "previous-chapter-3",
-              "estimatedTokens": 34
-            },
-            {
-              "id": "style",
-              "estimatedTokens": 10
-            }
-          ],
-          "inputTokens": 1501,
-          "outputTokens": 1022,
-          "usageEvents": 4
-        },
-        {
-          "runId": "run_d2e3b1825c7043a6b0d066b0023dccaa",
-          "nodeId": "challenge-reply-1",
-          "agentId": "writer",
-          "seconds": 29.5,
-          "status": "run.finished",
-          "toolCalls": 10,
-          "tools": [
-            "bible.read",
-            "doc.read",
-            "bible.read",
-            "bible.read",
-            "doc.read",
-            "doc.read",
-            "doc.write",
-            "doc.read",
-            "doc.write",
-            "challenge.reply"
-          ],
-          "contextTokens": 999,
-          "contextLayers": [
-            {
-              "id": "chapter-4",
-              "estimatedTokens": 14
-            },
-            {
-              "id": "setting",
-              "estimatedTokens": 16
-            },
-            {
-              "id": "characters",
-              "estimatedTokens": 24
-            },
-            {
-              "id": "summaries",
-              "estimatedTokens": 17
-            },
-            {
-              "id": "facts",
-              "estimatedTokens": 28
-            },
-            {
-              "id": "previous-chapter-3",
-              "estimatedTokens": 34
-            },
-            {
-              "id": "style",
-              "estimatedTokens": 10
-            }
-          ],
-          "inputTokens": 2423,
-          "outputTokens": 4198,
-          "usageEvents": 7
-        },
-        {
-          "runId": "run_fd3bbc75087d4bd68484a35bf49f6823",
-          "nodeId": "rework",
-          "agentId": "writer",
-          "seconds": 13.5,
-          "status": "run.finished",
-          "toolCalls": 7,
-          "tools": [
-            "bible.read",
-            "doc.read",
-            "doc.read",
-            "doc.read",
-            "bible.read",
-            "bible.read",
-            "doc.write"
-          ],
-          "contextTokens": 871,
-          "contextLayers": [
-            {
-              "id": "chapter-4",
-              "estimatedTokens": 14
-            },
-            {
-              "id": "setting",
-              "estimatedTokens": 16
-            },
-            {
-              "id": "characters",
-              "estimatedTokens": 24
-            },
-            {
-              "id": "summaries",
-              "estimatedTokens": 17
-            },
-            {
-              "id": "facts",
-              "estimatedTokens": 28
-            },
-            {
-              "id": "previous-chapter-3",
-              "estimatedTokens": 34
-            },
-            {
-              "id": "style",
-              "estimatedTokens": 10
-            }
-          ],
-          "inputTokens": 1953,
-          "outputTokens": 2102,
+          "inputTokens": 2530,
+          "outputTokens": 3382,
           "usageEvents": 4
         }
       ]

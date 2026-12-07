@@ -4,6 +4,7 @@ import type {
   AcademicConfigPayload,
   AliasLink,
   AppEvent,
+  AppUpdateState,
   ChapterInfo,
   ChapterSummary,
   CommandResults,
@@ -45,6 +46,8 @@ import {
 } from "./chapters";
 export { resolveTheme, type ReadingFont } from "./prefs";
 import type { ChatItem, PaperTab, Session, View, WorkerState } from "./types";
+
+export type SettingsTab = "models" | "writing" | "appearance";
 
 const emptySession = (title: string): Session => ({
   id: uid("s"),
@@ -133,6 +136,10 @@ export type State = Prefs & {
   setTheme(theme: ThemePreference): void;
   setReading(reading: ReadingFont): void;
   setView(view: View): void;
+  settingsTab: SettingsTab;
+  setSettingsTab(tab: SettingsTab): void;
+  openUpdateSettings(): void;
+  appUpdate: AppUpdateState | null;
   setPaperTab(tab: PaperTab): void;
   refreshAcademicConfig(): Promise<void>;
   updateAcademicConfig(patch: AcademicConfigPatchPayload): Promise<void>;
@@ -210,6 +217,8 @@ export const useWorkbench = create<State>((set, get) => {
     ...loadPrefs(),
     demo: isDemo,
     view: "workspace",
+    settingsTab: "models",
+    appUpdate: null,
     paperTab: "paper",
     project: isDemo ? DEMO_PROJECT : { name: "未命名项目", folder: null },
     academicConfig: null,
@@ -265,6 +274,9 @@ export const useWorkbench = create<State>((set, get) => {
       );
     },
     setView: (view) => set({ view }),
+    setSettingsTab: (settingsTab) => set({ settingsTab }),
+    openUpdateSettings: () =>
+      set({ view: "settings", settingsTab: "appearance" }),
     setPaperTab: (paperTab) => set({ paperTab }),
 
     async refreshAcademicConfig() {
@@ -741,6 +753,10 @@ export const useWorkbench = create<State>((set, get) => {
     },
 
     handleEvent(event) {
+      if (event.type === "app.update") {
+        set({ appUpdate: event.payload as AppUpdateState });
+        return;
+      }
       if (event.type === "workspace.snapshot") {
         const snapshot = event.payload as WorkspaceSnapshot;
         const project = {

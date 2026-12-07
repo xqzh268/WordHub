@@ -19,15 +19,20 @@ export function Rail() {
   const view = useWorkbench((s) => s.view);
   const setView = useWorkbench((s) => s.setView);
   const academic = useWorkbench((s) => s.project.kind === "academic");
+  const appUpdate = useWorkbench((s) => s.appUpdate);
+  const hasPendingUpdate =
+    appUpdate?.status === "available" || appUpdate?.status === "downloaded";
 
   const item = ({
     view: target,
     label,
     Icon,
+    badge,
   }: {
     view: View;
     label: string;
     Icon: LucideIcon;
+    badge?: boolean;
   }) => (
     <button
       key={target}
@@ -46,6 +51,7 @@ export function Rail() {
         />
       )}
       <Icon size={20} strokeWidth={1.5} />
+      {badge && <span className="rail-dot" aria-hidden="true" />}
     </button>
   );
 
@@ -57,9 +63,14 @@ export function Rail() {
 
   return (
     <nav className="rail" aria-label="主导航">
-      <div className="rail-group">{topItems.map(item)}</div>
+      <div className="rail-group">{topItems.map((entry) => item(entry))}</div>
       <div className="rail-group">
-        {item({ view: "settings", label: "设置", Icon: Settings2 })}
+        {item({
+          view: "settings",
+          label: "设置",
+          Icon: Settings2,
+          badge: hasPendingUpdate,
+        })}
       </div>
     </nav>
   );

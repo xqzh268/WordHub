@@ -82,6 +82,12 @@ export type ProviderConfig = {
   api?: CustomProviderApi;
   credentialRef?: string;
   models: ModelCatalogEntry[];
+  /** 预设Provider上额外追加或同步的模型清单。 */
+  extraModels?: ModelCatalogEntry[];
+  /** 选择器可见的模型ID白名单；省略表示全部可见。 */
+  visibleModels?: string[];
+  /** 置顶常用模型ID列表。 */
+  pinnedModels?: string[];
 };
 
 export type ModelConfig = {

@@ -9,7 +9,18 @@ export function TitleBar() {
   const sessionTitle = useWorkbench(
     (s) => s.sessions.find((x) => x.id === s.activeSessionId)?.title ?? "",
   );
+  const appUpdate = useWorkbench((s) => s.appUpdate);
+  const openUpdateSettings = useWorkbench((s) => s.openUpdateSettings);
   const resolved = resolveTheme(theme);
+
+  const updateLabel =
+    appUpdate?.status === "available"
+      ? `新版本 v${appUpdate.availableVersion}`
+      : appUpdate?.status === "downloading"
+        ? `更新中 ${Math.round(appUpdate.progress?.percent ?? 0)}%`
+        : appUpdate?.status === "downloaded"
+          ? `重启安装 v${appUpdate.availableVersion}`
+          : null;
 
   return (
     <header className="titlebar">
@@ -27,6 +38,16 @@ export function TitleBar() {
         )}
       </nav>
       <div className="titlebar-actions">
+        {updateLabel && (
+          <button
+            type="button"
+            className="titlebar-update-pill"
+            data-testid="titlebar-update-pill"
+            onClick={openUpdateSettings}
+          >
+            {updateLabel}
+          </button>
+        )}
         <button
           className="icon-btn tip tip-below"
           data-tip={resolved === "dark" ? "切换为宣纸" : "切换为墨色"}

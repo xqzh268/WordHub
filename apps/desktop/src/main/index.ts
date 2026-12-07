@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import {
   app,
@@ -6,6 +7,7 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  shell,
 } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -23,6 +25,7 @@ import type {
 import { chapterPathLabel } from "@wordhub/novel";
 import { PiWorkerHost } from "./pi-worker-host.js";
 import { ElectronCredentialStore } from "./credentials.js";
+import { AppUpdaterService } from "./updater.js";
 
 const root = path.resolve(
   process.env.WORDHUB_WORKSPACE_ROOT ??
@@ -36,10 +39,58 @@ let projectName = "未命名项目";
 let projectId: string | undefined;
 let projectKind: ProjectKind | undefined;
 let activeSessionId: string | undefined;
-const worker = new PiWorkerHost((event) =>
-  mainWindow?.webContents.send("wordhub:event", event),
-);
+
+function sendToRenderer(event: AppEvent): void {
+  if (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    !mainWindow.webContents.isDestroyed()
+  ) {
+    mainWindow.webContents.send("wordhub:event", event);
+  }
+}
+
+function resolveAppVersion(): string {
+  if (app.isPackaged) return app.getVersion();
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    try {
+      const raw = readFileSync(path.join(dir, "package.json"), "utf8");
+      const parsed = JSON.parse(raw) as { version?: unknown };
+      if (typeof parsed.version === "string" && parsed.version.trim()) {
+        return parsed.version.trim();
+      }
+    } catch {
+      // 继续向上级目录查找 package.json
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return app.getVersion();
+}
+
+const worker = new PiWorkerHost(sendToRenderer);
 const credentials = new ElectronCredentialStore();
+const updater = new AppUpdaterService({
+  currentVersion: resolveAppVersion(),
+  isPackaged: app.isPackaged,
+  execPath: process.execPath,
+  getUserDataDir: () => app.getPath("userData"),
+  disableAutoCheck:
+    process.env.WORDHUB_MOCK === "1" ||
+    process.env.WORDHUB_DEMO === "1" ||
+    process.env.WORDHUB_DISABLE_AUTO_UPDATE === "1",
+  emit: (state) => {
+    sendToRenderer({
+      type: "app.update",
+      payload: state,
+    });
+  },
+  beforeQuitAndInstall: () => worker.stop(),
+  isBusy: () => worker.status === "busy",
+  openExternal: (url) => shell.openExternal(url),
+});
 // 保存的密钥在每次请求前同步给后台进程；各Provider的环境变量由Pi在后台进程里读取。
 worker.setCredentialSource(async () => ({
   ...(process.env.WORDHUB_DEEPSEEK_API_KEY
@@ -596,6 +647,19 @@ function registerIpc(): void {
           replace: payload.replace,
         });
       }
+      if (command === "settings.updateProvider") {
+        const payload =
+          request.payload as CommandPayloads["settings.updateProvider"];
+        return await worker.request<CommandResults["settings.updateProvider"]>({
+          type: "settings.updateProvider",
+          projectPath: linkedFolder ?? undefined,
+          id: payload.id,
+          baseUrl: payload.baseUrl,
+          extraModels: payload.extraModels,
+          visibleModels: payload.visibleModels,
+          pinnedModels: payload.pinnedModels,
+        });
+      }
       if (command === "settings.removeProvider") {
         const payload =
           request.payload as CommandPayloads["settings.removeProvider"];
@@ -660,6 +724,18 @@ function registerIpc(): void {
               | "max";
           },
         });
+      }
+      if (command === "settings.resetAgentModel") {
+        const payload = request.payload as
+          | CommandPayloads["settings.resetAgentModel"]
+          | undefined;
+        return await worker.request<CommandResults["settings.resetAgentModel"]>(
+          {
+            type: "settings.resetAgentModel",
+            projectPath: linkedFolder ?? undefined,
+            agentId: payload?.agentId,
+          },
+        );
       }
       if (command === "settings.testConnection") {
         const payload =
@@ -954,6 +1030,30 @@ function registerIpc(): void {
         applyTheme(payload.preference, payload.resolved);
         return { applied: true } as CommandResults["app.setTheme"];
       }
+      if (command === "app.updateState")
+        return updater.getState() as CommandResults["app.updateState"];
+      if (command === "app.checkForUpdates")
+        return (await updater.checkForUpdates()) as CommandResults["app.checkForUpdates"];
+      if (command === "app.downloadUpdate")
+        return (await updater.downloadUpdate()) as CommandResults["app.downloadUpdate"];
+      if (command === "app.cancelUpdateDownload")
+        return updater.cancelDownload() as CommandResults["app.cancelUpdateDownload"];
+      if (command === "app.installUpdate")
+        return updater.installUpdate() as CommandResults["app.installUpdate"];
+      if (command === "app.setUpdatePrefs") {
+        const payload =
+          request.payload as CommandPayloads["app.setUpdatePrefs"];
+        return (await updater.setPrefs(
+          payload,
+        )) as CommandResults["app.setUpdatePrefs"];
+      }
+      if (command === "app.openReleasePage") {
+        const payload =
+          request.payload as CommandPayloads["app.openReleasePage"];
+        return (await updater.openReleasePage(
+          payload?.version,
+        )) as CommandResults["app.openReleasePage"];
+      }
       worker.restart();
       return { worker: worker.status } as CommandResults["run.restartWorker"];
     },
@@ -1085,6 +1185,9 @@ async function createWindow(): Promise<void> {
       event.preventDefault();
   });
   mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
   const query = process.env.WORDHUB_DEMO === "1" ? { demo: "1" } : undefined;
   const rendererUrl = process.env.ELECTRON_RENDERER_URL;
   if (rendererUrl)
@@ -1098,6 +1201,7 @@ async function createWindow(): Promise<void> {
       { query },
     );
   worker.start();
+  void updater.init();
   void restoreRecentProject();
 }
 
@@ -1115,10 +1219,10 @@ async function restoreRecentProject(): Promise<void> {
     });
     if (projectId) return;
     activateProject({ ...project, sessionId: sessions.sessions[0]?.id });
-    mainWindow?.webContents.send("wordhub:event", {
+    sendToRenderer({
       type: "workspace.snapshot",
       payload: snapshot(),
-    } satisfies AppEvent);
+    });
   } catch (error) {
     console.error("[wordhub-main] restore recent project failed", error);
   }
@@ -1165,6 +1269,11 @@ app
     }
     app.exit(1);
   });
+
+app.on("before-quit", () => {
+  updater.dispose();
+  worker.stop();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

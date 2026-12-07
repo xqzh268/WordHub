@@ -6,3 +6,5 @@ export * from "./graph.js";
 export * from "./aliases.js";
 export * from "./knowledge.js";
 export * from "./projects.js";
+export * from "./update.js";
+

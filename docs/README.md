@@ -31,6 +31,7 @@
 ## 设计与架构依据
 
 - [领域词汇](../CONTEXT.md)与[ADR：P0契约](adr/0001-p0-contracts.md)。
+- [打包、发版与自动更新说明](release.md)：GitHub Release 发版流程、产物校验与客户端自动更新说明。
 - [调研总览](research/README.md)：产品路线和当时的技术选择；当前交付以根README及进展报告为准。
 - [设计索引](design/README.md)：桌面布局与设计素材。
 - [贡献指南](../CONTRIBUTING.md)、[CLA](../CLA.md)与[许可](../LICENSE)。

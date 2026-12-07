@@ -2,6 +2,7 @@ import type { AliasLink } from "./aliases.js";
 import type { ChapterSummary, NovelFact } from "./facts.js";
 import type { KnowledgeEntry } from "./knowledge.js";
 import type { ProjectKind } from "./projects.js";
+import type { AppUpdatePrefsPatch, AppUpdateState } from "./update.js";
 import type { AcademicScenario, AcademicWorkflowId } from "@wordhub/academic";
 import type { NovelExportFormat, NovelWorkflowId } from "@wordhub/novel";
 export type WorkflowId = NovelWorkflowId | AcademicWorkflowId;
@@ -71,9 +72,11 @@ export type WorkspaceCommand =
   | "settings.deleteCredential"
   | "settings.providers"
   | "settings.addProvider"
+  | "settings.updateProvider"
   | "settings.removeProvider"
   | "settings.models"
   | "settings.setAgentModel"
+  | "settings.resetAgentModel"
   | "settings.testConnection"
   | "settings.setProviderEnabled"
   | "settings.fetchModels"
@@ -103,7 +106,14 @@ export type WorkspaceCommand =
   | "academic.clearTemplate"
   | "academic.inspectTemplate"
   | "academic.exportTemplateDocx"
-  | "app.setTheme";
+  | "app.setTheme"
+  | "app.updateState"
+  | "app.checkForUpdates"
+  | "app.downloadUpdate"
+  | "app.cancelUpdateDownload"
+  | "app.installUpdate"
+  | "app.setUpdatePrefs"
+  | "app.openReleasePage";
 
 export interface SimulationBasePayload {
   projectId: string;
@@ -117,6 +127,45 @@ export interface SimulationEntryPayload {
   name: string;
   action: string;
   intent?: string;
+}
+
+export type ProviderReasoningLevel =
+  | "off"
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max";
+
+export interface ProviderModelInputPayload {
+  id: string;
+  label?: string;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  reasoning?: boolean;
+  reasoningLevels?: ProviderReasoningLevel[];
+  inputUsdPerMillion?: number;
+  outputUsdPerMillion?: number;
+  cacheReadUsdPerMillion?: number;
+}
+
+export interface ProviderModelEntryPayload {
+  id: string;
+  label: string;
+  contextWindow: number;
+  maxOutputTokens?: number;
+  supportedReasoning?: string[];
+  supportsReasoning: boolean;
+  pricing: {
+    inputUsdPerMillion: number;
+    outputUsdPerMillion: number;
+    cacheReadUsdPerMillion: number;
+  };
+  pricingSource?: "user" | "catalog" | "unknown";
+  visible?: boolean;
+  pinned?: boolean;
+  isExtra?: boolean;
 }
 
 /** 自建 Agent 表单（与 runtime 的 AgentFormInput 同形） */
@@ -620,27 +669,30 @@ export interface CommandPayloads {
       label: string;
       baseUrl: string;
       api: "openai-completions" | "openai-responses" | "anthropic-messages";
-      models: Array<{
-        id: string;
-        label?: string;
-        contextWindow?: number;
-        maxOutputTokens?: number;
-        reasoning?: boolean;
-        reasoningLevels?: Array<"off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">;
-        inputUsdPerMillion?: number;
-        outputUsdPerMillion?: number;
-        cacheReadUsdPerMillion?: number;
-      }>;
+      models: ProviderModelInputPayload[];
     };
     /** 编辑已有的自定义服务商时为真。 */
     replace?: boolean;
   };
+  "settings.updateProvider": {
+    id: string;
+    baseUrl?: string | null;
+    extraModels?: ProviderModelInputPayload[];
+    visibleModels?: string[] | null;
+    pinnedModels?: string[];
+  };
   "settings.removeProvider": { id: string };
   "settings.models": undefined;
   "settings.setAgentModel": { projectId?: string; agentId: string; model: { provider: string; id: string; reasoning: string } };
+  "settings.resetAgentModel": { projectId?: string; agentId?: string } | undefined;
   "settings.testConnection": { provider: string; model?: string };
   "settings.setProviderEnabled": { id: string; enabled: boolean };
-  "settings.fetchModels": { baseUrl: string; api: "openai-completions" | "openai-responses" | "anthropic-messages"; provider?: string; apiKey?: string };
+  "settings.fetchModels": {
+    baseUrl: string;
+    api: "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
+    provider?: string;
+    apiKey?: string;
+  };
   "latex.engineStatus": undefined;
   "latex.installEngine": undefined;
   "latex.cancelInstall": undefined;
@@ -711,6 +763,13 @@ export interface CommandPayloads {
     chapterPath?: string;
   };
   "app.setTheme": { preference: ThemePreference; resolved: ResolvedTheme };
+  "app.updateState": undefined;
+  "app.checkForUpdates": undefined;
+  "app.downloadUpdate": undefined;
+  "app.cancelUpdateDownload": undefined;
+  "app.installUpdate": undefined;
+  "app.setUpdatePrefs": AppUpdatePrefsPatch;
+  "app.openReleasePage": { version?: string } | undefined;
 }
 
 export interface CommandResults {
@@ -815,36 +874,55 @@ export interface CommandResults {
   "settings.setCredential": { saved: boolean };
   "settings.deleteCredential": { deleted: boolean };
   "settings.providers": {
-    presets: Array<{ id: string; label: string; baseUrl?: string; modelCount: number; added: boolean }>;
+    presets: Array<{ id: string; label: string; baseUrl?: string; api?: string; modelCount: number; added: boolean }>;
     providers: Array<{
       id: string;
       label: string;
       kind: "builtin" | "openai-compatible" | "custom";
       enabled: boolean;
       baseUrl?: string;
+      defaultBaseUrl?: string;
       api?: string;
       modelCount: number;
+      visibleCount?: number;
       removable: boolean;
       userDefined: boolean;
-      /** 仅自定义服务商：完整模型清单（含价格与来源），供编辑。 */
-      models?: Array<{
-        id: string;
-        label: string;
-        contextWindow: number;
-        maxOutputTokens?: number;
-        supportedReasoning?: string[];
-        supportsReasoning: boolean;
-        pricing: { inputUsdPerMillion: number; outputUsdPerMillion: number; cacheReadUsdPerMillion: number };
-        pricingSource?: "user" | "catalog" | "unknown";
-      }>;
+      visibleModels?: string[];
+      pinnedModels?: string[];
+      models: ProviderModelEntryPayload[];
       auth: { configured: boolean; source?: string };
     }>;
   };
   "settings.addProvider": { saved: boolean };
+  "settings.updateProvider": { saved: boolean };
   "settings.removeProvider": { saved: boolean };
-  "settings.models": { agents: Array<{ id: string; displayName: string; description?: string; avatar?: { glyph?: string; color?: string }; model: { provider: string; id: string; reasoning: string }; source: string }>; providers: Array<{ id: string; label: string; models: Array<{ id: string; label: string; supportedReasoning?: string[] }> }>; errors?: string[] };
+  "settings.models": {
+    agents: Array<{
+      id: string;
+      displayName: string;
+      description?: string;
+      avatar?: { glyph?: string; color?: string };
+      model: { provider: string; id: string; reasoning: string };
+      modelScope?: "project" | "global" | "default";
+      source: string;
+    }>;
+    providers: Array<{
+      id: string;
+      label: string;
+      userDefined?: boolean;
+      visibleModels?: string[];
+      pinnedModels?: string[];
+      auth?: { configured: boolean; source?: string };
+      models: ProviderModelEntryPayload[];
+    }>;
+    hasProjectFolder?: boolean;
+    projectOverrideCount?: number;
+    globalOverrideCount?: number;
+    errors?: string[];
+  };
   "settings.setAgentModel": { saved: boolean };
-  "settings.testConnection": { ok: boolean; message: string };
+  "settings.resetAgentModel": { reset: boolean };
+  "settings.testConnection": { ok: boolean; message: string; model?: string; latencyMs?: number };
   "settings.setProviderEnabled": { saved: boolean };
   "settings.fetchModels": {
     models: Array<{
@@ -887,10 +965,17 @@ export interface CommandResults {
   "academic.inspectTemplate": AcademicInspectTemplateResultPayload;
   "academic.exportTemplateDocx": AcademicExportTemplateDocxResultPayload;
   "app.setTheme": { applied: boolean };
+  "app.updateState": AppUpdateState;
+  "app.checkForUpdates": AppUpdateState;
+  "app.downloadUpdate": AppUpdateState;
+  "app.cancelUpdateDownload": AppUpdateState;
+  "app.installUpdate": { installing: boolean };
+  "app.setUpdatePrefs": AppUpdateState;
+  "app.openReleasePage": { opened: boolean; url: string };
 }
 
 export interface AppEvent {
-  type: "worker.state" | "run.event" | "workspace.snapshot";
+  type: "worker.state" | "run.event" | "workspace.snapshot" | "app.update";
   payload: unknown;
 }
 

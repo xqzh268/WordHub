@@ -114,6 +114,60 @@ describe("从接口获取模型列表", () => {
       fetchRemoteModels({ baseUrl: "ftp://x", api: "openai-completions" }),
     ).rejects.toThrow("Base URL");
   });
+
+  it("Google Gemini协议请求 /models?pageSize=1000 并使用 x-goog-api-key，剥离 models/ 前缀", async () => {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const models = await fetchRemoteModels({
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/",
+      api: "google-generative-ai",
+      apiKey: "gm-key",
+      fetchImpl: (async (url: string, init: RequestInit) => {
+        calls.push({ url, headers: init.headers as Record<string, string> });
+        return json({
+          models: [
+            {
+              name: "models/gemini-2.5-flash",
+              displayName: "Gemini 2.5 Flash",
+              inputTokenLimit: 1048576,
+              outputTokenLimit: 65536,
+              thinking: true,
+            },
+          ],
+        });
+      }) as unknown as typeof fetch,
+    });
+    expect(calls[0]?.url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+    );
+    expect(calls[0]?.headers["x-goog-api-key"]).toBe("gm-key");
+    expect(models[0]).toMatchObject({
+      id: "gemini-2.5-flash",
+      label: "Gemini 2.5 Flash",
+      contextWindow: 1048576,
+      maxOutputTokens: 65536,
+      reasoning: true,
+    });
+  });
+
+  it("非Anthropic接口当Base URL不含/v1时遇到404自动回退 /v1/models", async () => {
+    const urls: string[] = [];
+    const models = await fetchRemoteModels({
+      baseUrl: "https://relay.example.com",
+      api: "openai-completions",
+      apiKey: "sk-r",
+      fetchImpl: (async (url: string) => {
+        urls.push(url);
+        return url.endsWith("/v1/models")
+          ? json({ data: [{ id: "m-fallback" }] })
+          : json({}, 404);
+      }) as unknown as typeof fetch,
+    });
+    expect(urls).toEqual([
+      "https://relay.example.com/models",
+      "https://relay.example.com/v1/models",
+    ]);
+    expect(models.map((m) => m.id)).toEqual(["m-fallback"]);
+  });
 });
 
 describe("自定义模型的思考档位与最大输出", () => {

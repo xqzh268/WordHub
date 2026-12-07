@@ -190,6 +190,7 @@ try {
 
   // 设置里的“定稿后自动评审”开关
   await page.click('[data-testid="rail-settings"]');
+  await page.click('[data-testid="settings-tab-writing"]');
   const toggle = page.locator('[data-testid="auto-review-toggle"] input');
   check("“定稿后自动评审”默认关闭", !(await toggle.isChecked()));
   await toggle.check();

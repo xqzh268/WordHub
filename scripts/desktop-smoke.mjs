@@ -85,6 +85,19 @@ try {
   // 4) 导航与设置页
   await page.click('[data-testid="rail-settings"]');
   await page.waitForSelector('[data-testid="settings"]');
+  await page.click('[data-testid="settings-tab-appearance"]');
+  await page.waitForSelector('[data-testid="app-update"]');
+  const pkgVersion = JSON.parse(
+    fs.readFileSync(path.join(root, "package.json"), "utf8"),
+  ).version;
+  const aboutVersion = (
+    await page.locator('[data-testid="about-version"]').textContent()
+  )?.trim();
+  check(
+    "about version matches package.json",
+    aboutVersion === pkgVersion,
+    `${aboutVersion} !== ${pkgVersion}`,
+  );
   await page.click('[data-testid="reading-literary"]');
   check(
     "reading font applies",

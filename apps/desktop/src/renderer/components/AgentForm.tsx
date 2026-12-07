@@ -5,6 +5,7 @@ import { CHAPTER_DIRECTORY, CHAPTER_GLOB } from "@wordhub/novel";
 import { cleanIpcError } from "../lib/errors";
 import { pickReasoning } from "../lib/models";
 import { useWorkbench } from "../state/store";
+import { ModelPicker } from "./ModelPicker";
 
 type ModelData = CommandResults["settings.models"];
 
@@ -347,18 +348,15 @@ export function AgentForm({
                 aria-label="系统提示词"
               />
             </label>
-            <label>
+            <div className="agent-form-model-row">
               <span>模型</span>
-              <select
-                className="text-input mono"
+              <ModelPicker
+                compact
+                providers={models.providers}
                 value={`${draft.provider}/${draft.modelId}`}
-                aria-label="模型"
-                onChange={(event) => {
-                  const value = event.target.value;
-                  const slash = value.indexOf("/");
-                  if (slash < 1) return;
-                  const nextProvider = value.slice(0, slash);
-                  const nextId = value.slice(slash + 1);
+                ariaLabel="模型"
+                dataTestId="agent-form-model-picker"
+                onChange={(nextProvider, nextId) => {
                   const supported =
                     models.providers
                       .find((item) => item.id === nextProvider)
@@ -370,17 +368,7 @@ export function AgentForm({
                     reasoning: pickReasoning(supported, draft.reasoning),
                   });
                 }}
-              >
-                {models.providers.map((item) => (
-                  <optgroup key={item.id} label={item.label}>
-                    {item.models.map((entry) => (
-                      <option key={entry.id} value={`${item.id}/${entry.id}`}>
-                        {entry.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              />
               <select
                 className="text-input mono"
                 value={draft.reasoning}
@@ -393,7 +381,7 @@ export function AgentForm({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <fieldset>
               <legend>可以读取</legend>
               {readToolOptions.map((tool) => (

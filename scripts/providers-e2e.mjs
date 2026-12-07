@@ -1,10 +1,12 @@
-// Provider设置的Electron端到端：预设、自定义（价格/编辑）、模型分配（含史官）、一键切换、筛选、重启后保留。
+// Provider 与 Model 设置的 Electron 端到端全量验收：
+// 三分区导航、预设搜索与 Base URL 覆写/恢复、服务商模型管理（搜索/隐藏/置顶/远程同步/手动追加）、
+// 自定义服务商新建/编辑、可搜索 ModelPicker、作用域重置、侧栏双向同步、启停移除、重启保留与 1080p/1440p 亮暗零溢出。
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright";
-import http from "node:http";
 import { closeApp } from "./lib/close-app.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -38,7 +40,7 @@ async function launch() {
 // 模拟服务商的 /models 接口，验证“从接口获取模型”。
 let seenAuth = "";
 const modelServer = http.createServer((req, res) => {
-  if (req.url === "/v1/models") {
+  if (req.url === "/v1/models" || req.url === "/models") {
     seenAuth = req.headers.authorization ?? "";
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
@@ -61,33 +63,108 @@ const modelServer = http.createServer((req, res) => {
 });
 await new Promise((resolve) => modelServer.listen(0, "127.0.0.1", resolve));
 const modelBase = `http://127.0.0.1:${modelServer.address().port}/v1`;
+const modelBaseNoV1 = `http://127.0.0.1:${modelServer.address().port}`;
 
 let { app, page } = await launch();
 try {
+  // ── 1. 三分区标签切换 ───────────────────────────────────────
+  await page.waitForSelector('[data-testid="provider-detail-deepseek"]');
   check(
-    "默认DeepSeek未配置密钥",
-    (await page.textContent('[data-testid="provider-deepseek"]')).includes(
-      "尚未配置密钥",
+    "默认 DeepSeek 未配置密钥",
+    (
+      await page.textContent('[data-testid="provider-detail-deepseek"]')
+    ).includes("尚未配置密钥") &&
+      (await page.textContent('[data-testid="provider-deepseek"]')).includes(
+        "尚未配置密钥",
+      ),
+  );
+  await page.click('[data-testid="settings-tab-writing"]');
+  await page.waitForSelector('[data-testid="latex-engine"]');
+  await page.click('[data-testid="settings-tab-appearance"]');
+  await page.waitForSelector('[data-testid="theme-dark"]');
+  await page.click('[data-testid="settings-tab-models"]');
+  await page.waitForSelector('[data-testid="provider-settings"]');
+  check("设置页三分区标签切换正常", true);
+
+  // ── 2. 添加预设服务商、覆写 Base URL、管理模型可见性/置顶/手动追加 ──
+  await page.click('[data-testid="provider-add-btn"]');
+  await page.waitForSelector('[data-testid="add-provider-panel"]');
+  const presetText = await page.textContent('[data-testid="preset-list"]');
+  check(
+    "预设目录含 OpenAI / Anthropic / OpenRouter",
+    ["OpenAI", "Anthropic", "OpenRouter"].every((label) =>
+      presetText.includes(label),
     ),
   );
-  // 添加预设
-  const options = await page.$$eval(
-    'select[aria-label="选择预设服务商"] option',
-    (o) => o.map((x) => x.value),
+  await page.fill('input[aria-label="搜索预设服务商"]', "openai");
+  await page.click('[data-testid="preset-add-openai"]');
+  await page.waitForSelector('[data-testid="provider-detail-openai"]');
+
+  // 预设覆写 Base URL
+  await page.fill(
+    'input[aria-label="OpenAI Base URL"]',
+    "https://relay.example.com/v1",
   );
-  check(
-    "预设含openai/anthropic/openrouter",
-    ["openai", "anthropic", "openrouter"].every((id) => options.includes(id)),
-    options.join(","),
+  await page.click(
+    '[data-testid="provider-detail-openai"] button:has-text("保存地址")',
   );
-  await page.selectOption('select[aria-label="选择预设服务商"]', "openai");
-  await page.click('button:has-text("添加")');
-  await page.waitForSelector('[data-testid="provider-openai"]');
-  // 自定义
-  await page.click('button:has-text("自定义…")');
+  await page.waitForSelector(
+    '[data-testid="provider-detail-openai"] :text("已自定义中转地址")',
+  );
+  check("预设支持自定义中转 Base URL", true);
+
+  // 置顶 gpt-4o-mini、筛选并隐藏 gpt-4.1、手动追加 openai-extra-1 后再删除
+  await page.fill('input[aria-label="筛选服务商模型"]', "gpt-4o-mini");
+  await page.click('button[aria-label="置顶模型 gpt-4o-mini"]');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('button[aria-label="置顶模型 gpt-4o-mini"]')
+        ?.getAttribute("aria-pressed") === "true",
+    null,
+    { timeout: 5000 },
+  );
+  await page.fill('input[aria-label="筛选服务商模型"]', "gpt-4.1");
+  await page.click('input[aria-label="显示模型 gpt-4.1"]');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="provider-models-manager"]')
+        ?.textContent?.includes("选择器可见"),
+    null,
+    { timeout: 5000 },
+  );
+  await page.click('[data-testid="provider-add-model-btn"]');
+  await page.fill('input[aria-label="新增模型ID"]', "openai-extra-1");
+  await page.click(
+    '[data-testid="add-extra-model-form"] button:has-text("确认添加")',
+  );
+  await page.fill('input[aria-label="筛选服务商模型"]', "openai-extra-1");
+  await page.waitForSelector(
+    '[data-testid="provider-model-row-openai-extra-1"]',
+  );
+  await page.click('button[aria-label="删除模型 openai-extra-1"]');
+  await page.waitForSelector(
+    '[data-testid="provider-model-row-openai-extra-1"]',
+    { state: "detached" },
+  );
+  await page.fill('input[aria-label="筛选服务商模型"]', "");
+  check("预设服务商模型置顶、隐藏、追加与删除正常", true);
+
+  // ── 3. 自定义服务商新建、标签检查、右栏编辑、非法校验、密钥保存 ──
+  await page.click('[data-testid="provider-add-btn"]');
+  await page.click('[data-testid="add-mode-custom"]');
   await page.fill('input[aria-label="Provider ID"]', "my-gateway");
   await page.fill('input[aria-label="Provider 名称"]', "我的网关");
   await page.fill('input[aria-label="Base URL"]', "https://llm.example.com/v1");
+  const row0Text = await page.textContent('[data-testid="model-row-0"]');
+  check(
+    "模型表单行具备清晰字段标签",
+    row0Text.includes("模型 ID") &&
+      row0Text.includes("输入价") &&
+      row0Text.includes("思考能力"),
+    row0Text,
+  );
   await page.fill('input[aria-label="模型ID-0"]', "writer-1");
   await page.fill('input[aria-label="显示名-0"]', "写作一号");
   await page.fill('input[aria-label="输入价格-0"]', "1");
@@ -96,7 +173,7 @@ try {
   await page.click('button:has-text("添加模型行")');
   await page.fill('input[aria-label="模型ID-1"]', "plain");
   await page.click('button:has-text("添加自定义服务商")');
-  await page.waitForSelector('[data-testid="provider-my-gateway"]');
+  await page.waitForSelector('[data-testid="provider-detail-my-gateway"]');
   const unpricedText = await page
     .textContent('[data-testid="unpriced-my-gateway"]')
     .catch(() => "");
@@ -105,10 +182,11 @@ try {
     unpricedText.includes("plain") && !unpricedText.includes("writer-1"),
     unpricedText,
   );
-  // 编辑：给 plain 填价格后不再提示
+
+  // 右栏就地编辑
   await page.click('button[aria-label="编辑我的网关"]');
   check(
-    "编辑时ID不可改",
+    "编辑时 ID 不可改",
     await page.locator('input[aria-label="Provider ID"]').isDisabled(),
   );
   await page.fill('input[aria-label="输入价格-1"]', "0.5");
@@ -120,26 +198,32 @@ try {
     { timeout: 5000 },
   );
   check("编辑后价格未知提示消失", true);
-  // 非法输入给出错误
-  await page.click('button:has-text("自定义…")');
+
+  // 非法输入校验
+  await page.click('[data-testid="provider-add-btn"]');
+  await page.click('[data-testid="add-mode-custom"]');
   await page.fill('input[aria-label="Provider ID"]', "Bad ID");
   await page.fill('input[aria-label="Base URL"]', "https://x.example.com");
   await page.fill('input[aria-label="模型ID-0"]', "m1");
   await page.click('button:has-text("添加自定义服务商")');
   await page.waitForSelector('[role="alert"]');
   check(
-    "非法ID被拒绝",
+    "非法 ID 被拒绝",
     (await page.textContent('[role="alert"]')).includes("Provider ID"),
   );
+  await page.click('button[aria-label="关闭添加服务商面板"]');
+
   // 保存密钥
+  await page.click('[data-testid="provider-my-gateway"]');
   await page.fill('input[aria-label="我的网关 API key"]', "test-key-123");
   await page.click(
-    '[data-testid="provider-my-gateway"] button:has-text("保存")',
+    '[data-testid="provider-detail-my-gateway"] button:has-text("保存")',
   );
   await page.waitForSelector(
-    '[data-testid="provider-my-gateway"] :text("密钥已加密保存")',
+    '[data-testid="provider-detail-my-gateway"] :text("密钥已加密保存")',
   );
-  // 模型分配：观察者隐藏，下拉含新Provider分组
+
+  // ── 4. 角色模型分配：可搜索分组 ModelPicker、置顶分组、隐藏展开、批量切换、单角色重置 ──
   const names = await page.$$eval(".model-table .mt-name", (e) =>
     e.map((x) => x.textContent),
   );
@@ -148,58 +232,106 @@ try {
     names.includes("史官") && !names.includes("观察者") && names.length >= 5,
     names.join(","),
   );
-  const groups = await page
-    .$$eval('select[aria-label$="模型"] >> nth=0 >> optgroup', (g) =>
-      g.map((x) => x.label),
-    )
-    .catch(() => []);
-  const writerSelect = page.locator('select[aria-label="写手模型"]');
-  const labels = await writerSelect
-    .locator("optgroup")
-    .evaluateAll((g) => g.map((x) => x.label));
   check(
-    "模型下拉按Provider分组",
-    labels.includes("DeepSeek") &&
-      labels.includes("我的网关") &&
-      labels.length >= 3,
-    labels.join(","),
+    "未配置密钥的默认角色显示未配密钥提醒",
+    (
+      await page.textContent('[data-testid="agent-assign-model-writer"]')
+    ).includes("未配密钥"),
   );
-  // 给写手选自定义模型
-  await writerSelect.selectOption("my-gateway/writer-1");
+
+  // 打开写手选择器验证分组与搜索
+  await page.click('[data-testid="agent-assign-model-writer"]');
+  await page.waitForSelector('[data-testid="model-picker-popover"]');
+  const pickerGroupIds = await page
+    .locator('[data-testid="model-picker-popover"] [data-testid^="mp-group-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+  check(
+    "选择器含常用置顶与各已启用 Provider 分组",
+    [
+      "mp-group-pinned",
+      "mp-group-deepseek",
+      "mp-group-openai",
+      "mp-group-my-gateway",
+    ].every((id) => pickerGroupIds.includes(id)),
+    pickerGroupIds.join(","),
+  );
+  // 可展开 OpenAI 里隐藏的 gpt-4.1
+  await page.click(
+    '[data-testid="mp-group-openai"] button:has-text("展开其余 1 个隐藏模型")',
+  );
+  await page.waitForSelector(
+    '[data-testid="mp-group-openai"] [data-model-value="openai/gpt-4.1"]',
+  );
+  // 搜索并选中 my-gateway/writer-1
+  await page.fill('input[aria-label="搜索可选模型"]', "写作");
+  const filteredOpts = await page
+    .locator('[data-testid="model-picker-popover"] [role="option"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-model-value")));
+  check(
+    "搜索筛选只保留匹配模型",
+    filteredOpts.includes("my-gateway/writer-1") &&
+      !filteredOpts.includes("deepseek/deepseek-v4-pro"),
+    filteredOpts.join(","),
+  );
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="my-gateway/writer-1"]',
+  );
   await page.waitForFunction(
     () =>
-      document.querySelector('select[aria-label="写手模型"]')?.value ===
-      "my-gateway/writer-1",
-  );
-  void groups;
-  // 一键切换全部角色，再把写手改回自定义模型
-  await page
-    .locator('select[aria-label="全部角色使用同一模型"]')
-    .selectOption("my-gateway/plain");
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll(".model-table li")].every(
-        (li) => li.querySelector("select")?.value === "my-gateway/plain",
-      ),
+      document
+        .querySelector('[data-testid="agent-assign-model-writer"]')
+        ?.getAttribute("data-value") === "my-gateway/writer-1",
     null,
     { timeout: 5000 },
   );
-  check("全部角色一键切到同一模型", true);
-  await writerSelect.selectOption("my-gateway/writer-1");
-  // 筛选：只保留匹配的模型和当前所选
-  await page.fill('input[aria-label="筛选模型"]', "写作");
-  const filtered = await page
-    .locator(
-      'select[aria-label="规划模型"] option, select[aria-label="纲领模型"] option',
-    )
-    .allTextContents();
   check(
-    "筛选只保留匹配的模型",
-    filtered.includes("写作一号") && !filtered.includes("DeepSeek V4 Pro"),
-    filtered.join(","),
+    "切换为已配密钥模型后未配密钥警告消失，且显示全局作用域",
+    !(
+      await page.textContent('[data-testid="agent-assign-model-writer"]')
+    ).includes("未配密钥") &&
+      (await page.textContent('[data-testid="agent-scope-writer"]')) === "全局",
   );
-  await page.fill('input[aria-label="筛选模型"]', "");
-  // 侧栏：列出史官；点模型可就地切换，设置页同步
+
+  // 全部角色统一切换 + 单角色重置
+  await page.click('[data-testid="bulk-agent-model-picker"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="my-gateway/plain"]',
+  );
+  await page.waitForFunction(
+    () =>
+      [
+        ...document.querySelectorAll(
+          '.model-table li button[aria-haspopup="listbox"]',
+        ),
+      ].every((btn) => btn.getAttribute("data-value") === "my-gateway/plain"),
+    null,
+    { timeout: 5000 },
+  );
+  await page.click('[data-testid="agent-reset-editor"]');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="agent-scope-editor"]')
+        ?.textContent === "默认",
+    null,
+    { timeout: 5000 },
+  );
+  check("批量统一切换与单角色重置均生效", true);
+
+  // 把写手切回 writer-1
+  await page.click('[data-testid="agent-assign-model-writer"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="my-gateway/writer-1"]',
+  );
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="agent-assign-model-writer"]')
+        ?.getAttribute("data-value") === "my-gateway/writer-1",
+    null,
+    { timeout: 5000 },
+  );
+
+  // ── 5. 侧栏与设置页双向同步 ─────────────────────────────────
   await page.click('[data-testid="rail-workspace"]');
   await page.waitForSelector('[data-testid="agent-writer"]', { timeout: 5000 });
   check(
@@ -207,10 +339,10 @@ try {
     (await page.locator('[data-testid="agent-observer"]').count()) === 1,
   );
   await page.click('[data-testid="agent-model-writer"]');
-  await page
-    .locator('[data-testid="agent-picker"] select')
-    .first()
-    .selectOption("my-gateway/plain");
+  await page.click('[data-testid="sidebar-model-picker-writer"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="my-gateway/plain"]',
+  );
   await page.waitForFunction(
     () =>
       document
@@ -222,15 +354,17 @@ try {
   await page.click('[data-testid="rail-settings"]');
   await page.waitForFunction(
     () =>
-      document.querySelector('select[aria-label="写手模型"]')?.value ===
-      "my-gateway/plain",
+      document
+        .querySelector('[data-testid="agent-assign-model-writer"]')
+        ?.getAttribute("data-value") === "my-gateway/plain",
     null,
     { timeout: 5000 },
   );
   check("侧栏切换模型后设置页同步", true);
-  await page
-    .locator('select[aria-label="写手模型"]')
-    .selectOption("my-gateway/writer-1");
+  await page.click('[data-testid="agent-assign-model-writer"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="my-gateway/writer-1"]',
+  );
   await page.click('[data-testid="rail-workspace"]');
   await page.waitForFunction(
     () =>
@@ -241,35 +375,121 @@ try {
     { timeout: 5000 },
   );
   check("设置页切换模型后侧栏同步", true);
+
+  // ── 6. 1080x720 与 1440x940 亮/暗双主题零横向溢出检查 ──────
   await page.click('[data-testid="rail-settings"]');
+  for (const [w, h] of [
+    [1080, 720],
+    [1440, 940],
+  ]) {
+    await app.evaluate(
+      ({ BrowserWindow }, size) => {
+        BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]);
+      },
+      [w, h],
+    );
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => {
+        document.documentElement.dataset.theme = t;
+      }, theme);
+      await page.waitForTimeout(150);
+      const overflow = await page.evaluate(() => {
+        const scroller = document.querySelector('[data-testid="settings"]');
+        return scroller ? scroller.scrollWidth - scroller.clientWidth : -1;
+      });
+      check(
+        `设置页 ${w}x${h} ${theme} 无横向溢出`,
+        overflow >= 0 && overflow <= 1,
+        `overflow=${overflow}`,
+      );
+    }
+  }
 } catch (error) {
   problems.push(String(error?.stack ?? error));
 }
 await closeApp(app);
 
-// 重启后配置保留
+// ── 7. 重启后保留所有设置 + 预设远程同步/恢复默认 + 停用移除保护 ──
 ({ app, page } = await launch());
 try {
   check(
-    "重启后自定义Provider仍在",
+    "重启后自定义 Provider 仍在",
     (await page.locator('[data-testid="provider-my-gateway"]').count()) === 1,
   );
+  await page.click('[data-testid="provider-my-gateway"]');
   check(
     "重启后密钥仍在",
-    (await page.textContent('[data-testid="provider-my-gateway"]')).includes(
-      "密钥已加密保存",
-    ),
+    (
+      await page.textContent('[data-testid="provider-detail-my-gateway"]')
+    ).includes("密钥已加密保存"),
   );
-  const value = await page
-    .locator('select[aria-label="写手模型"]')
-    .inputValue();
-  check("重启后写手模型保留", value === "my-gateway/writer-1", value);
-  // 写手仍在用时不能停用，并给出原因
+  check(
+    "重启后写手模型保留",
+    (await page
+      .locator('[data-testid="agent-assign-model-writer"]')
+      .getAttribute("data-value")) === "my-gateway/writer-1",
+  );
+
+  // 重启后 OpenAI 自定义 Base URL 保留，测试恢复默认
+  await page.click('[data-testid="provider-openai"]');
+  await page.waitForSelector('[data-testid="provider-detail-openai"]');
+  check(
+    "重启后预设自定义中转地址保留",
+    (await page.locator('input[aria-label="OpenAI Base URL"]').inputValue()) ===
+      "https://relay.example.com/v1",
+  );
+  await page.click(
+    '[data-testid="provider-detail-openai"] button:has-text("恢复默认")',
+  );
+  await page.waitForFunction(
+    () =>
+      !document
+        .querySelector('[data-testid="provider-detail-openai"]')
+        ?.textContent?.includes("已自定义中转地址"),
+    null,
+    { timeout: 5000 },
+  );
+  check("预设恢复默认 Base URL 成功", true);
+
+  // 预设服务商：通过不带 /v1 根地址触发 404 回退探测并远程追加模型
+  await page.click('[data-testid="provider-deepseek"]');
+  await page.fill('input[aria-label="DeepSeek Base URL"]', modelBaseNoV1);
+  await page.click(
+    '[data-testid="provider-detail-deepseek"] button:has-text("保存地址")',
+  );
+  await page.waitForSelector(
+    '[data-testid="provider-detail-deepseek"] :text("已自定义中转地址")',
+  );
+  await page.click('[data-testid="provider-sync-models-btn"]');
+  await page.click('button:has-text("拉取 /models 列表")');
+  await page.waitForSelector('[data-testid="remote-models"]');
+  await page.click('[data-testid="remote-models"] button:has-text("清空")');
+  await page.check('input[aria-label="选择模型 mystery-model"]');
+  await page.click('button:has-text("添加选中的 1 个模型")');
+  await page.fill('input[aria-label="筛选服务商模型"]', "mystery-model");
+  await page.waitForSelector(
+    '[data-testid="provider-model-row-mystery-model"]',
+  );
+  await page.click('button[aria-label="删除模型 mystery-model"]');
+  await page.waitForSelector(
+    '[data-testid="provider-model-row-mystery-model"]',
+    {
+      state: "detached",
+    },
+  );
+  await page.fill('input[aria-label="筛选服务商模型"]', "");
+  await page.click(
+    '[data-testid="provider-detail-deepseek"] button:has-text("恢复默认")',
+  );
+  check("预设支持远程 /models 同步追加与删除", true);
+
+  // 在用服务商不能停用
+  await page.click('[data-testid="provider-my-gateway"]');
   await page.click('input[aria-label="启用我的网关"]');
   await page.waitForFunction(
     () =>
       document
-        .querySelector('[data-testid="provider-my-gateway"]')
+        .querySelector('[data-testid="provider-detail-my-gateway"]')
         ?.textContent?.includes("正在使用该服务商"),
     null,
     { timeout: 5000 },
@@ -278,8 +498,10 @@ try {
     "在用的服务商不能停用",
     await page.isChecked('input[aria-label="启用我的网关"]'),
   );
-  // 从接口获取模型
-  await page.click('button:has-text("自定义…")');
+
+  // 新建自定义服务商 + 从接口获取模型
+  await page.click('[data-testid="provider-add-btn"]');
+  await page.click('[data-testid="add-mode-custom"]');
   await page.fill('input[aria-label="Provider ID"]', "local-gw");
   await page.fill('input[aria-label="Provider 名称"]', "本地网关");
   await page.fill('input[aria-label="Base URL"]', modelBase);
@@ -321,12 +543,12 @@ try {
   );
   await page.selectOption(`select[aria-label="思考档位-${thinkRow}"]`, "max");
   await page.click('button:has-text("添加自定义服务商")');
-  await page.waitForSelector('[data-testid="provider-local-gw"]');
+  await page.waitForSelector('[data-testid="provider-detail-local-gw"]');
   check(
     "表单里的密钥随服务商一起保存",
-    (await page.textContent('[data-testid="provider-local-gw"]')).includes(
-      "密钥已加密保存",
-    ),
+    (
+      await page.textContent('[data-testid="provider-detail-local-gw"]')
+    ).includes("密钥已加密保存"),
   );
   check(
     "价格未知只标没匹配上的模型",
@@ -339,10 +561,12 @@ try {
         "gpt-4o-mini",
       ),
   );
+
   // 自定义思考最高档 max 在模型分配里可选
-  await page
-    .locator('select[aria-label="写手模型"]')
-    .selectOption("local-gw/vendor/think-pro");
+  await page.click('[data-testid="agent-assign-model-writer"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="local-gw/vendor/think-pro"]',
+  );
   await page.waitForFunction(
     () =>
       [
@@ -353,55 +577,52 @@ try {
     { timeout: 5000 },
   );
   check("最高档 max 出现在思考强度里", true);
-  await page
-    .locator('select[aria-label="写手模型"]')
-    .selectOption("my-gateway/writer-1");
-  // 停用无人使用的服务商：模型从选择列表消失；再启用恢复
+  await page.click('[data-testid="agent-assign-model-writer"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="my-gateway/writer-1"]',
+  );
+
+  // 停用无人使用的服务商：分组从选择器消失；再启用恢复
+  await page.click('[data-testid="provider-local-gw"]');
   await page.click('input[aria-label="启用本地网关"]');
   await page.waitForFunction(
     () =>
-      ![
-        ...(document.querySelector('select[aria-label="写手模型"]')?.options ??
-          []),
-      ].some((o) => o.value.startsWith("local-gw/")),
+      document
+        .querySelector('[data-testid="provider-detail-local-gw"]')
+        ?.textContent?.includes("已停用"),
     null,
     { timeout: 5000 },
   );
-  check("停用后模型不再可选", true);
+  await page.click('[data-testid="agent-assign-model-writer"]');
   check(
-    "停用状态显示在服务商行",
-    (await page.textContent('[data-testid="provider-local-gw"]')).includes(
-      "已停用",
-    ),
+    "停用后模型不再可选",
+    (await page.locator('[data-testid="mp-group-local-gw"]').count()) === 0,
   );
+  await page.keyboard.press("Escape");
+
   await page.click('input[aria-label="启用本地网关"]');
-  await page.waitForFunction(
-    () =>
-      [
-        ...(document.querySelector('select[aria-label="写手模型"]')?.options ??
-          []),
-      ].some((o) => o.value.startsWith("local-gw/")),
-    null,
-    { timeout: 5000 },
-  );
+  await page.click('[data-testid="agent-assign-model-writer"]');
+  await page.waitForSelector('[data-testid="mp-group-local-gw"]');
   check("重新启用后模型恢复", true);
-  // 移除需要二次确认；取消后仍在
+  await page.keyboard.press("Escape");
+
+  // 移除需要二次确认；取消后仍在，确认移除后写手回退到默认
+  await page.click('[data-testid="provider-my-gateway"]');
   await page.click(
-    '[data-testid="provider-my-gateway"] button:has-text("移除")',
+    '[data-testid="provider-detail-my-gateway"] button:has-text("移除")',
   );
   await page.click(
-    '[data-testid="provider-my-gateway"] button:has-text("取消")',
+    '[data-testid="provider-detail-my-gateway"] button:has-text("取消")',
   );
   check(
     "取消移除后服务商仍在",
     (await page.locator('[data-testid="provider-my-gateway"]').count()) === 1,
   );
-  // 移除自定义Provider后写手回到默认
   await page.click(
-    '[data-testid="provider-my-gateway"] button:has-text("移除")',
+    '[data-testid="provider-detail-my-gateway"] button:has-text("移除")',
   );
   await page.click(
-    '[data-testid="provider-my-gateway"] button:has-text("确认移除")',
+    '[data-testid="provider-detail-my-gateway"] button:has-text("确认移除")',
   );
   await page.waitForSelector('[data-testid="provider-my-gateway"]', {
     state: "detached",
@@ -410,16 +631,21 @@ try {
     .waitForFunction(
       () =>
         !document
-          .querySelector('select[aria-label="写手模型"]')
-          ?.value.startsWith("my-gateway"),
+          .querySelector('[data-testid="agent-assign-model-writer"]')
+          ?.getAttribute("data-value")
+          ?.startsWith("my-gateway"),
       null,
       { timeout: 5000 },
     )
     .catch(() => undefined);
   const after = await page
-    .locator('select[aria-label="写手模型"]')
-    .inputValue();
-  check("移除后写手回到默认模型", after.startsWith("deepseek/"), after);
+    .locator('[data-testid="agent-assign-model-writer"]')
+    .getAttribute("data-value");
+  check(
+    "移除后写手回到默认模型",
+    Boolean(after?.startsWith("deepseek/")),
+    after,
+  );
 } catch (error) {
   problems.push(String(error?.stack ?? error));
 }

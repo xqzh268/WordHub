@@ -140,14 +140,15 @@ try {
 
   // ── 1. 设置页：默认服务商没密钥；添加自定义服务商 ─────────────────
   await page.click('[data-testid="rail-settings"]');
-  await page.waitForSelector('[data-testid="provider-deepseek"]');
+  await page.waitForSelector('[data-testid="provider-detail-deepseek"]');
   check(
     "没有内置密钥时 DeepSeek 显示未配置",
-    (await page.textContent('[data-testid="provider-deepseek"]')).includes(
-      "尚未配置密钥",
-    ),
+    (
+      await page.textContent('[data-testid="provider-detail-deepseek"]')
+    ).includes("尚未配置密钥"),
   );
-  await page.click('button:has-text("自定义…")');
+  await page.click('[data-testid="provider-add-btn"]');
+  await page.click('[data-testid="add-mode-custom"]');
   await page.fill('input[aria-label="Provider ID"]', "ds-proxy");
   await page.fill('input[aria-label="Provider 名称"]', "DeepSeek（自定义）");
   await page.fill('input[aria-label="Base URL"]', "https://api.deepseek.com");
@@ -182,8 +183,8 @@ try {
   // 清掉表单里的密钥，下面按原流程在服务商行里保存密钥
   await page.fill('input[aria-label="自定义服务商API key"]', "");
   await page.click('button:has-text("添加自定义服务商")');
-  await page.waitForSelector('[data-testid="provider-ds-proxy"]');
-  const card = page.locator('[data-testid="provider-ds-proxy"]');
+  await page.waitForSelector('[data-testid="provider-detail-ds-proxy"]');
+  const card = page.locator('[data-testid="provider-detail-ds-proxy"]');
   check(
     "同名模型自动参考 Pi 目录价格（不提示价格未知）",
     (await page.locator('[data-testid="unpriced-ds-proxy"]').count()) === 0,
@@ -197,14 +198,14 @@ try {
   await page.fill('input[aria-label="DeepSeek（自定义） API key"]', KEY);
   await card.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForSelector(
-    '[data-testid="provider-ds-proxy"] :text("密钥已加密保存")',
+    '[data-testid="provider-detail-ds-proxy"] :text("密钥已加密保存")',
   );
   await card.getByRole("button", { name: "测试连接" }).click();
   await page
     .waitForFunction(
       () => {
         const text = document.querySelector(
-          '[data-testid="provider-ds-proxy"]',
+          '[data-testid="test-result-ds-proxy"]',
         )?.textContent;
         return Boolean(text) && !text.includes("测试中");
       },
@@ -220,14 +221,17 @@ try {
   );
 
   // ── 3. 全部角色改用自定义服务商（含史官） ─────────────────────
-  await page
-    .locator('select[aria-label="全部角色使用同一模型"]')
-    .selectOption("ds-proxy/deepseek-flash");
+  await page.click('[data-testid="bulk-agent-model-picker"]');
+  await page.click(
+    '[data-testid="model-picker-popover"] [data-model-value="ds-proxy/deepseek-flash"]',
+  );
   await sleep(1500);
   const roles = await page.$$eval(".model-table li", (items) =>
     items.map((li) => ({
       name: li.querySelector(".mt-name")?.textContent,
-      model: li.querySelector("select")?.value,
+      model: li
+        .querySelector('button[aria-haspopup="listbox"]')
+        ?.getAttribute("data-value"),
     })),
   );
   check(

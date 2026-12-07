@@ -82,6 +82,7 @@ const setTheme = (page, id) =>
 
   await page.click('[data-testid="rail-settings"]');
   await page.waitForTimeout(500);
+  await page.click('[data-testid="settings-tab-appearance"]');
   await page.click('[data-testid="theme-light"]');
   await page.click('[data-testid="reading-literary"]');
   await page.waitForTimeout(700);

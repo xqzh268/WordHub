@@ -260,6 +260,7 @@ try {
 
   // 1. 设置页 LaTeX 引擎区
   await page.getByTestId("rail-settings").click();
+  await page.getByTestId("settings-tab-writing").click();
   const section = page.getByTestId("latex-engine");
   await section.waitFor();
   await page.getByTestId("latex-engine-state").getByText("未安装").waitFor();

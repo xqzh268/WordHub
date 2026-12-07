@@ -35,10 +35,13 @@ const EXCLUDED_PRESETS = new Set([
   "radius",
 ]);
 
+const WRAPPED_BUILTIN = Symbol("wordhub.wrappedBuiltin");
+
 export type ProviderPreset = {
   id: string;
   label: string;
   baseUrl?: string;
+  api?: string;
   modelCount: number;
 };
 
@@ -79,15 +82,38 @@ function presetProviders(): Provider[] {
   );
 }
 
+/** 返回Pi内置预设的默认协议（优先 openai-completions，否则取首模型协议）。 */
+export function defaultApiForPreset(id: string): Api | undefined {
+  const provider = builtinProviders().find((item) => item.id === id);
+  if (!provider) return undefined;
+  const models = provider.getModels();
+  return (
+    models.find((model) => model.api === "openai-completions")?.api ??
+    models[0]?.api
+  );
+}
+
+/** 返回Pi内置预设的官方Base URL。 */
+export function defaultBaseUrlForPreset(id: string): string | undefined {
+  return builtinProviders().find((item) => item.id === id)?.baseUrl;
+}
+
 /** Pi内置目录中可直接使用的Provider预设。 */
 export function listPresets(): ProviderPreset[] {
   return presetProviders()
-    .map((provider) => ({
-      id: provider.id,
-      label: provider.name,
-      baseUrl: provider.baseUrl,
-      modelCount: provider.getModels().length,
-    }))
+    .map((provider) => {
+      const models = provider.getModels();
+      const api =
+        models.find((model) => model.api === "openai-completions")?.api ??
+        models[0]?.api;
+      return {
+        id: provider.id,
+        label: provider.name,
+        baseUrl: provider.baseUrl,
+        api,
+        modelCount: models.length,
+      };
+    })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -159,6 +185,90 @@ const finiteNonNegative = (value: number | undefined, name: string) => {
   return value;
 };
 
+/** 将模型输入清单校验并补全为目录条目（自定义服务商与预设追加模型共用）。 */
+export function buildCatalogModels(
+  models: CustomProviderInput["models"],
+): ModelCatalogEntry[] {
+  const seen = new Set<string>();
+  return models.map((model) => {
+    const id = model.id.trim();
+    if (!id) throw new Error("模型ID不能为空");
+    if (seen.has(id)) throw new Error(`模型ID重复：${id}`);
+    seen.add(id);
+    const reasoning = model.reasoning ?? false;
+    if (
+      model.reasoningLevels?.some((level) => !REASONING_LEVELS.includes(level))
+    )
+      throw new Error(`${id}的思考档位无效`);
+    const input = finiteNonNegative(
+      model.inputUsdPerMillion,
+      `${id}的输入价格`,
+    );
+    const output = finiteNonNegative(
+      model.outputUsdPerMillion,
+      `${id}的输出价格`,
+    );
+    const cacheRead = finiteNonNegative(
+      model.cacheReadUsdPerMillion,
+      `${id}的缓存价格`,
+    );
+    const found =
+      input === undefined && output === undefined && cacheRead === undefined
+        ? catalogMatch(id)
+        : undefined;
+    const pricingSource: ModelCatalogEntry["pricingSource"] = found
+      ? "catalog"
+      : input !== undefined || output !== undefined || cacheRead !== undefined
+        ? "user"
+        : "unknown";
+    const matched = found ?? catalogMatch(id);
+    const contextWindow =
+      model.contextWindow ?? matched?.contextWindow ?? 128000;
+    const maxOutputTokens =
+      model.maxOutputTokens ?? matched?.maxOutputTokens ?? 8192;
+    if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1)
+      throw new Error(`${id}的最大输出必须是正整数`);
+    const levels: ReasoningLevel[] = !reasoning
+      ? ["off"]
+      : model.reasoningLevels?.length
+        ? REASONING_LEVELS.filter(
+            (level) =>
+              level === "off" || model.reasoningLevels?.includes(level),
+          )
+        : matched?.supportsReasoning && matched.supportedReasoning?.length
+          ? matched.supportedReasoning
+          : DEFAULT_REASONING;
+    if (!Number.isInteger(contextWindow) || contextWindow < 1)
+      throw new Error(`${id}的上下文长度必须是正整数`);
+    return {
+      id,
+      label: model.label?.trim() || id,
+      contextWindow,
+      maxOutputTokens,
+      supportsReasoning: reasoning,
+      supportedReasoning: levels,
+      pricing: found?.pricing ?? {
+        inputUsdPerMillion: input ?? 0,
+        outputUsdPerMillion: output ?? 0,
+        cacheReadUsdPerMillion: cacheRead ?? 0,
+      },
+      pricingSource,
+    };
+  });
+}
+
+/** 校验并返回规范化的 http(s) Base URL（移除末尾斜杠）。 */
+export function normalizeHttpBaseUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl.trim());
+    if (url.protocol !== "https:" && url.protocol !== "http:")
+      throw new Error();
+  } catch {
+    throw new Error("Base URL必须是有效的http(s)地址");
+  }
+  return rawUrl.trim().replace(/\/+$/u, "");
+}
+
 /** 构造自定义Provider的配置并校验输入。 */
 export function customConfig(input: CustomProviderInput): ProviderConfig {
   if (!PROVIDER_ID.test(input.id))
@@ -166,86 +276,16 @@ export function customConfig(input: CustomProviderInput): ProviderConfig {
   if (builtinProviders().some((item) => item.id === input.id))
     throw new Error(`ID ${input.id} 与内置Provider重名，请换一个`);
   if (!(input.api in API_FACTORIES)) throw new Error("不支持的接口协议");
-  try {
-    const url = new URL(input.baseUrl);
-    if (url.protocol !== "https:" && url.protocol !== "http:")
-      throw new Error();
-  } catch {
-    throw new Error("Base URL必须是有效的http(s)地址");
-  }
+  const baseUrl = normalizeHttpBaseUrl(input.baseUrl);
   if (input.models.length === 0) throw new Error("至少需要添加一个模型");
   return {
     id: input.id,
     label: input.label.trim() || input.id,
     kind: input.api === "anthropic-messages" ? "custom" : "openai-compatible",
     enabled: true,
-    baseUrl: input.baseUrl.trim().replace(/\/+$/u, ""),
+    baseUrl,
     api: input.api,
-    models: input.models.map((model) => {
-      const id = model.id.trim();
-      if (!id) throw new Error("模型ID不能为空");
-      const reasoning = model.reasoning ?? false;
-      if (
-        model.reasoningLevels?.some(
-          (level) => !REASONING_LEVELS.includes(level),
-        )
-      )
-        throw new Error(`${id}的思考档位无效`);
-      const input = finiteNonNegative(
-        model.inputUsdPerMillion,
-        `${id}的输入价格`,
-      );
-      const output = finiteNonNegative(
-        model.outputUsdPerMillion,
-        `${id}的输出价格`,
-      );
-      const cacheRead = finiteNonNegative(
-        model.cacheReadUsdPerMillion,
-        `${id}的缓存价格`,
-      );
-      const found =
-        input === undefined && output === undefined && cacheRead === undefined
-          ? catalogMatch(id)
-          : undefined;
-      const pricingSource: ModelCatalogEntry["pricingSource"] = found
-        ? "catalog"
-        : input !== undefined || output !== undefined || cacheRead !== undefined
-          ? "user"
-          : "unknown";
-      const matched = found ?? catalogMatch(id);
-      const contextWindow =
-        model.contextWindow ?? matched?.contextWindow ?? 128000;
-      const maxOutputTokens =
-        model.maxOutputTokens ?? matched?.maxOutputTokens ?? 8192;
-      if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1)
-        throw new Error(`${id}的最大输出必须是正整数`);
-      const levels: ReasoningLevel[] = !reasoning
-        ? ["off"]
-        : model.reasoningLevels?.length
-          ? REASONING_LEVELS.filter(
-              (level) =>
-                level === "off" || model.reasoningLevels?.includes(level),
-            )
-          : matched?.supportsReasoning && matched.supportedReasoning?.length
-            ? matched.supportedReasoning
-            : DEFAULT_REASONING;
-      if (!Number.isInteger(contextWindow) || contextWindow < 1)
-        throw new Error(`${id}的上下文长度必须是正整数`);
-      return {
-        id,
-        label: model.label?.trim() || id,
-        contextWindow,
-        maxOutputTokens,
-        supportsReasoning: reasoning,
-        supportedReasoning: levels,
-        pricing: found?.pricing ?? {
-          inputUsdPerMillion: input ?? 0,
-          outputUsdPerMillion: output ?? 0,
-          cacheReadUsdPerMillion: cacheRead ?? 0,
-        },
-        pricingSource,
-      };
-    }),
+    models: buildCatalogModels(input.models),
   };
 }
 
@@ -287,6 +327,134 @@ export function customPiProvider(config: ProviderConfig): Provider {
   });
 }
 
+function hasCustomPresetOverrides(
+  base: Provider,
+  config: ProviderConfig,
+): boolean {
+  const defaultBase = (base.baseUrl ?? "").replace(/\/+$/u, "");
+  const configuredBase = config.baseUrl?.trim().replace(/\/+$/u, "");
+  const hasCustomUrl = Boolean(
+    configuredBase && configuredBase !== defaultBase,
+  );
+  const hasExtra = (config.extraModels?.length ?? 0) > 0;
+  return hasCustomUrl || hasExtra;
+}
+
+/** 为设置了代理 Base URL 或额外追加模型的内置预设 Provider 生成运行时包装器。 */
+export function wrapBuiltinProvider(
+  base: Provider,
+  config: ProviderConfig,
+): Provider {
+  const defaultBase = (base.baseUrl ?? "").replace(/\/+$/u, "");
+  const configuredBase = config.baseUrl?.trim().replace(/\/+$/u, "");
+  const hasCustomUrl = Boolean(
+    configuredBase && configuredBase !== defaultBase,
+  );
+  const effectiveBaseUrl = hasCustomUrl ? configuredBase! : base.baseUrl;
+  const baseModels = base.getModels();
+  const fallbackApi: Api =
+    baseModels.find((model) => model.api === "openai-completions")?.api ??
+    baseModels[0]?.api ??
+    "openai-completions";
+
+  const mergedChatModels = (): Model<Api>[] => {
+    const updatedBase = base
+      .getModels()
+      .map((model) =>
+        hasCustomUrl && configuredBase
+          ? { ...model, baseUrl: configuredBase }
+          : model,
+      );
+    const extras = config.extraModels ?? [];
+    if (extras.length === 0) return updatedBase;
+    const merged = [...updatedBase];
+    const indexById = new Map(merged.map((model, idx) => [model.id, idx]));
+    const fallbackBaseUrl =
+      (hasCustomUrl && configuredBase) ||
+      updatedBase[0]?.baseUrl ||
+      effectiveBaseUrl ||
+      "";
+    for (const entry of extras) {
+      const existingIndex = indexById.get(entry.id);
+      const existing =
+        existingIndex !== undefined ? merged[existingIndex] : undefined;
+      const converted: Model<Api> = {
+        id: entry.id,
+        name: entry.label,
+        api: existing?.api ?? fallbackApi,
+        provider: base.id,
+        baseUrl: existing?.baseUrl ?? fallbackBaseUrl,
+        input: existing?.input ?? ["text"],
+        reasoning: entry.supportsReasoning,
+        cost: {
+          input: entry.pricing.inputUsdPerMillion,
+          output: entry.pricing.outputUsdPerMillion,
+          cacheRead: entry.pricing.cacheReadUsdPerMillion,
+          cacheWrite: 0,
+        },
+        contextWindow: entry.contextWindow,
+        maxTokens: entry.maxOutputTokens ?? 8192,
+      };
+      if (existingIndex !== undefined) merged[existingIndex] = converted;
+      else merged.push(converted);
+    }
+    return merged;
+  };
+
+  const wrapped: Provider & { [WRAPPED_BUILTIN]: true } = {
+    [WRAPPED_BUILTIN]: true,
+    id: base.id,
+    name: base.name,
+    baseUrl: effectiveBaseUrl,
+    headers: base.headers,
+    auth: base.auth,
+    getModels: mergedChatModels,
+    ...(base.getAllModels
+      ? {
+          getAllModels: () => {
+            const all = base.getAllModels!();
+            const nonChat = all.filter((entry) => {
+              const typed = entry as { modelType?: string };
+              return (
+                typed.modelType !== undefined && typed.modelType !== "chat"
+              );
+            });
+            return [
+              ...mergedChatModels(),
+              ...nonChat.map((entry) =>
+                hasCustomUrl && configuredBase
+                  ? { ...entry, baseUrl: configuredBase }
+                  : entry,
+              ),
+            ];
+          },
+        }
+      : {}),
+    ...(base.refreshModels
+      ? { refreshModels: base.refreshModels.bind(base) }
+      : {}),
+    ...(base.filterModels
+      ? { filterModels: base.filterModels.bind(base) }
+      : {}),
+    ...(base.filterAllModels
+      ? { filterAllModels: base.filterAllModels.bind(base) }
+      : {}),
+    stream: base.stream.bind(base),
+    streamSimple: base.streamSimple.bind(base),
+    ...(base.fetchDeferred
+      ? { fetchDeferred: base.fetchDeferred.bind(base) }
+      : {}),
+    ...(base.cancelDeferred
+      ? { cancelDeferred: base.cancelDeferred.bind(base) }
+      : {}),
+    ...(base.generateImages
+      ? { generateImages: base.generateImages.bind(base) }
+      : {}),
+    ...(base.classify ? { classify: base.classify.bind(base) } : {}),
+  };
+  return wrapped;
+}
+
 /** 全部Pi内置Provider，加上配置中的自定义Provider。 */
 export function createRuntimeModels(
   options?: CreateModelsOptions,
@@ -302,14 +470,34 @@ export function registerCustomProviders(
   models: MutableModels,
   config: ModelConfig,
 ): void {
-  const wanted = new Set<string>();
+  const wantedCustom = new Set<string>();
   for (const provider of config.providers) {
     if (!isUserDefined(provider) || !provider.enabled) continue;
-    wanted.add(provider.id);
+    wantedCustom.add(provider.id);
     models.setProvider(customPiProvider(provider));
   }
-  const builtin = new Set(builtinProviders().map((item) => item.id));
+
+  const byId = new Map(config.providers.map((item) => [item.id, item]));
+  const builtinIds = new Set<string>();
+  for (const base of builtinProviders()) {
+    builtinIds.add(base.id);
+    const cfg = byId.get(base.id);
+    if (
+      cfg &&
+      !isUserDefined(cfg) &&
+      cfg.enabled &&
+      hasCustomPresetOverrides(base, cfg)
+    ) {
+      models.setProvider(wrapBuiltinProvider(base, cfg));
+    } else {
+      const current = models.getProvider(base.id);
+      if (current && WRAPPED_BUILTIN in current) {
+        models.setProvider(base);
+      }
+    }
+  }
+
   for (const provider of models.getProviders())
-    if (!builtin.has(provider.id) && !wanted.has(provider.id))
+    if (!builtinIds.has(provider.id) && !wantedCustom.has(provider.id))
       models.deleteProvider(provider.id);
 }

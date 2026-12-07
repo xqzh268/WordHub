@@ -38,12 +38,12 @@
     {
       "name": "表单完整落在窗口内（可滚动）",
       "passed": true,
-      "detail": "{\"formBox\":{\"x\":440.8000183105469,\"y\":24,\"width\":559.9999694824219,\"height\":894.4000244140625},\"viewport\":{\"width\":1442,\"height\":942}}"
+      "detail": "{\"formBox\":{\"x\":440,\"y\":24,\"width\":560,\"height\":894},\"viewport\":{\"width\":1440,\"height\":942}}"
     },
     {
       "name": "表单按钮保持单行高度，没有被压扁",
       "passed": true,
-      "detail": "{\"x\":915.4000244140625,\"y\":872.0625,\"width\":53,\"height\":30}"
+      "detail": "{\"x\":915,\"y\":872.0833740234375,\"width\":53,\"height\":30}"
     },
     {
       "name": "创建成功：AGENT.md 写入项目的 .wordhub/agents/",

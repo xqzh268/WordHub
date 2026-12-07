@@ -1,37 +1,44 @@
-import type { CommandResults } from "@wordhub/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
+import { AddProviderPanel } from "./provider-settings/AddProviderPanel";
 import { CustomProviderForm } from "./provider-settings/CustomProviderForm";
-import { ProviderEntries } from "./provider-settings/ProviderEntries";
-import type { ProviderItem, ProviderList } from "./provider-settings/types";
+import { ProviderDetail } from "./provider-settings/ProviderDetail";
+import { ProviderSidebar } from "./provider-settings/ProviderSidebar";
+import type { ProviderList } from "./provider-settings/types";
 
-type ProviderFormSession = { key: number; provider?: ProviderItem };
+type RightMode =
+  | { kind: "detail" }
+  | { kind: "add" }
+  | { kind: "edit"; providerId: string; revision: number };
 
 export function ProviderSettings({
   onChanged,
 }: {
-  /** 服务商变更后通知外层刷新模型列表。 */
+  /** 服务商或模型列表变更后通知外层刷新模型分配视图。 */
   onChanged: () => void;
 }) {
   const [data, setData] = useState<ProviderList | null>(null);
-  const [catalog, setCatalog] = useState<
-    CommandResults["settings.models"]["providers"]
-  >([]);
   const [encryption, setEncryption] = useState(true);
-  const [preset, setPreset] = useState("");
-  const [form, setForm] = useState<ProviderFormSession | null>(null);
+  const [selectedId, setSelectedId] = useState("deepseek");
+  const [mode, setMode] = useState<RightMode>({ kind: "detail" });
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
-    const [providers, status, models] = await Promise.all([
+    const [providers, status] = await Promise.all([
       window.wordhub?.invoke("settings.providers", undefined),
       window.wordhub?.invoke("settings.credentialStatus", undefined),
-      window.wordhub?.invoke("settings.models", undefined),
     ]);
-    if (providers) setData(providers);
+    if (providers) {
+      setData(providers);
+      setSelectedId((current) =>
+        providers.providers.some((item) => item.id === current)
+          ? current
+          : (providers.providers[0]?.id ?? "deepseek"),
+      );
+    }
     if (status) setEncryption(status.encryptionAvailable);
-    if (models) setCatalog(models.providers);
   }, []);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -40,100 +47,114 @@ export function ProviderSettings({
     await refresh();
     onChanged();
   };
+
   const fail = (cause: unknown) => setError(cleanIpcError(cause));
-
-  const addPreset = async () => {
-    if (!preset) return;
-    try {
-      setError("");
-      await window.wordhub?.invoke("settings.addProvider", { preset });
-      setPreset("");
-      await changed();
-    } catch (cause) {
-      fail(cause);
-    }
-  };
-
-  const startEdit = (provider: ProviderItem) => {
-    setError("");
-    setForm((current) => ({ key: (current?.key ?? 0) + 1, provider }));
-  };
-  const toggleCustom = () => {
-    if (form) {
-      setForm(null);
-      setError("");
-    } else {
-      setForm({ key: 1 });
-    }
-  };
-  const available = data?.presets.filter((item) => !item.added) ?? [];
+  const providers = data?.providers ?? [];
+  const activeProvider =
+    providers.find((item) => item.id === selectedId) ?? providers[0];
+  const editingProvider =
+    mode.kind === "edit"
+      ? providers.find((item) => item.id === mode.providerId)
+      : undefined;
 
   return (
     <section className="panel-section" data-testid="provider-settings">
-      <h2>服务商与密钥</h2>
-      <p className="section-note">
-        预设来自 Pi
-        内置的服务商目录，也可添加任意兼容的自定义服务商。密钥用系统安全存储加密，不写入项目文件。
-        {!encryption && "（当前系统的安全存储不可用，无法保存密钥。）"}
-      </p>
-
-      <ProviderEntries
-        providers={data?.providers ?? []}
-        catalog={catalog}
-        encryption={encryption}
-        onRefresh={refresh}
-        onChanged={changed}
-        onEdit={startEdit}
-        onError={fail}
-      />
-
-      <div className="field">
-        <div className="field-label">
-          <strong>添加服务商</strong>
-          <span>从预设选择，或自行填写接口地址。</span>
-        </div>
+      <div className="provider-section-head">
         <div>
-          <div className="credential-row" style={{ marginTop: 0 }}>
-            <select
-              className="text-input"
-              value={preset}
-              onChange={(event) => setPreset(event.target.value)}
-              aria-label="选择预设服务商"
-            >
-              <option value="">选择预设服务商…</option>
-              {available.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}（{item.modelCount} 个模型）
-                </option>
-              ))}
-            </select>
-            <button
-              className="btn btn-primary"
-              disabled={!preset}
-              onClick={() => void addPreset()}
-            >
-              添加
-            </button>
-            <button className="btn" onClick={toggleCustom}>
-              {form ? "收起自定义" : "自定义…"}
-            </button>
-          </div>
-          {form && (
-            <CustomProviderForm
-              key={form.key}
-              provider={form.provider}
+          <h2>服务商与密钥</h2>
+          <p className="section-note" style={{ marginBottom: 0 }}>
+            管理大模型接入方、接口地址、安全密钥与可选模型目录。密钥仅经系统安全存储加密保存，绝不写入项目文件夹。
+            {!encryption && "（当前系统安全存储不可用，无法保存密钥。）"}
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <p
+          className="provider-inline-error"
+          role="alert"
+          style={{ marginTop: 10 }}
+        >
+          {error}
+        </p>
+      )}
+
+      <div className="provider-workbench">
+        <ProviderSidebar
+          providers={providers}
+          selectedId={activeProvider?.id ?? selectedId}
+          adding={mode.kind === "add"}
+          onSelect={(id) => {
+            setError("");
+            setSelectedId(id);
+            setMode({ kind: "detail" });
+          }}
+          onStartAdd={() => {
+            setError("");
+            setMode({ kind: "add" });
+          }}
+        />
+
+        <div className="provider-main">
+          {mode.kind === "add" ? (
+            <AddProviderPanel
+              presets={data?.presets ?? []}
               encryption={encryption}
-              onSaved={() => {
-                setForm((current) => (current === form ? null : current));
-                return changed();
+              onAddPreset={async (presetId) => {
+                await window.wordhub?.invoke("settings.addProvider", {
+                  preset: presetId,
+                });
+                setSelectedId(presetId);
+                setMode({ kind: "detail" });
+                await changed();
               }}
-              setError={setError}
+              onInspectExisting={(providerId) => {
+                setSelectedId(providerId);
+                setMode({ kind: "detail" });
+              }}
+              onCustomSaved={async (providerId) => {
+                setSelectedId(providerId);
+                setMode({ kind: "detail" });
+                await changed();
+              }}
+              onClose={() => setMode({ kind: "detail" })}
             />
-          )}
-          {error && (
-            <p className="section-note" role="alert">
-              {error}
-            </p>
+          ) : mode.kind === "edit" && editingProvider ? (
+            <div className="provider-detail-card">
+              <CustomProviderForm
+                key={`${editingProvider.id}-${mode.revision}`}
+                provider={editingProvider}
+                encryption={encryption}
+                onSaved={async (savedId) => {
+                  setSelectedId(savedId);
+                  setMode({ kind: "detail" });
+                  await changed();
+                }}
+                onCancel={() => setMode({ kind: "detail" })}
+                setError={setError}
+              />
+            </div>
+          ) : activeProvider ? (
+            <ProviderDetail
+              key={activeProvider.id}
+              provider={activeProvider}
+              encryption={encryption}
+              onChanged={changed}
+              onEdit={() =>
+                setMode((current) => ({
+                  kind: "edit",
+                  providerId: activeProvider.id,
+                  revision: current.kind === "edit" ? current.revision + 1 : 1,
+                }))
+              }
+              onError={fail}
+            />
+          ) : (
+            <div className="provider-detail-card">
+              <p className="section-note" style={{ margin: 0 }}>
+                正在读取服务商配置…
+              </p>
+            </div>
           )}
         </div>
       </div>

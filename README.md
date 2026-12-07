@@ -38,7 +38,7 @@ Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 npm run dev:desktop
 ```
 
-`build:desktop`生成存储、运行时和桌面构建；`dev:desktop`启动开发窗口。当前仓库未提供正式安装包。
+`build:desktop`生成存储、运行时和桌面构建；`dev:desktop`启动开发窗口。正式发布与自动更新流程见[打包发版说明](docs/release.md)。
 
 ### 模拟模式
 
@@ -158,7 +158,7 @@ Remove-Item Env:WORDHUB_REQUIRE_LIVE -ErrorAction SilentlyContinue
 
 M4收尾聚焦第三章写作耗时诊断、章节规范命名的真实模型验证，以及上下文构建的真实注入复核；本轮不做评审模型档位对照。首个真实题材沿用《长安夜》的唐代悬疑；当前样例只有少量回归文字，完整人物与情节设定需审阅确认后扩写。
 
-参考库已支持书架阅读，关系图谱已支持按章查看、人物采访与推演。Windows 已提供 x64 安装包和 ZIP 的构建配置。下一阶段从项目类型解耦开始，文献管理安排在 [M7.4](docs/m7-plan.md)。
+参考库已支持书架阅读，关系图谱已支持按章查看、人物采访与推演。Windows x64 安装包（NSIS 自动更新）、ZIP 便携包及 GitHub Release 发版工作流已配置，详见[打包发版说明](docs/release.md)。下一阶段从项目类型解耦开始，文献管理安排在 [M7.4](docs/m7-plan.md)。
 
 ## 文档、贡献与许可
 

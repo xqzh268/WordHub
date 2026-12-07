@@ -108,6 +108,7 @@ async function expectBudget(page, projectId, runBudgetUsd) {
 
 async function setBudget(page, projectId, value) {
   await page.getByTestId("rail-settings").click();
+  await page.getByTestId("settings-tab-writing").click();
   const input = page.getByTestId("run-budget-usd");
   await input.fill(String(value));
   await page.getByTestId("run-budget-save").click();
@@ -265,6 +266,7 @@ try {
   console.log("PASS  重启保留项目预算，放宽后可重新启动同一个请求");
 
   await page.getByTestId("rail-settings").click();
+  await page.getByTestId("settings-tab-writing").click();
   await page.getByTestId("run-budget-disable").click();
   await expectBudget(page, projectId, null);
   await page

@@ -18,7 +18,9 @@
 .titlebar-name { font-family: var(--font-display); font-size: 16px; font-weight: 600; letter-spacing: 0.22em; color: var(--ink-1); }
 .titlebar-crumb { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
 .titlebar-crumb strong { font-weight: 500; color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; }
-.titlebar-actions { display: flex; align-items: center; gap: 4px; }
+.titlebar-actions { display: flex; align-items: center; gap: 6px; }
+.titlebar-update-pill { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--accent-ink); background: var(--accent-soft); white-space: nowrap; flex: none; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.titlebar-update-pill:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* ── 导航轨 ─────────────────────────────────────────── */
 .rail { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 12px 0; background: var(--bg-sidebar); border-right: 1px solid var(--line); transition: background-color var(--dur-slow) var(--ease-inout); }
@@ -28,6 +30,7 @@
 .rail-btn.active { color: var(--accent-ink); background: var(--bg-active); }
 .rail-btn svg { position: relative; z-index: 1; }
 .rail-indicator { position: absolute; left: -8px; top: 11px; bottom: 11px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.rail-dot { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-sidebar); pointer-events: none; z-index: 2; }
 
 /* ── 可拖拽分栏 ─────────────────────────────────────── */
 .workspace { height: 100%; }

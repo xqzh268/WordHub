@@ -4,6 +4,12 @@ appId: io.github.xqzh268.wordhub
 productName: WordHub
 copyright: Copyright © 2026 xqzh268 · AGPL-3.0-only
 
+publish:
+  - provider: github
+    owner: xqzh268
+    repo: WordHub
+    vPrefixedTagName: true
+
 directories:
   output: release
   buildResources: build

@@ -3,6 +3,7 @@ import type { CommandResults } from "@wordhub/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { allAgents, customAgentsFromModels, WORKER_LABEL } from "../lib/agents";
 import { AgentForm } from "./AgentForm";
+import { ModelPicker } from "./ModelPicker";
 import { pickReasoning, shortModel } from "../lib/models";
 import { useWorkbench } from "../state/store";
 import { ProjectControls } from "./ProjectControls";
@@ -190,17 +191,13 @@ export function SessionPanel() {
                         编辑这个 Agent…
                       </button>
                     )}
-                    <select
-                      className="text-input mono"
+                    <ModelPicker
+                      compact
+                      providers={providers}
                       value={`${configured.provider}/${configured.id}`}
-                      aria-label={`${agent.name}模型`}
-                      onChange={(event) => {
-                        // 模型ID本身可含斜杠（如OpenRouter），只按第一个斜杠拆分
-                        const value = event.target.value;
-                        const slash = value.indexOf("/");
-                        if (slash < 1) return;
-                        const provider = value.slice(0, slash);
-                        const id = value.slice(slash + 1);
+                      ariaLabel={`${agent.name}模型`}
+                      dataTestId={`sidebar-model-picker-${agent.id}`}
+                      onChange={(provider, id) => {
                         const supported =
                           providers
                             .find((item) => item.id === provider)
@@ -215,20 +212,7 @@ export function SessionPanel() {
                           ),
                         });
                       }}
-                    >
-                      {providers.map((provider) => (
-                        <optgroup key={provider.id} label={provider.label}>
-                          {provider.models.map((model) => (
-                            <option
-                              key={`${provider.id}/${model.id}`}
-                              value={`${provider.id}/${model.id}`}
-                            >
-                              {model.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                    />
                     <select
                       className="text-input mono"
                       value={configured.reasoning}

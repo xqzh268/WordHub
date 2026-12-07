@@ -17,16 +17,28 @@ import type {
   ReasoningLevel,
 } from "../types.js";
 import {
+  buildCatalogModels,
   catalogEntry,
   customConfig,
+  defaultApiForPreset,
+  defaultBaseUrlForPreset,
   isUserDefined,
   listPresets,
+  normalizeHttpBaseUrl,
   presetConfig,
   presetModels,
   createRuntimeModels,
   type CustomProviderInput,
 } from "./providers.js";
 import { loadModelConfig, ModelResolver } from "./resolver.js";
+
+export type UpdateProviderInput = {
+  id: string;
+  baseUrl?: string | null;
+  extraModels?: CustomProviderInput["models"];
+  visibleModels?: string[] | null;
+  pinnedModels?: string[];
+};
 
 /** DeepSeek是默认服务商，始终存在，不能删除。 */
 export const DEFAULT_PROVIDER = "deepseek";
@@ -101,15 +113,27 @@ export class ModelSettings {
   private get globalFile(): string {
     return path.join(this.projects.storageRoot, "models.json");
   }
-  /** 预设Provider只在文件里记一条，模型清单每次从Pi目录读取。 */
+  /** 预设Provider只在文件里记一条，模型清单每次从Pi目录读取并合并用户追加模型。 */
   private hydrate(config: ModelConfig): ModelConfig {
     return {
       ...config,
-      providers: config.providers.map((provider) =>
-        provider.kind === "builtin" && provider.models.length === 0
-          ? { ...provider, models: presetModels(provider.id) }
-          : provider,
-      ),
+      providers: config.providers.map((provider) => {
+        if (provider.kind !== "builtin") return provider;
+        const base =
+          provider.models.length === 0
+            ? presetModels(provider.id)
+            : provider.models;
+        const extras = provider.extraModels ?? [];
+        if (extras.length === 0) return { ...provider, models: base };
+        const merged = [...base];
+        const indexById = new Map(merged.map((m, i) => [m.id, i]));
+        for (const extra of extras) {
+          const idx = indexById.get(extra.id);
+          if (idx !== undefined) merged[idx] = extra;
+          else merged.push(extra);
+        }
+        return { ...provider, models: merged };
+      }),
     };
   }
   async config(projectPath?: string): Promise<ModelConfig> {
@@ -164,15 +188,164 @@ export class ModelSettings {
       throw new Error(`Provider ID已存在：${input.id}`);
     if (existing && !isUserDefined(existing))
       throw new Error(`${input.id}是预设服务商，不能用自定义配置覆盖`);
-    const entry = {
-      ...customConfig(input),
+    const base = customConfig(input);
+    const nextIds = base.models.map((m) => m.id);
+    const nextIdSet = new Set(nextIds);
+    const oldIdSet = new Set(existing?.models.map((m) => m.id) ?? []);
+    const addedIds = nextIds.filter((id) => !oldIdSet.has(id));
+    let visibleModels: string[] | undefined;
+    if (existing?.visibleModels) {
+      const kept = existing.visibleModels.filter((id) => nextIdSet.has(id));
+      const mergedVisible = [...new Set([...kept, ...addedIds])];
+      if (mergedVisible.length > 0 && mergedVisible.length < nextIds.length) {
+        visibleModels = mergedVisible;
+      }
+    }
+    const pinnedModels = existing?.pinnedModels?.filter((id) =>
+      nextIdSet.has(id),
+    );
+    const entry: ProviderConfig = {
+      ...base,
       enabled: existing?.enabled ?? true,
+      ...(visibleModels ? { visibleModels } : {}),
+      ...(pinnedModels?.length ? { pinnedModels } : {}),
     };
     await this.saveUserConfig(
       existing
         ? current.providers.map((item) => (item.id === input.id ? entry : item))
         : [...current.providers, entry],
     );
+  }
+
+  /** 更新服务商的配置：支持预设覆写 Base URL / 追加自定义模型，以及任意服务商管理可见性与置顶。 */
+  async updateProvider(
+    input: UpdateProviderInput,
+    projectPath?: string,
+  ): Promise<void> {
+    const current = await this.userConfig();
+    const existing =
+      current.providers.find((item) => item.id === input.id) ??
+      (input.id === DEFAULT_PROVIDER
+        ? builtinModelConfig().providers.find((item) => item.id === input.id)
+        : undefined);
+    if (!existing) throw new Error(`没有这个服务商：${input.id}`);
+
+    const next: ProviderConfig = { ...existing };
+    const beforeBase =
+      next.kind === "builtin" && next.models.length === 0
+        ? presetModels(next.id)
+        : next.models;
+    const beforeAllIds = new Set([
+      ...beforeBase.map((m) => m.id),
+      ...(existing.extraModels ?? []).map((m) => m.id),
+    ]);
+
+    if (input.baseUrl !== undefined) {
+      if (isUserDefined(next)) {
+        throw new Error("自定义服务商请通过编辑配置修改接口地址");
+      }
+      if (input.baseUrl === null || input.baseUrl.trim() === "") {
+        const official = defaultBaseUrlForPreset(next.id);
+        if (official) next.baseUrl = official;
+        else delete next.baseUrl;
+      } else {
+        next.baseUrl = normalizeHttpBaseUrl(input.baseUrl);
+      }
+    }
+
+    if (input.extraModels !== undefined) {
+      if (isUserDefined(next)) {
+        throw new Error("自定义服务商请通过编辑配置修改模型列表");
+      }
+      const builtExtras = buildCatalogModels(input.extraModels);
+      const baseCatalogIds = new Set(beforeBase.map((m) => m.id));
+      const newExtraIdSet = new Set(builtExtras.map((m) => m.id));
+      const removedIds = (existing.extraModels ?? [])
+        .map((m) => m.id)
+        .filter((id) => !baseCatalogIds.has(id) && !newExtraIdSet.has(id));
+      if (removedIds.length > 0) {
+        const users = (await this.definitions(projectPath)).definitions
+          .filter(
+            (def) =>
+              def.model.provider === next.id &&
+              removedIds.includes(def.model.id),
+          )
+          .map((def) => def.displayName ?? def.name);
+        if (users.length > 0) {
+          throw new Error(
+            `${users.join("、")}正在使用要删除的模型，请先在“模型分配”里改用其他模型后再删除`,
+          );
+        }
+      }
+      if (builtExtras.length > 0) next.extraModels = builtExtras;
+      else delete next.extraModels;
+    }
+
+    const afterAllIds = [
+      ...new Set([
+        ...beforeBase.map((m) => m.id),
+        ...(next.extraModels ?? []).map((m) => m.id),
+      ]),
+    ];
+    const afterAllIdSet = new Set(afterAllIds);
+
+    if (input.visibleModels === null) {
+      delete next.visibleModels;
+    } else if (input.visibleModels !== undefined) {
+      const clean = [
+        ...new Set(
+          input.visibleModels
+            .map((id) => id.trim())
+            .filter((id) => afterAllIdSet.has(id)),
+        ),
+      ];
+      if (clean.length === 0) throw new Error("至少需要保留一个可见模型");
+      if (clean.length >= afterAllIds.length) delete next.visibleModels;
+      else next.visibleModels = clean;
+    } else if (next.visibleModels) {
+      const addedExtraIds = (next.extraModels ?? [])
+        .map((m) => m.id)
+        .filter((id) => !beforeAllIds.has(id));
+      const mergedVisible = [
+        ...new Set([
+          ...next.visibleModels.filter((id) => afterAllIdSet.has(id)),
+          ...addedExtraIds,
+        ]),
+      ];
+      if (
+        mergedVisible.length === 0 ||
+        mergedVisible.length >= afterAllIds.length
+      ) {
+        delete next.visibleModels;
+      } else {
+        next.visibleModels = mergedVisible;
+      }
+    }
+
+    if (input.pinnedModels !== undefined) {
+      const cleanPinned = [
+        ...new Set(
+          input.pinnedModels
+            .map((id) => id.trim())
+            .filter((id) => afterAllIdSet.has(id)),
+        ),
+      ];
+      if (cleanPinned.length > 0) next.pinnedModels = cleanPinned;
+      else delete next.pinnedModels;
+    } else if (next.pinnedModels) {
+      const cleanPinned = next.pinnedModels.filter((id) =>
+        afterAllIdSet.has(id),
+      );
+      if (cleanPinned.length > 0) next.pinnedModels = cleanPinned;
+      else delete next.pinnedModels;
+    }
+
+    const updated = current.providers.some((item) => item.id === input.id)
+      ? current.providers.map((item) => (item.id === input.id ? next : item))
+      : input.id === DEFAULT_PROVIDER
+        ? [next, ...current.providers]
+        : [...current.providers, next];
+    await this.saveUserConfig(updated);
   }
   /** 删除Provider，并清除指向它的逐Agent模型设置。 */
   async removeProvider(id: string, projectPath?: string): Promise<void> {
@@ -224,22 +397,46 @@ export class ModelSettings {
         : [entry, ...current.providers],
     );
   }
-  /** 已配置的Provider清单（含用户定义的），供设置页展示。 */
+  private decorateModels(provider: ProviderConfig) {
+    const extraIds = new Set((provider.extraModels ?? []).map((m) => m.id));
+    const visibleSet = provider.visibleModels
+      ? new Set(provider.visibleModels)
+      : undefined;
+    const pinnedSet = new Set(provider.pinnedModels ?? []);
+    return provider.models.map((model) => ({
+      ...model,
+      visible: !visibleSet || visibleSet.has(model.id),
+      pinned: pinnedSet.has(model.id),
+      isExtra: !isUserDefined(provider) && extraIds.has(model.id),
+    }));
+  }
+
+  /** 已配置的Provider清单（含预设与自定义完整信息），供设置页展示与管理。 */
   async providerList(projectPath?: string) {
     const config = await this.config(projectPath);
-    return config.providers.map((provider) => ({
-      id: provider.id,
-      label: provider.label,
-      kind: provider.kind,
-      enabled: provider.enabled,
-      baseUrl: provider.baseUrl,
-      api: provider.api,
-      modelCount: provider.models.length,
-      removable: provider.id !== DEFAULT_PROVIDER,
-      userDefined: isUserDefined(provider),
-      // 自定义服务商带回完整模型清单，供设置页编辑；预设的清单来自Pi目录。
-      models: isUserDefined(provider) ? provider.models : undefined,
-    }));
+    return config.providers.map((provider) => {
+      const userDefined = isUserDefined(provider);
+      const defaultBaseUrl = userDefined
+        ? undefined
+        : defaultBaseUrlForPreset(provider.id);
+      const models = this.decorateModels(provider);
+      return {
+        id: provider.id,
+        label: provider.label,
+        kind: provider.kind,
+        enabled: provider.enabled,
+        baseUrl: provider.baseUrl ?? defaultBaseUrl,
+        defaultBaseUrl,
+        api: provider.api ?? defaultApiForPreset(provider.id),
+        modelCount: models.length,
+        visibleCount: models.filter((m) => m.visible).length,
+        removable: provider.id !== DEFAULT_PROVIDER,
+        userDefined,
+        visibleModels: provider.visibleModels,
+        pinnedModels: provider.pinnedModels,
+        models,
+      };
+    });
   }
   private async overrides(
     projectPath?: string,
@@ -316,6 +513,10 @@ export class ModelSettings {
   async view(projectPath?: string) {
     const config = await this.config(projectPath);
     const registry = await this.definitions(projectPath);
+    const globalOverrides = await this.overrides();
+    const projectOverrides = projectPath
+      ? await this.overrides(projectPath)
+      : {};
     return {
       agents: registry.definitions.map((definition) => ({
         id: definition.name,
@@ -323,11 +524,29 @@ export class ModelSettings {
         description: definition.description,
         avatar: definition.avatar,
         model: definition.model,
+        modelScope:
+          projectPath && definition.name in projectOverrides
+            ? ("project" as const)
+            : definition.name in globalOverrides
+              ? ("global" as const)
+              : ("default" as const),
         source: definition.source,
         writeScopes: definition.writeScopes ?? [],
         confirmBeforeWrite: definition.confirmBeforeWrite ?? false,
       })),
-      providers: config.providers.filter((provider) => provider.enabled),
+      providers: config.providers
+        .filter((provider) => provider.enabled)
+        .map((provider) => ({
+          id: provider.id,
+          label: provider.label,
+          userDefined: isUserDefined(provider),
+          visibleModels: provider.visibleModels,
+          pinnedModels: provider.pinnedModels,
+          models: this.decorateModels(provider),
+        })),
+      hasProjectFolder: Boolean(projectPath),
+      projectOverrideCount: Object.keys(projectOverrides).length,
+      globalOverrideCount: Object.keys(globalOverrides).length,
       errors: registry.errors,
       warnings: registry.warnings,
     };
@@ -349,6 +568,22 @@ export class ModelSettings {
         : path.join(this.projects.storageRoot, "agent-models.json"),
       current,
     );
+  }
+  /** 清除单个或全部 Agent 在当前作用域（项目/全局）的模型覆盖，恢复上级默认。 */
+  async resetAgentModel(agentId?: string, projectPath?: string): Promise<void> {
+    const file = projectPath
+      ? path.join(projectPath, ".wordhub/agent-models.json")
+      : path.join(this.projects.storageRoot, "agent-models.json");
+    const current = await this.overrides(projectPath);
+    if (agentId) {
+      if (!(agentId in current)) return;
+      const next = { ...current };
+      delete next[agentId];
+      await this.projects.saveJson(file, next);
+      return;
+    }
+    if (Object.keys(current).length === 0) return;
+    await this.projects.saveJson(file, {});
   }
 }
 

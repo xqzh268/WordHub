@@ -1,0 +1,181 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "创建为草稿（Draft）Release，确认后再手动发布"
+        type: boolean
+        default: false
+      prerelease:
+        description: "是否标记为预发布（auto：版本号含 - 时自动标记）"
+        type: choice
+        options:
+          - auto
+          - "true"
+          - "false"
+        default: auto
+      skip_publish:
+        description: "仅构建与校验产物，不创建或上传 GitHub Release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Resolve release metadata & verify versions
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            node scripts/release-version.mjs --check --tag "${{ github.ref_name }}"
+          else
+            node scripts/release-version.mjs --check
+          fi
+
+          TAG="v${VERSION}"
+          PRE_INPUT="${{ inputs.prerelease || 'auto' }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "$PRE_INPUT" != "auto" ]; then
+            IS_PRERELEASE="$PRE_INPUT"
+          elif [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.draft }}" = "true" ]; then
+            IS_DRAFT="true"
+          else
+            IS_DRAFT="false"
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+            echo "is_prerelease=$IS_PRERELEASE"
+            echo "is_draft=$IS_DRAFT"
+          } >> "$GITHUB_OUTPUT"
+
+      - run: npm run validate:schema
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:m2:faux
+      - run: npm run test:m1:store
+
+      - name: Build Windows installer & portable zip
+        run: npm run dist:win
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK != '' }}
+
+      - name: Verify release artifacts & checksums
+        run: npm run release:verify
+
+      - name: Smoke test packaged app
+        timeout-minutes: 8
+        run: npm run test:desktop
+        env:
+          WORDHUB_SMOKE_EXE: release/win-unpacked/WordHub.exe
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wordhub-${{ steps.meta.outputs.tag }}-win-x64
+          path: |
+            release/WordHub-${{ steps.meta.outputs.version }}-win-x64-setup.exe
+            release/WordHub-${{ steps.meta.outputs.version }}-win-x64-setup.exe.blockmap
+            release/WordHub-${{ steps.meta.outputs.version }}-win-x64.zip
+            release/latest.yml
+            release/SHA256SUMS.txt
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_publish }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          IS_PRERELEASE="${{ steps.meta.outputs.is_prerelease }}"
+          IS_DRAFT="${{ steps.meta.outputs.is_draft }}"
+
+          ASSETS=(
+            "release/WordHub-${VERSION}-win-x64-setup.exe"
+            "release/WordHub-${VERSION}-win-x64-setup.exe.blockmap"
+            "release/WordHub-${VERSION}-win-x64.zip"
+            "release/latest.yml"
+            "release/SHA256SUMS.txt"
+          )
+
+          NOTES=$(cat <<EOF
+          ### 下载与更新说明（Windows x64）
+
+          - **安装版（推荐）**：\`WordHub-${VERSION}-win-x64-setup.exe\` — 支持按用户目录安装、保留用户数据，以及后续应用内自动检查与增量更新（配合 \`latest.yml\` 与 \`.blockmap\`）。
+          - **便携版**：\`WordHub-${VERSION}-win-x64.zip\` — 解压即用，支持应用内检查新版本提醒，但需手动下载新版替换，不支持应用内覆盖更新。
+          - **校验与安全提示**：可在 \`SHA256SUMS.txt\` 核对文件 SHA-256 摘要（应用内更新自动校验 \`latest.yml\` 中的 SHA-512）。若安装包未配置代码签名，Windows SmartScreen 首次运行可能提示未知发布者，确认文件哈希一致后选择「仍要运行」即可。
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            EDIT_FLAGS=(--title "文枢 WordHub ${TAG}")
+            if [ "$IS_DRAFT" = "true" ]; then
+              EDIT_FLAGS+=(--draft=true --prerelease="$IS_PRERELEASE")
+            elif [ "$IS_PRERELEASE" = "true" ]; then
+              EDIT_FLAGS+=(--draft=false --prerelease=true --latest=false)
+            else
+              EDIT_FLAGS+=(--draft=false --prerelease=false --latest=true)
+            fi
+            gh release edit "$TAG" "${EDIT_FLAGS[@]}"
+          else
+            CREATE_FLAGS=(
+              --title "文枢 WordHub ${TAG}"
+              --notes "$NOTES"
+              --generate-notes
+            )
+            if [ "$IS_DRAFT" = "true" ]; then
+              CREATE_FLAGS+=(--draft)
+              if [ "$IS_PRERELEASE" = "true" ]; then
+                CREATE_FLAGS+=(--prerelease)
+              fi
+            elif [ "$IS_PRERELEASE" = "true" ]; then
+              CREATE_FLAGS+=(--prerelease --latest=false)
+            else
+              CREATE_FLAGS+=(--latest)
+            fi
+
+            if [ "${{ github.ref_type }}" = "tag" ]; then
+              CREATE_FLAGS+=(--verify-tag)
+            else
+              CREATE_FLAGS+=(--target "${{ github.sha }}")
+            fi
+
+            gh release create "$TAG" "${ASSETS[@]}" "${CREATE_FLAGS[@]}"
+          fi

@@ -113,7 +113,12 @@ type DispatcherDeps = {
   reloadProviders: () => Promise<void>;
   testConnection: (
     request: Extract<RuntimeRequest, { type: "settings.testConnection" }>,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{
+    ok: boolean;
+    message: string;
+    model?: string;
+    latencyMs?: number;
+  }>;
   fetchModels: (
     request: Extract<RuntimeRequest, { type: "settings.fetchModels" }>,
   ) => Promise<RemoteModel[]>;
@@ -791,7 +796,13 @@ export function createRequestHandler(deps: DispatcherDeps) {
       }
       if (request.type === "settings.models") {
         const view = await modelSettings.view(request.projectPath);
-        sendResponse(request.requestId, view);
+        const providers = await Promise.all(
+          view.providers.map(async (provider) => ({
+            ...provider,
+            auth: await providerAuth(provider.id),
+          })),
+        );
+        sendResponse(request.requestId, { ...view, providers });
         return;
       }
       if (request.type === "settings.providers") {
@@ -812,6 +823,21 @@ export function createRequestHandler(deps: DispatcherDeps) {
         else if (request.custom)
           await modelSettings.addCustom(request.custom, request.replace);
         else throw new Error("需要选择预设或填写自定义Provider");
+        await reloadProviders();
+        sendResponse(request.requestId, { saved: true });
+        return;
+      }
+      if (request.type === "settings.updateProvider") {
+        await modelSettings.updateProvider(
+          {
+            id: request.id,
+            baseUrl: request.baseUrl,
+            extraModels: request.extraModels,
+            visibleModels: request.visibleModels,
+            pinnedModels: request.pinnedModels,
+          },
+          request.projectPath,
+        );
         await reloadProviders();
         sendResponse(request.requestId, { saved: true });
         return;
@@ -1221,6 +1247,14 @@ export function createRequestHandler(deps: DispatcherDeps) {
           request.projectPath,
         );
         sendResponse(request.requestId, { saved: true });
+        return;
+      }
+      if (request.type === "settings.resetAgentModel") {
+        await modelSettings.resetAgentModel(
+          request.agentId,
+          request.projectPath,
+        );
+        sendResponse(request.requestId, { reset: true });
         return;
       }
       if (request.type === "file.write") {
