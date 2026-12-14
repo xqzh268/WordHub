@@ -249,6 +249,13 @@ export function createRequestHandler(deps: DispatcherDeps) {
         sendResponse(request.requestId, await createProject(request));
         return;
       }
+      if (request.type === "project.switch") {
+        sendResponse(
+          request.requestId,
+          await projectService.switchTo(request.projectId),
+        );
+        return;
+      }
       if (request.type === "project.listRecent") {
         sendResponse(request.requestId, {
           projects: projectService.recent(),

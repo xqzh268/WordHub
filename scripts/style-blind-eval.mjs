@@ -250,7 +250,8 @@ async function oneSession(variant, repeat) {
         filePaths: [chosen],
       });
     }, folder);
-    await page.click('[data-testid="link-folder"]');
+    await page.getByTestId("new-project").click();
+    await page.getByTestId("new-project-choose-folder").click();
     await page.waitForSelector('[data-testid="project-card"]');
     const names = ["一", "二", "三", "四"];
     for (let n = 1; n <= CHAPTERS; n += 1) {

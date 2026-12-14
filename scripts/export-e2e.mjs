@@ -81,7 +81,8 @@ try {
     dialog.showSaveDialog = async () => list[Math.min(call++, list.length - 1)];
   }, answers);
 
-  await page.click('[data-testid="link-folder"]');
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForSelector('[data-testid="project-card"]');
   await page.waitForSelector('[data-testid="chapter-select"]', {
     timeout: 8000,

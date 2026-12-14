@@ -115,7 +115,8 @@ try {
       filePaths: [chosen],
     });
   }, folder);
-  await page.click('[data-testid="link-folder"]');
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForSelector('[data-testid="project-card"]');
 
   // 发送一条消息并处理期间出现的审批 / 裁决卡，直到工作流收尾

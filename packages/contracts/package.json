@@ -1,6 +1,6 @@
 {
   "name": "@wordhub/contracts",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": true,
   "type": "module",
   "exports": {
@@ -18,7 +18,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@wordhub/academic": "0.1.0-alpha.1",
-    "@wordhub/novel": "0.1.0-alpha.1"
+    "@wordhub/academic": "0.1.0-alpha.2",
+    "@wordhub/novel": "0.1.0-alpha.2"
   }
 }

@@ -70,7 +70,8 @@ try {
       filePaths: [chosen],
     });
   }, folder);
-  await page.click('[data-testid="link-folder"]');
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForSelector('[data-testid="project-card"]', { timeout: 8000 });
 
   // 找到项目的存储目录，并写入待确认事实

@@ -10,6 +10,7 @@ export type WorkspaceCommand =
   | "workspace.getSnapshot"
   | "workspace.chooseFolder"
   | "project.listRecent"
+  | "project.switch"
   | "session.list"
   | "session.create"
   | "session.rename"
@@ -556,6 +557,7 @@ export interface CommandPayloads {
   "workspace.getSnapshot": undefined;
   "workspace.chooseFolder": { kind?: ProjectKind } | undefined;
   "project.listRecent": undefined;
+  "project.switch": { projectId: string };
   "session.list": { projectId: string };
   "session.create": { projectId: string; title: string; sessionId?: string };
   "session.rename": { projectId?: string; sessionId: string; title: string };
@@ -777,6 +779,7 @@ export interface CommandPayloads {
 export interface CommandResults {
   "workspace.getSnapshot": WorkspaceSnapshot;
   "workspace.chooseFolder": { path: string | null; projectId?: string; sessionId?: string; kind?: ProjectKind };
+  "project.switch": { path: string; projectId: string; name: string; sessionId: string; kind: ProjectKind };
   "project.listRecent": { projects: Array<{ id: string; name: string; folderPath: string; kind: ProjectKind; createdAt: string; updatedAt: string }> };
   "session.list": { sessions: Array<{ id: string; projectId: string; title: string; createdAt: string; updatedAt: string }> };
   "session.create": { session: { id: string; projectId: string; title: string; createdAt: string; updatedAt: string } };

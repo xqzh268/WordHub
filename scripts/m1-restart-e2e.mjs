@@ -116,7 +116,8 @@ try {
     { timeout: 15000 },
   );
   await stubFolderDialog(app);
-  await page.click('[data-testid="link-folder"]');
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForSelector('[data-testid="project-card"]', { timeout: 8000 });
   check(
     "链接含中文路径的文件夹后，生成 .wordhub/project.json",
@@ -220,10 +221,8 @@ try {
 
   // ── 手动重新链接同一文件夹后的状态 ────────────────────────
   await stubFolderDialog(app);
-  const hasLink = await page.locator('[data-testid="link-folder"]').count();
-  await page.click(
-    hasLink ? '[data-testid="link-folder"]' : '[data-testid="project-card"]',
-  );
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForTimeout(1500);
   const relinkedChat = await chatText(page);
   const afterAuthor = await page

@@ -298,8 +298,25 @@ try {
   console.log("PASS  学术项目设置页显示六角色模型配置并可返回工作区");
 
   // 切回小说项目
-  await stubFolderDialog(novel);
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => {
+      throw new Error("切换不应打开文件夹对话框");
+    };
+  });
+  const card = page.getByTestId("project-card");
+  const options = page.getByTestId("project-option");
+  await card.click();
+  await options.first().waitFor();
+  assert.equal(await options.count(), 2);
+  assert.equal(await options.first().getAttribute("aria-current"), "true");
+  await page
+    .locator(".project-controls")
+    .screenshot({ path: "artifacts/project-switch.png" });
+  await card.click();
+  assert.equal(await options.count(), 0);
   await page.getByTestId("project-card").click();
+  await options.filter({ hasText: path.basename(novel) }).click();
+  await options.first().waitFor({ state: "detached" });
   assert.equal(await expectProject(page, novel, "novel"), novelId);
   await expectNovelWorkspace(page);
   console.log("PASS  从学术项目重新打开小说，恢复五角色与小说工作台");
@@ -309,8 +326,7 @@ try {
   await expectNovelWorkspace(page);
   console.log("PASS  再次重开后恢复最近打开的小说项目");
 
-  await stubFolderDialog(legacy);
-  await page.getByTestId("project-card").click();
+  await createProject(page, legacy, "novel");
   assert.equal(await expectProject(page, legacy, "novel"), legacyId);
   await expectNovelWorkspace(page);
   await page.getByTestId("paper-sheet").getByText(legacyText).waitFor();

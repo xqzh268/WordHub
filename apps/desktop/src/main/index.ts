@@ -206,6 +206,21 @@ function registerIpc(): void {
           sessionId: activeSessionId,
         } as CommandResults["workspace.chooseFolder"];
       }
+      if (command === "project.switch") {
+        const { projectId: id } =
+          request.payload as CommandPayloads["project.switch"];
+        const project = await worker.request<
+          OpenProject & { sessionId: string }
+        >({ type: "project.switch", projectId: id });
+        activateProject(project);
+        return {
+          projectId: project.id,
+          name: project.name,
+          path: project.folderPath,
+          kind: project.kind,
+          sessionId: project.sessionId,
+        } satisfies CommandResults["project.switch"];
+      }
       if (command === "project.listRecent")
         return await worker.request<CommandResults["project.listRecent"]>({
           type: "project.listRecent",

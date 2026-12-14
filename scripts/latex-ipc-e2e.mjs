@@ -651,8 +651,11 @@ try {
   await assert.rejects(readPdfViaIpc(page, externalId), /只能读取当前.*项目/u);
   pass("另一学术项目编译后只显示自己的红色 PDF，跨项目读取被拒绝");
 
-  await stubFolderDialog(external);
   await page.getByTestId("project-card").click();
+  await page
+    .getByTestId("project-option")
+    .filter({ hasText: path.basename(external) })
+    .click();
   await page.getByTestId("academic-workspace").waitFor();
   await page.waitForFunction(
     (id) =>
@@ -670,8 +673,11 @@ try {
   await assert.rejects(readPdfViaIpc(page, freshId), /只能读取当前.*项目/u);
   pass("切回原项目恢复其过期预览，另一项目 ID 不能交叉读取");
 
-  await stubFolderDialog(fresh);
   await page.getByTestId("project-card").click();
+  await page
+    .getByTestId("project-option")
+    .filter({ hasText: path.basename(fresh) })
+    .click();
   await page.getByTestId("academic-workspace").waitFor();
   await page.waitForFunction(
     (id) =>

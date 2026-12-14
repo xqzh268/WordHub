@@ -36,6 +36,7 @@ export type RuntimeRequest =
       requestId: string;
     }
   | { type: "project.listRecent"; requestId: string }
+  | { type: "project.switch"; requestId: string; projectId: string }
   | {
       type: "session.create";
       projectId: string;

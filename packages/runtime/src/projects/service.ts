@@ -85,6 +85,30 @@ export class ProjectService {
       b.updatedAt.localeCompare(a.updatedAt),
     );
   }
+  switchTo(id: string) {
+    const result = this.createQueue.then(async () => {
+      const project = this.projects.get(id);
+      if (!project) throw new Error("项目未登记，请刷新列表");
+      const descriptor = await readFile(
+        path.join(project.folderPath, ".wordhub/project.json"),
+        "utf8",
+      )
+        .then((text) => JSON.parse(text) as ProjectDescriptor)
+        .catch(() => null);
+      if (descriptor?.projectId !== id)
+        throw new Error("项目目录不可用或项目标识已变化，请检查原目录");
+      const store = await this.store(id);
+      const session = store.listSessions(id)[0];
+      if (!store.getProject(id) || !session)
+        throw new Error("项目或会话数据不可用");
+      return this.recordOpen(project, session.id);
+    });
+    this.createQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
   create(input: ProjectInput): Promise<ProjectRecord & { sessionId: string }> {
     // 同一文件夹的并发链接共享身份，并按顺序写回最近项目列表。
     const result = this.createQueue.then(() => this.link(input));
@@ -150,6 +174,10 @@ export class ProjectService {
     const session =
       store.listSessions(id)[0] ??
       store.createSession({ projectId: id, title: "新会话" });
+    return this.recordOpen(project, session.id);
+  }
+  private async recordOpen(project: ProjectRecord, sessionId: string) {
+    const { id } = project;
     const recent = this.recent();
     // 即使连续打开项目落在同一毫秒，重新打开的项目也应排在最前。
     const latestTimestamp = Date.parse(recent[0]?.updatedAt ?? "") || 0;
@@ -162,7 +190,7 @@ export class ProjectService {
       ...recent.filter((record) => record.id !== id),
     ]);
     this.projects.set(id, opened);
-    return { ...opened, sessionId: session.id };
+    return { ...opened, sessionId };
   }
   async ensure(input: {
     projectId?: string;

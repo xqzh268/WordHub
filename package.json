@@ -1,7 +1,7 @@
 {
   "name": "wordhub",
   "private": true,
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "文枢（WordHub）多Agent写作平台",
   "author": "xqzh268",
   "homepage": "https://github.com/xqzh268/WordHub",

@@ -38,7 +38,9 @@ Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 npm run dev:desktop
 ```
 
-`build:desktop`生成存储、运行时和桌面构建；`dev:desktop`启动开发窗口。正式发布与自动更新流程见[打包发版说明](docs/release.md)。
+`build:desktop`生成存储、运行时和桌面构建；`dev:desktop`启动开发窗口。
+
+Windows x64 用户可直接从 [GitHub Releases](https://github.com/xqzh268/WordHub/releases) 下载。日常写作推荐 NSIS 安装版，支持在应用内下载更新并重启安装。临时体验可选免安装 ZIP，能检查更新，升级时需要手动下载解压。详见[发行路线与更新说明](docs/release.md)。
 
 ### 模拟模式
 

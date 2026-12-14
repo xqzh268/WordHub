@@ -80,7 +80,8 @@ try {
           filePaths: [selected],
         });
       }, folder);
-      await page.getByTestId("link-folder").click();
+      await page.getByTestId("new-project").click();
+      await page.getByTestId("new-project-choose-folder").click();
       await page.getByTestId("project-card").waitFor();
       assert.equal((await estimateReview(page)).workflow, "review-only");
 

@@ -167,7 +167,9 @@ export type State = Prefs & {
   bumpModels(): void;
   newSession(): Promise<void>;
   selectSession(id: string): void;
-  linkFolder(kind?: ProjectKind): Promise<boolean>;
+  openProject(
+    target: { kind: ProjectKind } | { projectId: string },
+  ): Promise<boolean>;
   restartWorker(): Promise<void>;
   send(text: string): Promise<void>;
   abort(): Promise<void>;
@@ -481,16 +483,19 @@ export const useWorkbench = create<State>((set, get) => {
     },
     selectSession: (id) => set({ activeSessionId: id, view: "workspace" }),
 
-    async linkFolder(kind) {
-      const result = await window.wordhub?.invoke(
-        "workspace.chooseFolder",
-        kind ? { kind } : undefined,
-      );
+    async openProject(target) {
+      const result =
+        "projectId" in target
+          ? await window.wordhub?.invoke("project.switch", target)
+          : await window.wordhub?.invoke("workspace.chooseFolder", target);
       const folder = result?.path;
       if (!folder) return false;
       const project = {
         id: result.projectId,
-        name: folder.split(/[\\/]/).pop() || folder,
+        name:
+          "name" in result && typeof result.name === "string"
+            ? result.name
+            : folder.split(/[\\/]/).pop() || folder,
         folder,
         kind: result.kind,
       };

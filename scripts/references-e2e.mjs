@@ -241,7 +241,8 @@ try {
     });
   }, folder);
   await page.click('[data-testid="rail-workspace"]');
-  await page.click('[data-testid="link-folder"]');
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForSelector('[data-testid="project-card"]');
   await openRefs();
   await page.waitForSelector('[data-testid="ref-empty"]');
@@ -989,14 +990,11 @@ try {
       filePaths: [chosen],
     });
   }, folder);
-  await page.waitForSelector(
-    '[data-testid="link-folder"], [data-testid="project-card"]',
-    { timeout: 20000 },
-  );
-  if ((await page.locator('[data-testid="project-card"]').count()) === 0)
-    await page
-      .click('[data-testid="link-folder"]', { timeout: 5000 })
-      .catch(() => undefined);
+  await page.getByTestId("new-project").waitFor();
+  if ((await page.getByTestId("project-card").count()) === 0) {
+    await page.getByTestId("new-project").click();
+    await page.getByTestId("new-project-choose-folder").click();
+  }
   await page.waitForSelector('[data-testid="project-card"]');
   await openRefs();
   await page.waitForFunction(

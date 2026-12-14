@@ -110,10 +110,8 @@ async function link(app, page) {
       filePaths: [chosen],
     });
   }, folder);
-  const hasLink = await page.locator('[data-testid="link-folder"]').count();
-  await page.click(
-    hasLink ? '[data-testid="link-folder"]' : '[data-testid="project-card"]',
-  );
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("new-project-choose-folder").click();
   await page.waitForSelector('[data-testid="project-card"]', {
     timeout: 10000,
   });

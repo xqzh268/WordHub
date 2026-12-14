@@ -1,30 +1,44 @@
 # 打包、发版与自动更新说明
 
-本文说明文枢（WordHub）基于 GitHub Releases 的打包发布流水线（Windows x64）与应用内自动更新机制。
+## Windows x64 发行路线
+
+每个版本在同一条 [GitHub Release](https://github.com/xqzh268/WordHub/releases) 中同时提供 NSIS 安装包和免安装 ZIP。默认推荐安装版，方便长期使用和持续更新。
+
+| 发行形式 | 适用场景 | 发现新版后 |
+| --- | --- | --- |
+| NSIS 安装版（默认） | 日常写作、长期维护 | 用户点击下载，完成后选择「重启并安装」 |
+| ZIP 免安装版 | 快速体验、临时测试 | 从 Release 下载新版，退出旧版后解压到新目录，核对项目和设置后再清理旧目录 |
+
+### 分阶段安排
+
+1. **Alpha 阶段**保留双包发布，优先完善论文写作、Agent 协作和 LaTeX。沿用 GitHub Releases 检查更新，ZIP 保持手动升级。
+2. **正式推广前**计划配置 Windows 代码签名，在干净的 Windows 环境验证首次安装、旧版覆盖升级、数据保留和更新失败后的恢复。记录签名状态和实测结果。
+3. **后续按需评估 ZIP 自动升级**。若用户有持续需求，再考虑独立更新程序。设计需覆盖下载校验、签名验证、退出主程序、备份和替换程序文件、启动失败回滚，避免覆盖用户数据。当前 ZIP 尚无此功能。
 
 ## 1. 发布流程（推荐通过 Git Tag 触发）
 
 仓库内根目录与 `apps/desktop`、`packages/*` 共 7 个 workspace 包保持统一版本号。
 
-1. 同步版本号并刷新 `package-lock.json`：
+1. 在 `main` 上确认待发布改动已经提交，选择尚未使用的版本号。以下以 `0.1.0-alpha.2` 为例，同步版本号并刷新锁文件。
 
 ```powershell
-npm run release:version -- 0.1.0-alpha.1
+npm.cmd run release:version -- 0.1.0-alpha.2
 ```
 
 2. 验证所有包与 lockfile 版本一致：
 
 ```powershell
-npm run release:check
+npm.cmd run release:check
 ```
 
 3. 提交版本变更并推送带 `v` 前缀的 Tag：
 
 ```powershell
 git add package.json apps/desktop/package.json packages/*/package.json package-lock.json
-git commit -m "chore(release): v0.1.0-alpha.1"
-git tag v0.1.0-alpha.1
-git push origin main --follow-tags
+git diff --cached --check
+git commit -m "chore(release): v0.1.0-alpha.2"
+git tag -a v0.1.0-alpha.2 -m "WordHub v0.1.0-alpha.2"
+git push --atomic origin main refs/tags/v0.1.0-alpha.2
 ```
 
 推送 `v*` 标签后，[Release 工作流](../.github/workflows/release.yml) 会自动执行：
@@ -56,6 +70,8 @@ Remove-Item Env:WORDHUB_SMOKE_EXE -ErrorAction SilentlyContinue
 
 ## 4. 应用内自动更新机制
 
+客户端在启动时或用户手动检查时查询 GitHub。发现新版后等待用户操作，不会静默下载或在退出时自动安装。使用 Alpha 版时，请在「设置 → 外观与关于 → 软件更新」确认已开启「接收预发布版」。
+
 - **更新源**：`electron-builder.yml` 配置 `github` 发布源（`xqzh268/WordHub`），打包生成的 `app-update.yml` 随安装版一起分发，客户端通过 `electron-updater` 读取 GitHub Release 中的 `latest.yml` 与 `.blockmap`（支持增量差量下载与 SHA-512 校验）。
 - **安装形态识别**：
   - **安装版（NSIS）**：通过安装目录中的 `Uninstall WordHub.exe` 识别，支持应用内检查、手动触发下载进度展示，并在用户点击「重启并安装」前先停止后台 `PiWorkerHost` 进程，避免文件占用。若有写作任务正在运行，会阻止重启直到完成或中止。
@@ -69,4 +85,12 @@ Remove-Item Env:WORDHUB_SMOKE_EXE -ErrorAction SilentlyContinue
 - `WIN_CSC_LINK`：代码签名证书（Base64 或 URL）
 - `WIN_CSC_KEY_PASSWORD`：证书密码
 
-未配置时自动以未签名方式构建；Windows SmartScreen 首次运行未签名安装包可能会给出未知发布者提示，用户可结合 `SHA256SUMS.txt` 验证后运行。
+未配置证书时工作流生成未签名版本。Windows SmartScreen 可能对安装包和 ZIP 解压出的 EXE 显示警告。ZIP 无法保证避开检查，代码签名也不能保证消除所有提示。请从官方 Release 下载，核对发布者和文件来源。用 `Get-FileHash -Algorithm SHA256 -LiteralPath <文件路径>` 对照 `SHA256SUMS.txt` 可检查文件完整性，发布者身份需另行核验。
+
+## 6. 发布后验收
+
+- 分别检查 Release 工作流和同一提交的 CI 结果，记录失败项与复测情况。
+- 确认 Release 标签、预发布标记、安装包、对应的 `.blockmap`、ZIP、`latest.yml` 和 `SHA256SUMS.txt`。核对更新清单的版本号、安装包名称、大小和 SHA-512。
+- 用旧版客户端检查更新，记录当前版本、更新通道、发现的目标版本及安装形式。ZIP 验证手动下载入口，NSIS 单独验证下载、重启、升级后版本以及项目和设置是否保留。
+
+在 [v0.1.0-alpha.1 发布](https://github.com/xqzh268/WordHub/actions/runs/49286212531)中，旧版 ZIP 客户端已联网发现从 `alpha.0` 到 `alpha.1` 的更新。此次未实测 NSIS 覆盖升级及失败恢复。
