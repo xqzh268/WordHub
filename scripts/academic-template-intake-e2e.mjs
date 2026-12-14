@@ -273,6 +273,7 @@ try {
     "setting.md",
     "terminology.md",
     "style.md",
+    "evidence-ledger.md",
     "writing-plan.json",
   ]) {
     const content = await readFile(

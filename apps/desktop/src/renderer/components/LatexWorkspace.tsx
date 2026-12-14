@@ -5,6 +5,7 @@ import type {
 import { FileCode2, FileImage, Pin } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
+import { refreshAfterAgentWrite } from "../state/latex-source";
 import { LatexCompilePanel } from "./LatexCompilePanel";
 import { LatexPdfPreview } from "./LatexPdfPreview";
 import { LatexSourceEditor } from "./LatexSourceEditor";
@@ -93,6 +94,27 @@ export function LatexWorkspace({ projectId }: { projectId: string }) {
       request.current = null;
     };
   }, [refresh]);
+
+  useEffect(
+    () =>
+      window.wordhub?.subscribe((event) => {
+        if (event.type !== "run.event") return;
+        const message = event.payload as {
+          type?: string;
+          format?: string;
+          projectId?: string;
+          path?: string;
+        };
+        if (
+          message.type === "file.updated" &&
+          message.format === "latex" &&
+          message.projectId === projectId &&
+          typeof message.path === "string"
+        )
+          refreshAfterAgentWrite(projectId, message.path);
+      }),
+    [projectId],
+  );
 
   const mainFile = files?.files.find(
     (file) => file.path === files.mainFile,

@@ -92,6 +92,7 @@ export type WorkspaceCommand =
   | "latex.setTrust"
   | "latex.compile"
   | "latex.readPdf"
+  | "latex.exportPdf"
   | "latex.syncSourceToPdf"
   | "latex.syncPdfToSource"
   | "latex.abort"
@@ -710,6 +711,7 @@ export interface CommandPayloads {
     onlyCached?: boolean;
   };
   "latex.readPdf": { projectId: string };
+  "latex.exportPdf": { projectId: string; revision: string };
   "latex.syncSourceToPdf": {
     projectId: string;
     mainFile: string;
@@ -950,6 +952,7 @@ export interface CommandResults {
   "latex.setTrust": LatexTrustPayload;
   "latex.compile": LatexCompileResultPayload;
   "latex.readPdf": LatexPdfPreviewPayload;
+  "latex.exportPdf": { canceled: boolean; path?: string };
   "latex.syncSourceToPdf": LatexSyncSourceToPdfPayload | null;
   "latex.syncPdfToSource": LatexSyncPdfToSourcePayload | null;
   "latex.abort": { aborted: boolean };

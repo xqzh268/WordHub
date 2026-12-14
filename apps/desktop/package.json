@@ -1,6 +1,6 @@
 {
   "name": "@wordhub/desktop",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "type": "module",
   "dependencies": {
@@ -8,9 +8,9 @@
     "@codemirror/legacy-modes": "^6.5.5",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
-    "@wordhub/academic": "0.1.0-alpha.0",
-    "@wordhub/contracts": "0.1.0-alpha.0",
-    "@wordhub/novel": "0.1.0-alpha.0",
+    "@wordhub/academic": "0.1.0-alpha.1",
+    "@wordhub/contracts": "0.1.0-alpha.1",
+    "@wordhub/novel": "0.1.0-alpha.1",
     "codemirror": "^6.0.2",
     "lucide-react": "^1.50.0",
     "motion": "^14.0.0",

@@ -58,6 +58,18 @@ function readDocument(file: LatexFileContentPayload, version: number) {
   } satisfies SourceDocument;
 }
 
+export function useUnsavedLatex(projectId: string) {
+  return useSourceBuffers((buffers) =>
+    Array.from(buffers).some(
+      ([key, buffer]) =>
+        key.startsWith("[" + JSON.stringify(projectId) + ",") &&
+        (isSourceDirty(buffer) ||
+          buffer.operation === "saving" ||
+          buffer.conflict),
+    ),
+  );
+}
+
 export function useSourceBuffer(key: string) {
   return useSourceBuffers((buffers) => buffers.get(key));
 }
@@ -89,6 +101,18 @@ export async function loadSource(key: string, projectId: string, path: string) {
   } catch (cause) {
     updateBuffer(key, { ...current, error: cleanIpcError(cause) });
   }
+}
+
+export function refreshAfterAgentWrite(projectId: string, path: string) {
+  const key = JSON.stringify([projectId, path]);
+  if (!openSources.has(key)) return;
+  const current = useSourceBuffers.getState().get(key);
+  if (!current?.document || current.operation) return;
+  if (isSourceDirty(current)) {
+    updateBuffer(key, { ...current, conflict: true });
+    return;
+  }
+  void loadSource(key, projectId, path);
 }
 
 export function editSource(key: string, text: string) {

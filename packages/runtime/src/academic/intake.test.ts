@@ -204,7 +204,7 @@ describe("学术分层纲领问答", () => {
         readFile(path.join(repo, ".wordhub", "bible", "outline.md"), "utf8"),
       ).rejects.toMatchObject({ code: "ENOENT" });
 
-      // 确认后写入 4 份设定文档 + writing-plan.json，且自动带入代码仓与模板骨架
+      // 确认后写入设定文档和证据台账 + writing-plan.json
       await service.confirm({
         projectId: project.id,
         sessionId: project.sessionId,
@@ -413,7 +413,7 @@ describe("学术分层纲领问答", () => {
     }
   });
 
-  it("generateAcademicDraft 在模型输出缺少分隔行时自动重试并在第二次成功返回 4 份文档", async () => {
+  it("generateAcademicDraft 重试成功后兼容旧版四份文档并补齐证据台账", async () => {
     const faux = fauxProvider({
       provider: "deepseek",
       models: [{ id: "deepseek-v4-pro", reasoning: true }],
@@ -484,6 +484,7 @@ describe("学术分层纲领问答", () => {
       "setting.md",
       "terminology.md",
       "style.md",
+      "evidence-ledger.md",
     ]);
     expect(out.documents["outline.md"]).toContain("第一章 绪论");
     expect(out.documents["setting.md"]).toContain("OOXML 保样式填充引擎");

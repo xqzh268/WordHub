@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import { listLatexFiles } from "./files.js";
 import type {
   LatexCompileStatusPayload,
   LatexPdfPreviewPayload,
@@ -31,6 +32,7 @@ const FAILURE_STATUSES = new Set<LatexCompileStatusPayload>([
 ]);
 
 interface PreviewMetadata {
+  inputs?: string;
   version: 1;
   projectRoot: string;
   mainFile: string;
@@ -75,6 +77,18 @@ function isMetadata(value: unknown): value is PreviewMetadata {
     (metadata.lastFailure === undefined ||
       FAILURE_STATUSES.has(metadata.lastFailure))
   );
+}
+
+export async function latexInputFingerprint(folder: string) {
+  const { files, mainFile } = await listLatexFiles(folder);
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        mainFile,
+        files.map((file) => [file.path, file.size, file.mtimeMs]),
+      ]),
+    )
+    .digest("hex");
 }
 
 export function createLatexPdfPreviewStore(storageRoot: string) {
@@ -210,6 +224,7 @@ export function createLatexPdfPreviewStore(storageRoot: string) {
       projectFolder: string,
       mainFile: string,
       candidatePath: string,
+      inputs?: string,
     ): Promise<boolean> {
       return serialize(async () => {
         let createdArtifact: string | undefined;
@@ -253,6 +268,7 @@ export function createLatexPdfPreviewStore(storageRoot: string) {
             mainFile: mainFile.replaceAll("\\", "/"),
             revision,
             compiledAt: new Date().toISOString(),
+            inputs: inputs ?? (await latexInputFingerprint(projectFolder)),
             stale: false,
           };
           await writeMetadata(directory, metadata);
@@ -298,6 +314,21 @@ export function createLatexPdfPreviewStore(storageRoot: string) {
       });
     },
 
+    markDirty(projectId: string, projectFolder: string): Promise<void> {
+      return serialize(async () => {
+        const directory = directoryFor(projectId);
+        const metadata = await readMetadata(directory);
+        if (!metadata) return;
+        try {
+          if (!samePath(metadata.projectRoot, await realpath(projectFolder)))
+            return;
+          await writeMetadata(directory, { ...metadata, stale: true });
+        } catch {
+          // Keep the last artifact readable if status metadata cannot be updated.
+        }
+      });
+    },
+
     async read(
       projectId: string,
       projectFolder: string,
@@ -320,7 +351,9 @@ export function createLatexPdfPreviewStore(storageRoot: string) {
           mainFile: metadata.mainFile,
           revision: metadata.revision,
           compiledAt: metadata.compiledAt,
-          stale: metadata.stale,
+          stale:
+            metadata.stale ||
+            metadata.inputs !== (await latexInputFingerprint(projectFolder)),
           ...(metadata.lastFailure
             ? { lastFailure: metadata.lastFailure }
             : {}),

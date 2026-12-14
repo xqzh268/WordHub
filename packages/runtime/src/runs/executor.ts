@@ -155,6 +155,46 @@ export function createRunExecutor(options: ExecutorOptions) {
         { stopReason: "toolUse" },
       );
     const fullText = context.messages.map(textOfMessage).join("\n");
+    if (fullText.includes("【求和流程自检】") && names.includes("latex_read")) {
+      const results = context.messages.filter((m) => m.role === "toolResult");
+      const section = "chapters/example.tex";
+      const call = (tool: string, args: Record<string, string>) =>
+        fauxAssistantMessage(fauxToolCall(tool, args), {
+          stopReason: "toolUse",
+        });
+      const done = (message: string) =>
+        fauxAssistantMessage(message, { stopReason: "stop" });
+      if (results.some((m) => m.isError)) return done("自检工具调用未成功。");
+      if (fullText.includes("任务角色：research")) {
+        if (!results.length) return call("workspace_read", { path: "sum.js" });
+        if (results.length === 1)
+          return call("workspace_read", { path: "result.csv" });
+        return done(
+          fullText.includes("a + b") && fullText.includes("2,3,5")
+            ? "已核对 sum.js 与 result.csv，输入 2 和 3，实测为 5。"
+            : "缺少求和依据",
+        );
+      }
+      if (!results.length) return call("latex_read", { path: section });
+      if (
+        names.includes("latex_write") &&
+        fullText.includes("任务角色：write") &&
+        results.length === 1 &&
+        fullText.includes("实测为 5")
+      ) {
+        const hash = /sha256:[0-9a-f]{64}/u.exec(
+          textOfMessage(results[0]),
+        )?.[0];
+        if (!hash) return done("缺少章节哈希");
+        return call("latex_write", {
+          path: section,
+          expectedHash: hash,
+          content:
+            "\\section{整数求和验证}\n根据程序 sum.js 与记录 result.csv，输入 $2$ 和 $3$ 时，实测结果为 $5$。\n",
+        });
+      }
+      return done("已检查求和示例正文。");
+    }
     const academicDirMatch = /受控文稿目录：([^\s/]+(?:\/[^\s/]+)*)\//u.exec(
       fullText,
     );
@@ -262,7 +302,12 @@ export function createRunExecutor(options: ExecutorOptions) {
     return project;
   };
   const { resolveAgent, buildRunContext, createAgentTools, appendRunEvent } =
-    createRunSupport({ post, modelSettings, runContexts });
+    createRunSupport({
+      post,
+      modelSettings,
+      runContexts,
+      markLatexDirty: latex.sourceChanged,
+    });
   const resolveDraftModel = async (
     projectPath: string,
     mode?: "live" | "mock",

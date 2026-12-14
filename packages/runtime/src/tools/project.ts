@@ -44,6 +44,7 @@ export function projectTools(input: {
   projectKind?: ProjectKind;
   documentDir?: string;
   academicMounts?: readonly AcademicMount[];
+  markLatexDirty?: (projectId: string) => Promise<void>;
   /** 写手/编辑节点的目标章路径，由协调器从用户请求确定。 */
   expectedChapterPath?: string;
   event: (type: string, payload: Record<string, unknown>) => string;
@@ -60,6 +61,68 @@ export function projectTools(input: {
     input.projectPath,
     { allowBible: true },
   );
+  const readLatex = async (relativePath: string) => {
+    if (projectKind !== "academic")
+      throw new Error("LaTeX 源码工具仅适用于学术项目");
+    const normalized = relativePath.replaceAll("\\", "/");
+    if (
+      !/\.tex$/iu.test(normalized) ||
+      normalized
+        .split("/")
+        .some((part) =>
+          ["node_modules", ".wordhub"].includes(part.toLowerCase()),
+        )
+    )
+      throw new Error("学术 Agent 只能读取项目内的 .tex 正文文件");
+    const target = await safeProjectTarget(input.projectPath, normalized, true);
+    const data = await readFile(target);
+    if (data.byteLength > 5 * 1024 * 1024)
+      throw new Error("LaTeX 文件超过 5 MB，暂不支持 Agent 读取");
+    return {
+      path: normalized,
+      content: data.toString("utf8"),
+      contentHash: contentHash(data),
+    };
+  };
+  const writeLatex = async (value: {
+    path: string;
+    content: string;
+    expectedHash: string | null;
+  }) => {
+    if (projectKind !== "academic")
+      throw new Error("LaTeX 源码工具仅适用于学术项目");
+    const normalized = value.path.replaceAll("\\", "/");
+    if (
+      !/^chapters\/.+\.tex$/iu.test(normalized) ||
+      normalized
+        .split("/")
+        .some((part) =>
+          ["node_modules", ".wordhub"].includes(part.toLowerCase()),
+        )
+    )
+      throw new Error("学术 Agent 只能写入项目内的 .tex 正文文件");
+    await safeProjectTarget(input.projectPath, normalized, true);
+    const saved = await writer.writeText({
+      relativePath: normalized,
+      content: value.content,
+      expectedHash: value.expectedHash as Hash,
+      conflictPolicy: "reject",
+      contentType: "text/plain",
+      approvedByEventId: input.approved.get(value.path),
+      sessionId: input.sessionId,
+      runId: input.runId,
+      author,
+    });
+    await input.markLatexDirty?.(input.projectId);
+    input.event("file.updated", {
+      projectId: input.projectId,
+      path: normalized,
+      revisionId: saved.revision.id,
+      content: value.content,
+      format: "latex",
+    });
+    return { contentHash: saved.contentHash, path: normalized };
+  };
   const author: Actor = {
     type: "agent",
     id: input.agent.name,
@@ -204,6 +267,8 @@ export function projectTools(input: {
         ),
       ...(projectKind === "academic"
         ? {
+            readLatex,
+            writeLatex,
             workspaceTree: async (value) =>
               listWorkspaceTree(
                 input.projectPath,
@@ -313,8 +378,13 @@ export function projectTools(input: {
         return { threadId: value.threadId, round };
       },
       factPropose: async (value) => {
-        const chapter = normalizeChapterPath(value.chapter);
-        if (!chapter.startsWith(documentPrefix))
+        const latexChapter =
+          projectKind === "academic" &&
+          /^chapters\/.+\.tex$/iu.test(value.chapter.replaceAll("\\", "/"));
+        const chapter = latexChapter
+          ? value.chapter.replaceAll("\\", "/")
+          : normalizeChapterPath(value.chapter);
+        if (!chapter.startsWith(documentPrefix) && !latexChapter)
           throw new Error(`事实的出处必须是 ${documentPrefix} 下的文稿文件。`);
         const isRelation = value.kind === "relation";
         const object = value.object?.trim();
@@ -360,8 +430,13 @@ export function projectTools(input: {
         return { factId };
       },
       chapterSummarize: async (value) => {
-        const chapter = normalizeChapterPath(value.chapter);
-        if (!chapter.startsWith(documentPrefix))
+        const latexChapter =
+          projectKind === "academic" &&
+          /^chapters\/.+\.tex$/iu.test(value.chapter.replaceAll("\\", "/"));
+        const chapter = latexChapter
+          ? value.chapter.replaceAll("\\", "/")
+          : normalizeChapterPath(value.chapter);
+        if (!chapter.startsWith(documentPrefix) && !latexChapter)
           throw new Error(`摘要的章节必须是 ${documentPrefix} 下的文件。`);
         input.event("chapter.summary", { chapter, text: value.summary });
         return { chapter };

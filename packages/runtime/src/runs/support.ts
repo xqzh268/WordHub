@@ -19,6 +19,7 @@ type SupportDeps = {
   post: (message: Record<string, unknown>) => void;
   modelSettings: ModelSettings;
   runContexts: Map<string, { taskId?: string }>;
+  markLatexDirty?: (projectId: string) => Promise<void>;
 };
 
 export function expectedChapterPathForRequest(
@@ -124,6 +125,7 @@ export function createRunSupport(deps: SupportDeps) {
       projectKind,
       documentDir,
       academicMounts: academicConfig?.mounts,
+      markLatexDirty: deps.markLatexDirty,
       expectedChapterPath: expectedChapterPathForRequest(
         request,
         definition,

@@ -227,7 +227,11 @@ export function createRunHost(
         );
       }
       if (event.type === "tool_finished") {
-        if (event.toolName === "doc.write" && event.ok)
+        if (
+          (event.toolName === "doc.write" ||
+            event.toolName === "latex.write") &&
+          event.ok
+        )
           state.hasCommittedWrite = true;
         deps.appendRunEvent(
           deps.store,

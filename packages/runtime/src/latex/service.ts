@@ -25,7 +25,10 @@ import {
   setLatexMainFile,
   writeLatexFile,
 } from "./files.js";
-import { createLatexPdfPreviewStore } from "./pdf-preview.js";
+import {
+  createLatexPdfPreviewStore,
+  latexInputFingerprint,
+} from "./pdf-preview.js";
 import { findOutsidePaths } from "./sanitize.js";
 import {
   mapPdfToSource,
@@ -224,11 +227,17 @@ export function createLatexService(deps: LatexServiceDeps) {
     },
     async writeFile(request: CommandPayloads["latex.writeFile"]) {
       const folder = deps.projectFolder(request.projectId);
-      return writeLatexFile(
+      const result = await writeLatexFile(
         folder,
         await deps.projectStore(request.projectId),
         request,
       );
+      if (result.status === "saved")
+        await pdfPreviews.markDirty(request.projectId, folder);
+      return result;
+    },
+    async sourceChanged(projectId: string): Promise<void> {
+      await pdfPreviews.markDirty(projectId, deps.projectFolder(projectId));
     },
     async setMainFile(projectId: string, mainFile: string) {
       const folder = deps.projectFolder(projectId);
@@ -331,6 +340,7 @@ export function createLatexService(deps: LatexServiceDeps) {
                 },
               })) as unknown as typeof spawn)
           : undefined;
+        const inputs = await latexInputFingerprint(folder);
         const result = await compile({
           projectRoot,
           mainFile: request.mainFile,
@@ -350,6 +360,7 @@ export function createLatexService(deps: LatexServiceDeps) {
             folder,
             request.mainFile,
             result.pdfPath,
+            inputs,
           ))
         )
           return payload;

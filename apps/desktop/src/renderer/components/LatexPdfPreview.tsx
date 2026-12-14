@@ -28,6 +28,8 @@ import { cleanIpcError } from "../lib/errors";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
+import { useUnsavedLatex } from "../state/latex-source";
+
 export function LatexPdfPreview({
   projectId,
   mainFile,
@@ -46,6 +48,8 @@ export function LatexPdfPreview({
   const [artifact, setArtifact] = useState<LatexPdfPreviewPayload | null>(null);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string>();
   const [pageCount, setPageCount] = useState(0);
   const [pageNumber, setPageNumber] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -271,6 +275,12 @@ export function LatexPdfPreview({
         : artifact?.status === "unavailable"
           ? artifact.message
           : "编译成功后将显示 PDF";
+  const unsaved = useUnsavedLatex(projectId);
+  const exportable =
+    artifact?.status === "ready" &&
+    !artifact.stale &&
+    !unsaved &&
+    artifact.mainFile === mainFile;
 
   return (
     <section
@@ -286,18 +296,54 @@ export function LatexPdfPreview({
     >
       <header className="latex-pdf-head">
         <strong>PDF 预览</strong>
-        <button
-          className="btn btn-icon"
-          type="button"
-          aria-label="刷新 PDF"
-          title="刷新 PDF"
-          disabled={loading}
-          onClick={() => void refresh()}
-          data-testid="latex-pdf-refresh"
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-        </button>
+        <div className="latex-pdf-head-actions">
+          <button
+            className="btn"
+            type="button"
+            disabled={loading || exporting || !exportable}
+            title={
+              exportable
+                ? "导出当前 PDF"
+                : "请先保存全部源码并重新编译当前主文件"
+            }
+            onClick={() => {
+              if (!exportable) return;
+              setExporting(true);
+              setExportNotice(undefined);
+              void window.wordhub
+                .invoke("latex.exportPdf", {
+                  projectId,
+                  revision: artifact.revision,
+                })
+                .then((result) => {
+                  if (!result.canceled)
+                    setExportNotice(`PDF 已导出：${result.path}`);
+                })
+                .catch((cause: unknown) => setError(cleanIpcError(cause)))
+                .finally(() => setExporting(false));
+            }}
+            data-testid="latex-export-pdf"
+          >
+            {exporting ? "导出中…" : "导出 PDF"}
+          </button>
+          <button
+            className="btn btn-icon"
+            type="button"
+            aria-label="刷新 PDF"
+            title="刷新 PDF"
+            disabled={loading}
+            onClick={() => void refresh()}
+            data-testid="latex-pdf-refresh"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+          </button>
+        </div>
       </header>
+      {exportNotice && (
+        <p className="latex-pdf-export-notice" role="status">
+          {exportNotice}
+        </p>
+      )}
       <div className="latex-pdf-toolbar" aria-label="PDF 控件">
         <button
           className="btn btn-icon"

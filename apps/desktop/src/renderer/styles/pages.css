@@ -295,6 +295,8 @@ button.latex-diagnostic .latex-diagnostic-location { color: var(--accent-ink); t
 .academic-workspace-inner > .coming-icon { display: inline-flex; }
 .latex-pdf-preview { display: flex; min-width: 0; min-height: 520px; flex-direction: column; margin-top: 20px; overflow: hidden; text-align: left; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
 .latex-pdf-head { display: flex; min-height: 46px; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.latex-pdf-head-actions { display: flex; align-items: center; gap: 6px; }
+.latex-pdf-export-notice { margin: 0; padding: 6px 12px; color: var(--ink-2); font-size: 11px; }
 .latex-pdf-toolbar { display: flex; min-height: 40px; align-items: center; gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
 .latex-pdf-toolbar .btn { width: 28px; height: 28px; padding: 0; }
 .latex-pdf-toolbar-spacer { flex: 1; }

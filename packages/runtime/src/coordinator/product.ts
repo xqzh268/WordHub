@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { ProjectKind } from "@wordhub/contracts";
 import { createId, type WordHubStore } from "@wordhub/store";
 import { loadAcademicConfig } from "../academic/config.js";
+import { listLatexFiles, readLatexFile } from "../latex/files.js";
 import { isAcademicIntakePrompt } from "../academic/intake.js";
 import type { RunRequest, AppendRunEvent } from "../runs/run-types.js";
 import type { ProjectService } from "../projects/service.js";
@@ -220,9 +221,38 @@ export function createWorkflowService(deps: {
     if (direct) return chapters.find((chapter) => chapter.path === direct);
     const token = chapterNumberTokenInText(request.prompt, "章回节");
     const number = token ? parseChapterNumber(token) : undefined;
+    const markdownTarget =
+      number === undefined
+        ? undefined
+        : chapters.find((chapter) => chapter.number === number);
+    if (markdownTarget || chapters.length > 0 || !request.projectPath)
+      return markdownTarget;
+    const latexChapters = (await listLatexFiles(request.projectPath)).files
+      .map((file) => {
+        const match = /^chapters\/(\d+)[-_].+\.tex$/iu.exec(file.path);
+        return match?.[1]
+          ? {
+              path: file.path,
+              number: parseChapterNumber(match[1]),
+              format: "latex" as const,
+            }
+          : undefined;
+      })
+      .filter(
+        (
+          file,
+        ): file is {
+          path: string;
+          number: number;
+          format: "latex";
+        } => file?.number !== undefined,
+      );
+    const directTex = /chapters\/[\w.-]+\.tex/iu.exec(request.prompt)?.[0];
+    if (directTex)
+      return latexChapters.find((chapter) => chapter.path === directTex);
     return number === undefined
       ? undefined
-      : chapters.find((chapter) => chapter.number === number);
+      : latexChapters.find((chapter) => chapter.number === number);
   };
   /** 史官/记录员成功后记下“定稿”：路径与当时的内容哈希，之后可判断定稿后是否又改过。 */
   const recordFinalization = async (
@@ -232,11 +262,10 @@ export function createWorkflowService(deps: {
   ) => {
     const target = await finalizeTarget(request, documentDir);
     if (!target) return;
-    const { contentHash } = await readChapter(
-      request.projectPath!,
-      target.path,
-      documentDir,
-    );
+    const contentHash = !("format" in target)
+      ? (await readChapter(request.projectPath!, target.path, documentDir))
+          .contentHash
+      : (await readLatexFile(request.projectPath!, target.path)).contentHash;
     deps.append(
       store,
       request,
@@ -461,6 +490,14 @@ export function createWorkflowService(deps: {
     const documentDir = request.projectPath
       ? await resolveDocumentDir(request.projectPath, kind)
       : CHAPTER_DIRECTORY;
+    const latexProject =
+      isAcademic && request.projectPath
+        ? (
+            await listLatexFiles(request.projectPath).catch(() => ({
+              files: [],
+            }))
+          ).files.some((file) => /^chapters\/.+\.tex$/iu.test(file.path))
+        : false;
     try {
       while (!stopped.has(request.runId)) {
         const tasks = store.listTasks(request.runId);
@@ -604,7 +641,10 @@ export function createWorkflowService(deps: {
                 ? (await finalizeTarget(request, documentDir))?.path
                 : undefined;
             const observerRole = isAcademic ? "记录员" : "史官";
-            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再用doc.write写回同一路径。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物：${JSON.stringify(outputs)}\n文稿路径以doc.read读取${documentDir}目录清单为准，沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
+            const latexInstructions = latexProject
+              ? "本学术项目使用 LaTeX：用 workspace.tree 定位章节文件，用 latex.read 获取当前正文和哈希；只允许修改 chapters/ 下的 .tex 正文，使用 latex.write 提交且等待用户审批。不得修改 main.tex、ustcsetup.tex、.bib、.cls、.sty 或其他文件。"
+              : "";
+            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${latexInstructions}${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。代码/实验依据要注明版本、环境、命令、输入与结果，缺项标为未知。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write或latex.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再使用匹配格式的受控写入工具写回同一路径并等待审批。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物：${JSON.stringify(outputs)}\n文稿路径以doc.read读取${documentDir}目录清单为准；LaTeX 章节路径以 workspace.tree 和 latex.read 返回为准。沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
             try {
               await deps.run({
                 ...request,

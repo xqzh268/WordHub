@@ -13,6 +13,7 @@ import { exportChapters } from "../export/run.js";
 import { builtinModelConfig, ModelSettings } from "../models/settings.js";
 import { ProjectService } from "../projects/service.js";
 import { verifyCitations } from "../tools/citations.js";
+import { PermissionGuard } from "../tools/permissions.js";
 import { saveAcademicConfig } from "./config.js";
 
 const roots: string[] = [];
@@ -250,8 +251,27 @@ describe("ModelSettings 与学术角色/目录隔离", () => {
       agentId: "researcher",
       projectPath: academicFolder,
     });
-    expect(writer.definition?.writeScopes).toEqual(["docs/thesis/**"]);
-    expect(editor.definition?.writeScopes).toEqual(["docs/thesis/**"]);
+    for (const { definition } of [writer, editor]) {
+      expect(definition?.writeScopes).toEqual([
+        "docs/thesis/**",
+        "chapters/**/*.tex",
+      ]);
+      if (!definition) throw new Error("缺少学术角色");
+      const guard = new PermissionGuard();
+      expect(guard.requiresApproval(definition, "latex.write")).toBe(true);
+      for (const file of ["chapters/demo.tex", "chapters/附录/一.tex"]) {
+        guard.assert(definition, "latex.write", file);
+        expect(() => guard.assert(definition, "doc.write", file)).toThrow();
+      }
+      for (const file of [
+        "main.tex",
+        "docs/thesis/main.tex",
+        "chapters/../main.tex",
+        "chapters/a.md",
+      ]) {
+        expect(() => guard.assert(definition, "latex.write", file)).toThrow();
+      }
+    }
     expect(researcher.definition?.write).toBe("none");
   });
 });

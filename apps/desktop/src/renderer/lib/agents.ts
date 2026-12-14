@@ -176,6 +176,8 @@ const TOOL_LABELS: Record<string, string> = {
   "workspace.tree": "浏览工作区目录",
   "workspace.search": "检索工作区代码与资料",
   "workspace.read": "只读查看工作区文件",
+  "latex.read": "读取 LaTeX 源码",
+  "latex.write": "修改 LaTeX 正文（需审批）",
 };
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name;
 

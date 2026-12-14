@@ -172,6 +172,7 @@ export function handleIntake(
                   "outline.md": "大纲",
                   "setting.md": "研究设定",
                   "terminology.md": "术语与符号表",
+                  "evidence-ledger.md": "论断与证据台账",
                   "style.md": "写作规范",
                 }
               : {

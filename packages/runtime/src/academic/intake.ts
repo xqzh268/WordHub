@@ -44,6 +44,7 @@ export const ACADEMIC_DRAFT_FILES = [
   { file: "setting.md", title: "研究设定" },
   { file: "terminology.md", title: "术语与符号表" },
   { file: "style.md", title: "写作规范" },
+  { file: "evidence-ledger.md", title: "论断与证据台账" },
 ] as const;
 
 export type AcademicIntakeContext = {
@@ -310,7 +311,7 @@ export function replayAcademicIntake(
 
 const DRAFT_SYSTEM_PROMPT = `你是文枢的学术「纲领」Agent，负责根据作者的研究立项回答、代码仓扫描结果与已绑定 Word 模板骨架，整理一套可直接指导后续科研写作的设定文档。
 
-严格输出四份 Markdown 文档，必须使用以下分隔行且分隔行单独成行，不要输出其他闲聊前言或总结：
+严格输出五份 Markdown 文档，必须使用以下分隔行且分隔行单独成行，不要输出其他闲聊前言或总结：
 
 =====FILE: outline.md=====
 （大纲）
@@ -320,12 +321,15 @@ const DRAFT_SYSTEM_PROMPT = `你是文枢的学术「纲领」Agent，负责根�
 （术语与符号表）
 =====FILE: style.md=====
 （写作规范）
+=====FILE: evidence-ledger.md=====
+（论断与证据台账）
 
 各文档要求：
 1. outline.md「大纲」：题目与场景定位；研究主线与章节结构（若提供了 Word 模板章节骨架，章级标题优先与模板骨架保持一致）；每章/节需写清写作目标、核心论点、所需代码/实验/文献证据来源（使用真实路径如 src/... 或 mount:<id>/...，缺少时写明 [待补数据]）。
 2. setting.md「研究设定」：研究背景与核心问题；方法架构、技术方案/算法原理与关键模块（结合代码仓中真实存在的文件与结构，禁止编造未看到的文件）；实验评估方案、基线对比与未补全数据边界。
 3. terminology.md「术语与符号表」：核心中文术语与英文全称/缩写对照；数学符号定义与单位；若为发明专利需写明权利要求与说明书统一技术特征词。
 4. style.md「写作规范」：对应学术场景（学位论文/期刊论文/专利/基金）的语体要求、引用与标注规范、待补数据占位标记约定（如 [待补数据：...]、[待补引用：...]），以及导出模板契合要点。
+5. evidence-ledger.md「论断与证据台账」：先建立表格字段：论断编号、拟写论断、证据类型、来源根目录与相对路径、行号/记录号、仓库提交或数据版本、运行环境、命令与输入、结果及单位、状态、计划放入的章节/图表。只能填入扫描中确实读取到的内容，其他字段写「待采集」，严禁臆造实验结果。
 
 原则：
 - 作者未填项可做合理建议并在条目末尾标注「（建议）」，不得编造实验数值或不存在的代码功能。
@@ -376,7 +380,7 @@ export function buildAcademicDraftUserPrompt(input: {
       input.context.templateSummary.trim(),
     );
   }
-  sections.push("", "请按规定格式输出四份设定文档。");
+  sections.push("", "请按规定格式输出五份设定文档。");
   return sections.join("\n");
 }
 
@@ -393,14 +397,27 @@ export function parseAcademicDraft(text: string): Record<string, string> {
     documents[name] = text.slice(start, end).trim();
   });
   const missing = ACADEMIC_DRAFT_FILES.filter(
-    ({ file }) => (documents[file]?.length ?? 0) < 40,
+    ({ file }) =>
+      file !== "evidence-ledger.md" && (documents[file]?.length ?? 0) < 40,
   ).map(({ file }) => file);
   if (missing.length) {
     throw new Error(`学术纲领输出缺少或过短的文档：${missing.join("、")}`);
   }
-  return Object.fromEntries(
+  const parsed = Object.fromEntries(
     ACADEMIC_DRAFT_FILES.map(({ file }) => [file, documents[file] as string]),
   );
+  if ((parsed["evidence-ledger.md"]?.length ?? 0) < 40) {
+    parsed["evidence-ledger.md"] = [
+      "# 论断与证据台账",
+      "",
+      "| 编号 | 拟写论断 | 证据类型 | 来源路径与行号 | 版本 | 环境/命令/输入 | 结果及单位 | 状态 | 论文位置 |",
+      "|---|---|---|---|---|---|---|---|---|",
+      "| C-001 | 待研究者确认 | 待采集 | 待采集 | 待采集 | 待采集 | 待采集 | 待验证 | 待分配 |",
+      "",
+      "不得把源码描述当作实测结果。",
+    ].join("\n");
+  }
+  return parsed;
 }
 
 export async function generateAcademicDraft(options: {
@@ -532,6 +549,18 @@ export function academicTemplateDocuments(
       "## 实证与引用约束",
       "- 严禁编造实验指标、代码逻辑或参考文献；缺少实测数据时标注 `[待补数据：...]` 或 `[待补引用：...]`。",
       "- 所有文稿写入严格限制在受控文稿目录内，绝不修改代码仓源码或外部只读挂载目录。",
+    ].join("\n"),
+    "evidence-ledger.md": [
+      "# 论断与证据台账",
+      "",
+      "| 编号 | 拟写论断 | 证据类型 | 来源根目录与相对路径 | 行号/记录号 | 仓库提交或数据版本 | 环境、命令与输入 | 结果及单位 | 状态 | 论文位置 |",
+      "|---|---|---|---|---|---|---|---|---|---|",
+      "| C-001 | （待纲领 Agent 根据作者确认的研究问题提出） | 待采集 | 待采集 | 待采集 | 待采集 | 待采集 | 待采集 | 待验证 | 待分配 |",
+      "",
+      "已有材料：",
+      val("evidenceSources"),
+      "",
+      "规则：源码能证明已实现的功能，不能单独证明性能或实验效果。实验结果须保留版本、环境、命令、输入与原始结果。缺少来源或条件时保持待验证状态。",
     ].join("\n"),
   };
 }

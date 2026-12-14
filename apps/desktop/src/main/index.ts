@@ -174,6 +174,7 @@ const LATEX_COMMANDS: ReadonlySet<WorkspaceCommand> = new Set([
   "latex.setTrust",
   "latex.compile",
   "latex.readPdf",
+  "latex.exportPdf",
   "latex.syncSourceToPdf",
   "latex.syncPdfToSource",
   "latex.abort",
@@ -759,6 +760,79 @@ function registerIpc(): void {
             payload.projectId !== projectId)
         )
           throw new Error("只能读取当前活动项目的 PDF 预览");
+        if (command === "latex.exportPdf") {
+          if (
+            typeof payload.projectId !== "string" ||
+            payload.projectId !== projectId
+          )
+            throw new Error("只能导出当前活动项目的 PDF");
+          const preview = await worker.request<CommandResults["latex.readPdf"]>(
+            { type: "latex.readPdf", projectId: payload.projectId },
+          );
+          if (preview.status !== "ready")
+            throw new Error(
+              preview.status === "unavailable"
+                ? preview.message
+                : "LaTeX 项目尚无可导出的 PDF",
+            );
+          if (preview.stale || payload.revision !== preview.revision)
+            throw new Error("当前 PDF 对应的源码已变化，请重新编译后再导出");
+          const choice = await dialog.showSaveDialog({
+            title: "导出论文 PDF",
+            defaultPath: `${path.basename(preview.mainFile, path.extname(preview.mainFile))}.pdf`,
+            filters: [{ name: "PDF 文档", extensions: ["pdf"] }],
+          });
+          if (choice.canceled || !choice.filePath)
+            return { canceled: true } as CommandResults["latex.exportPdf"];
+          const outputPath =
+            path.extname(choice.filePath).toLowerCase() === ".pdf"
+              ? choice.filePath
+              : `${choice.filePath}.pdf`;
+          const config = await worker.request<
+            CommandResults["academic.getConfig"]
+          >({ type: "academic.getConfig", projectId: payload.projectId });
+          const parent = await fs.realpath(path.dirname(outputPath));
+          for (const mount of config.mounts) {
+            const relative = path.relative(
+              await fs.realpath(mount.path).catch(() => mount.path),
+              parent,
+            );
+            if (
+              !path.isAbsolute(relative) &&
+              relative !== ".." &&
+              !relative.startsWith(".." + path.sep)
+            )
+              throw new Error("不能导出到只读挂载目录");
+          }
+          const current = await worker.request<CommandResults["latex.readPdf"]>(
+            { type: "latex.readPdf", projectId: payload.projectId },
+          );
+          const files = await worker.request<CommandResults["latex.files"]>({
+            type: "latex.files",
+            projectId: payload.projectId,
+          });
+          if (
+            projectId !== payload.projectId ||
+            current.status !== "ready" ||
+            current.stale ||
+            current.revision !== preview.revision ||
+            files.mainFile !== preview.mainFile
+          )
+            throw new Error("项目或源码已变化，请重新编译后导出");
+          const temporaryPath = `${outputPath}.${Date.now()}.tmp`;
+          await fs.writeFile(temporaryPath, Buffer.from(current.data), {
+            flag: "wx",
+          });
+          try {
+            await fs.rename(temporaryPath, outputPath);
+          } finally {
+            await fs.rm(temporaryPath, { force: true });
+          }
+          return {
+            canceled: false,
+            path: outputPath,
+          } as CommandResults["latex.exportPdf"];
+        }
         // 项目 ID 以外的信息（文件夹、信任状态）全部由后台进程自己查，渲染端不能指定。
         return await worker.request({
           type: command,

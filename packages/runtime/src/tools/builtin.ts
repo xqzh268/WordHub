@@ -110,6 +110,16 @@ export type BuiltinToolRuntime = {
     startLine?: number;
     endLine?: number;
   }): Promise<unknown>;
+  readLatex?(path: string): Promise<{
+    path: string;
+    content: string;
+    contentHash: string;
+  }>;
+  writeLatex?(input: {
+    path: string;
+    content: string;
+    expectedHash: string | null;
+  }): Promise<{ contentHash: string }>;
   questionAsk?(input: {
     target: string;
     question: string;
@@ -126,6 +136,14 @@ const writeParameters = Type.Object({
   expectedHash: Type.Optional(
     Type.String({ pattern: "^sha256:[a-f0-9]{64}$" }),
   ),
+});
+const latexWriteParameters = Type.Object({
+  path: Type.String({ minLength: 1, maxLength: 500 }),
+  content: Type.String({ maxLength: 2_000_000 }),
+  expectedHash: Type.Union([
+    Type.String({ pattern: "^sha256:[a-f0-9]{64}$" }),
+    Type.Null(),
+  ]),
 });
 const searchParameters = Type.Object({
   query: Type.String({ minLength: 1, maxLength: 200 }),
@@ -639,6 +657,50 @@ export function createBuiltinTools(
       return textResult(`${header}\n${result.numberedContent ?? ""}`, result);
     },
   };
+  const latexRead: AgentTool<typeof pathParameters> = {
+    name: "latex.read",
+    label: "读取 LaTeX 源码",
+    description:
+      "读取学术项目内的 UTF-8 LaTeX 源文件，返回内容哈希。仅供调研与修订使用。",
+    parameters: pathParameters,
+    execute: async (_id, params) => {
+      if (!runtime.readLatex)
+        return textResult("当前项目未启用 LaTeX 源码读取", { isError: true });
+      const result = await runtime.readLatex(params.path);
+      return textResult(
+        `路径：${result.path}\n内容哈希：${result.contentHash}\n${result.content}`,
+        result,
+      );
+    },
+  };
+  const latexWrite: AgentTool<typeof latexWriteParameters> = {
+    name: "latex.write",
+    label: "提出 LaTeX 源码修改",
+    description:
+      "通过受控修订写入项目内 .tex 文件。必须先用 latex.read 获取当前哈希。每次写入都需要用户审批，不能修改 .bib、模板类文件或其他源码。",
+    parameters: latexWriteParameters,
+    execute: async (_id, params) => {
+      if (!runtime.writeLatex)
+        return textResult("当前项目未启用 LaTeX 源码写入", { isError: true });
+      if (
+        params.expectedHash !== null &&
+        !/^sha256:[a-f0-9]{64}$/u.test(params.expectedHash ?? "")
+      )
+        return textResult(
+          "修改现有 LaTeX 文件必须提供 latex.read 返回的内容哈希，新建文件请明确传入 null",
+          { isError: true },
+        );
+      const result = await runtime.writeLatex({
+        path: params.path,
+        content: params.content,
+        expectedHash: params.expectedHash,
+      });
+      return textResult(
+        `已写入 ${params.path}，新内容哈希 ${result.contentHash}`,
+        result,
+      );
+    },
+  };
   return [
     docRead,
     docWrite,
@@ -655,6 +717,8 @@ export function createBuiltinTools(
     ...(runtime.workspaceTree ? [workspaceTree] : []),
     ...(runtime.workspaceSearch ? [workspaceSearch] : []),
     ...(runtime.workspaceRead ? [workspaceRead] : []),
+    ...(runtime.readLatex ? [latexRead] : []),
+    ...(runtime.writeLatex ? [latexWrite] : []),
     ...(runtime.questionAsk ? [questionAsk] : []),
     ...(runtime.factPropose ? [factPropose] : []),
     ...(runtime.chapterSummarize ? [chapterSummarize] : []),

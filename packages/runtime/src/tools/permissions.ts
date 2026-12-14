@@ -21,6 +21,8 @@ export const BUILTIN_TOOLS: ToolDescriptor[] = [
   { name: "workspace.tree", kind: "read" },
   { name: "workspace.search", kind: "read" },
   { name: "workspace.read", kind: "read" },
+  { name: "latex.read", kind: "read" },
+  { name: "latex.write", kind: "write" },
   { name: "question.ask", kind: "system" },
   { name: "fact.propose", kind: "system" },
   { name: "chapter.summarize", kind: "system" },
@@ -72,8 +74,14 @@ export class PermissionGuard {
       throw new PermissionDeniedError(toolName, "当前只允许提出修改方案");
     if (!agent.writeScopes?.length)
       throw new PermissionDeniedError(toolName, "未声明写入范围，禁止写入");
+    const target = relativePath?.replaceAll("\\", "/");
     if (
       !relativePath ||
+      !target ||
+      (toolName === "latex.write" &&
+        (!/^chapters\/.+\.tex$/u.test(target) ||
+          target.split("/").includes(".."))) ||
+      (toolName !== "latex.write" && /\.tex[. ]*$/iu.test(target)) ||
       !agent.writeScopes.some((scope) => this.matches(scope, relativePath))
     )
       throw new PermissionDeniedError(toolName, "路径不在Agent的写入范围内");
@@ -84,8 +92,9 @@ export class PermissionGuard {
     const tool = this.tools.find((item) => item.name === toolName);
     return (
       tool?.kind === "write" &&
-      (toolName.endsWith(".write") || toolName.endsWith(".propose")) &&
-      agent.confirmBeforeWrite === true
+      (toolName === "latex.write" ||
+        ((toolName.endsWith(".write") || toolName.endsWith(".propose")) &&
+          agent.confirmBeforeWrite === true))
     );
   }
 
@@ -101,8 +110,26 @@ export class PermissionGuard {
       /^[a-z]:/iu.test(normalizedPath)
     )
       return false;
-    if (normalizedScope.endsWith("/**"))
-      return normalizedPath.startsWith(normalizedScope.slice(0, -2));
-    return normalizedScope === normalizedPath;
+    let pattern = "^";
+    for (let index = 0; index < normalizedScope.length; index += 1) {
+      const current = normalizedScope[index];
+      const next = normalizedScope[index + 1];
+      if (current === "*" && next === "*") {
+        if (normalizedScope[index + 2] === "/") {
+          pattern += "(?:.*/)?";
+          index += 2;
+        } else {
+          pattern += ".*";
+          index += 1;
+        }
+      } else if (current === "*") {
+        pattern += "[^/]*";
+      } else if (current === "?") {
+        pattern += "[^/]";
+      } else {
+        pattern += current?.replace(/[|\\{}()[\]^$+?.]/gu, "\\$&") ?? "";
+      }
+    }
+    return new RegExp(`${pattern}$`, "u").test(normalizedPath);
   }
 }
