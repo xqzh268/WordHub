@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   DEFAULT_PROJECT_KIND,
+  type CommandPayloads,
   isProjectKind,
   type ProjectKind,
 } from "@wordhub/contracts";
@@ -79,6 +80,68 @@ export class ProjectService {
       this.recovery.set(id, recovering);
     }
     return recovering;
+  }
+  ordered() {
+    return Array.from(this.projects.values());
+  }
+  private async saveIndex(records: ProjectRecord[]) {
+    await this.saveJson(path.join(this.storageRoot, "projects.json"), records);
+    this.projects.clear();
+    for (const item of records) this.projects.set(item.id, item);
+    return records;
+  }
+  manage(change: CommandPayloads["project.manage"]) {
+    const result = this.createQueue.then(async () => {
+      if (change.action === "order") {
+        const ids = change.ids;
+        if (
+          !Array.isArray(ids) ||
+          ids.length !== this.projects.size ||
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => !this.projects.has(id))
+        )
+          throw new Error("项目列表已变化，请重新展开");
+        return this.saveIndex(ids.map((id) => this.projects.get(id)!));
+      }
+      const item = this.projects.get(change.id);
+      if (!item) throw new Error("项目不存在");
+      if (change.action === "remove")
+        return this.saveIndex(this.ordered().filter((p) => p.id !== item.id));
+      if (
+        change.action !== "edit" ||
+        !isProjectKind(change.kind) ||
+        typeof change.name !== "string" ||
+        !change.name.trim() ||
+        change.name.length > 128
+      )
+        throw new Error("项目名称或类型无效");
+      const next = { ...item, name: change.name.trim(), kind: change.kind };
+      const store = await this.store(item.id);
+      const file = path.join(item.folderPath, ".wordhub/project.json");
+      const descriptor = JSON.parse(await readFile(file, "utf8"));
+      if (descriptor.projectId !== item.id)
+        throw new Error("项目标识已变化，请检查文件夹");
+      await this.saveJson(file, {
+        ...descriptor,
+        kind: next.kind,
+        name: next.name,
+      });
+      try {
+        store.updateProjectDetails(item.id, next.name, next.kind);
+        return await this.saveIndex(
+          this.ordered().map((p) => (p.id === item.id ? next : p)),
+        );
+      } catch (error) {
+        await this.saveJson(file, descriptor);
+        store.updateProjectDetails(item.id, item.name, item.kind);
+        throw error;
+      }
+    });
+    this.createQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
   }
   recent(): ProjectRecord[] {
     return [...this.projects.values()].sort((a, b) =>
@@ -185,11 +248,11 @@ export class ProjectService {
       Math.max(Date.now(), latestTimestamp + 1),
     ).toISOString();
     const opened = { ...project, updatedAt };
-    await this.saveJson(path.join(this.storageRoot, "projects.json"), [
-      opened,
-      ...recent.filter((record) => record.id !== id),
-    ]);
-    this.projects.set(id, opened);
+    await this.saveIndex(
+      this.projects.has(id)
+        ? this.ordered().map((p) => (p.id === id ? opened : p))
+        : [opened, ...this.ordered()],
+    );
     return { ...opened, sessionId };
   }
   async ensure(input: {

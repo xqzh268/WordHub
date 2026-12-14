@@ -332,6 +332,74 @@ try {
   await page.getByTestId("paper-sheet").getByText(legacyText).waitFor();
   await page.getByTestId("edit-paper").waitFor();
   console.log("PASS  缺少 kind 的旧描述符沿用原项目 ID，并按小说打开章节");
+  await page.getByTestId("project-card").click();
+  const rows = page.locator(".project-row");
+  await rows.first().locator(".project-grip").dragTo(rows.last());
+  await rows
+    .last()
+    .filter({ hasText: path.basename(legacy) })
+    .waitFor();
+  await rows.last().locator(".project-manage").click();
+  const manager = page.getByRole("dialog", { name: "管理项目" });
+  await manager.getByRole("textbox").fill("学位论文");
+  await manager.getByRole("combobox").selectOption("academic");
+  await manager.screenshot({ path: "artifacts/project-management.png" });
+  await manager.getByText("保存").click();
+  await expectAcademicWorkspace(page);
+  page = await restart();
+  await expectAcademicWorkspace(page);
+  await page.getByTestId("project-card").click();
+  await page
+    .locator(".project-row")
+    .last()
+    .filter({ hasText: "学位论文" })
+    .waitFor();
+  console.log("PASS 拖动排序、改名、切换类型及重启");
+  for (const response of [2, 1, 0]) {
+    await stubFolderDialog(legacy);
+    await app.evaluate(({ dialog }, response) => {
+      dialog.showMessageBox = async (opts) => {
+        if (opts.title !== "项目类型冲突") throw new Error("缺少冲突提示");
+        return { response };
+      };
+    }, response);
+    await page.getByTestId("new-project").click();
+    await page.getByTestId("new-project-choose-folder").click();
+    if (response === 2)
+      await page.getByTestId("new-project-dialog").getByText("取消").click();
+    await page.getByTestId("new-project-dialog").waitFor({ state: "hidden" });
+    const snapshot = await page.evaluate(() =>
+      window.wordhub.invoke("workspace.getSnapshot", undefined),
+    );
+    assert.equal(snapshot.projectId, legacyId);
+    assert.equal(snapshot.projectKind, response === 0 ? "novel" : "academic");
+  }
+  await expectNovelWorkspace(page);
+  await page.getByTestId("project-card").click();
+  await page
+    .locator(".project-row")
+    .filter({ hasText: "学位论文" })
+    .locator(".project-manage")
+    .click();
+  await page.getByText("删除项目").click();
+  await page.getByText("确认移除").click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const remaining = await page.evaluate(() =>
+    window.wordhub.invoke("project.listRecent", undefined),
+  );
+  assert.deepEqual(
+    remaining.projects.map((p) => p.id),
+    [academicId, novelId],
+  );
+  await expectAcademicWorkspace(page);
+  const currentCard = page.getByTestId("project-card");
+  if ((await currentCard.getAttribute("aria-expanded")) === "false")
+    await currentCard.click();
+  await page.locator(".project-row").nth(1).waitFor();
+  assert.equal(await page.locator(".project-row").count(), 2);
+  await createProject(page, legacy, "novel");
+  await page.getByTestId("paper-sheet").getByText(legacyText).waitFor();
+  console.log("PASS 同路径冲突三种处理及移除后恢复原文");
 } finally {
   await closeApp(app);
   await rm(temp, {

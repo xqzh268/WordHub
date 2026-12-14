@@ -10,6 +10,7 @@ export type WorkspaceCommand =
   | "workspace.getSnapshot"
   | "workspace.chooseFolder"
   | "project.listRecent"
+  | "project.manage"
   | "project.switch"
   | "session.list"
   | "session.create"
@@ -557,6 +558,7 @@ export interface CommandPayloads {
   "workspace.getSnapshot": undefined;
   "workspace.chooseFolder": { kind?: ProjectKind } | undefined;
   "project.listRecent": undefined;
+  "project.manage": {action:"order";ids:string[]} | {action:"remove";id:string} | {action:"edit";id:string;name:string;kind:ProjectKind};
   "project.switch": { projectId: string };
   "session.list": { projectId: string };
   "session.create": { projectId: string; title: string; sessionId?: string };
@@ -778,7 +780,8 @@ export interface CommandPayloads {
 
 export interface CommandResults {
   "workspace.getSnapshot": WorkspaceSnapshot;
-  "workspace.chooseFolder": { path: string | null; projectId?: string; sessionId?: string; kind?: ProjectKind };
+  "workspace.chooseFolder": { path: string | null; projectId?: string; sessionId?: string; kind?: ProjectKind; name?:string };
+  "project.manage": CommandResults["project.listRecent"];
   "project.switch": { path: string; projectId: string; name: string; sessionId: string; kind: ProjectKind };
   "project.listRecent": { projects: Array<{ id: string; name: string; folderPath: string; kind: ProjectKind; createdAt: string; updatedAt: string }> };
   "session.list": { sessions: Array<{ id: string; projectId: string; title: string; createdAt: string; updatedAt: string }> };

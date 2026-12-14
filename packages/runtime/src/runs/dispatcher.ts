@@ -256,9 +256,15 @@ export function createRequestHandler(deps: DispatcherDeps) {
         );
         return;
       }
+      if (request.type === "project.manage") {
+        sendResponse(request.requestId, {
+          projects: await projectService.manage(request.change),
+        });
+        return;
+      }
       if (request.type === "project.listRecent") {
         sendResponse(request.requestId, {
-          projects: projectService.recent(),
+          projects: projectService.ordered(),
         });
         return;
       }

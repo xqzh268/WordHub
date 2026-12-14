@@ -198,13 +198,80 @@ function registerIpc(): void {
         });
         const folder = result.filePaths[0];
         if (result.canceled || !folder) return { path: null };
-        activateProject(await createOrOpenProject(folder, payload?.kind));
+        const registry = await worker.request<
+          CommandResults["project.listRecent"]
+        >({ type: "project.listRecent" });
+        const existing = registry.projects.find(
+          (p) => path.relative(p.folderPath, folder) === "",
+        );
+        const descriptor = await fs
+          .readFile(path.join(folder, ".wordhub/project.json"), "utf8")
+          .then((t) => JSON.parse(t))
+          .catch(() => null);
+        const oldKind =
+          existing?.kind ??
+          (descriptor?.projectId ? (descriptor.kind ?? "novel") : undefined);
+        const requested = payload?.kind;
+        let change = false;
+        if (oldKind && requested && oldKind !== requested) {
+          const label = (k: ProjectKind) =>
+            k === "academic" ? "学术写作" : "小说写作";
+          const { response } = await dialog.showMessageBox({
+            type: "question",
+            title: "项目类型冲突",
+            message:
+              (existing?.name ?? path.basename(folder)) +
+              " 已是" +
+              label(oldKind) +
+              "项目",
+            detail: folder + "\n切换类型将更换工作台和 Agent，保留文件及会话。",
+            buttons: ["改为" + label(requested), "按原类型打开", "取消"],
+            defaultId: 2,
+            cancelId: 2,
+          });
+          if (response === 2) return { path: null };
+          change = response === 0;
+        }
+        const opened = await createOrOpenProject(folder, requested);
+        if (change && requested) {
+          await worker.request({
+            type: "project.manage",
+            change: {
+              action: "edit",
+              id: opened.id,
+              name: opened.name,
+              kind: requested,
+            },
+          });
+          opened.kind = requested;
+        }
+        activateProject(opened);
         return {
+          name: opened.name,
           path: linkedFolder,
           projectId,
           kind: projectKind,
           sessionId: activeSessionId,
         } as CommandResults["workspace.chooseFolder"];
+      }
+      if (command === "project.manage") {
+        const change = request.payload as CommandPayloads["project.manage"];
+        const result = await worker.request<CommandResults["project.manage"]>({
+          type: "project.manage",
+          change,
+        });
+        if (change.action === "remove" && change.id === projectId) {
+          linkedFolder = null;
+          projectId = undefined;
+          activeSessionId = undefined;
+          projectKind = undefined;
+          projectName = "未命名项目";
+        }
+        if (change.action === "edit" && change.id === projectId) {
+          projectKind = change.kind;
+          projectName = change.name.trim();
+        }
+        return result;
       }
       if (command === "project.switch") {
         const { projectId: id } =
@@ -1300,7 +1367,9 @@ async function restoreRecentProject(): Promise<void> {
     const recent = await worker.request<CommandResults["project.listRecent"]>({
       type: "project.listRecent",
     });
-    const project = recent.projects[0];
+    const project = recent.projects.sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    )[0];
     if (!project || projectId) return;
     const sessions = await worker.request<CommandResults["session.list"]>({
       type: "session.list",

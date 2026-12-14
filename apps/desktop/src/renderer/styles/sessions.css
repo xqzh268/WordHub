@@ -17,6 +17,17 @@
 .project-option-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-option small { color: var(--ink-3); }
 .project-controls { grid-template-columns: minmax(0,1fr); }
+.project-row { display:grid; grid-template-columns: 20px minmax(0,1fr) 24px; align-items:center; border-radius:6px; }
+.project-row:has([aria-current=true]), .project-row:hover { background:var(--bg-hover); }
+.project-row[data-over=true] { box-shadow: inset 0 0 0 1px var(--ink-3); }
+.project-row .project-option { padding: 8px 3px; gap: 2px 4px; background:transparent; }
+.project-grip,.project-manage { display:grid; place-items:center; height:30px; padding:0; color:var(--ink-3); }
+.project-grip { cursor:grab; }
+.project-grip svg { pointer-events:none; }
+.project-manage:hover,.project-grip:hover { color:var(--ink-1); }
+.project-location { overflow-wrap:anywhere; color:var(--ink-3); font-size:12px; }
+.project-kind-dialog label .text-input { display:block; width:100%; margin-top:5px; }
+.project-kind-actions .project-remove { margin-right:auto; color:var(--danger); }
 .project-controls { display: grid; gap: 8px; text-align: left; }
 .project-controls .project-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .project-error { color: var(--danger); font-size: 12px; line-height: 1.6; }

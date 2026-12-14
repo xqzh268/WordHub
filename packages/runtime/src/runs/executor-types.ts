@@ -36,6 +36,11 @@ export type RuntimeRequest =
       requestId: string;
     }
   | { type: "project.listRecent"; requestId: string }
+  | {
+      type: "project.manage";
+      requestId: string;
+      change: CommandPayloads["project.manage"];
+    }
   | { type: "project.switch"; requestId: string; projectId: string }
   | {
       type: "session.create";

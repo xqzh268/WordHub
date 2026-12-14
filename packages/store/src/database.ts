@@ -326,6 +326,12 @@ export class WordHubStore {
       .get(project.folderPath) as SqlRow;
     return projectRow(row);
   }
+  updateProjectDetails(projectId: string, name: string, kind: ProjectKind) {
+    const result = this.db
+      .prepare("UPDATE projects SET name=?,kind=? WHERE id=?")
+      .run(name, kind, projectId);
+    if (!result.changes) throw new Error("项目不存在");
+  }
   getProject(projectId: string): ProjectRecord | undefined {
     const row = this.db
       .prepare("SELECT * FROM projects WHERE id=?")
