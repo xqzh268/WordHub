@@ -250,7 +250,9 @@ try {
   fs.mkdirSync(chapterDir);
   check(
     "章节全部删除后显示空状态",
-    await sheetHas("还没有章节", 8000),
+    (await sheetHas("等待第一章", 8000)) &&
+      (await sheet.locator(".blank-note").isVisible()) &&
+      (await chapterSelect.count()) === 0,
     await sheet.innerText(),
   );
 } finally {

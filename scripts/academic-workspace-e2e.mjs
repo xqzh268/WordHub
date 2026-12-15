@@ -294,7 +294,16 @@ try {
   await page.getByTestId("academic-sources-toggle").click();
   const restoredPanel = page.getByTestId("academic-sources-panel");
   await restoredPanel.getByTestId("academic-mount-item").waitFor();
-  await restoredPanel.getByTestId(`academic-remove-mount-${mountId}`).click();
+  // Wait for the first directory listing to settle before clicking the mount row.
+  await restoredPanel
+    .getByTestId("academic-workspace-tree")
+    .getByText("src/model.py")
+    .waitFor();
+  const remove = restoredPanel.getByTestId(`academic-remove-mount-${mountId}`);
+  await remove.click();
+  await restoredPanel
+    .getByTestId("academic-mount-item")
+    .waitFor({ state: "detached", timeout: 15000 });
   await pollUntil(
     () =>
       page.evaluate(
