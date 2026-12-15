@@ -128,18 +128,16 @@ const readPdfViaIpc = (page, projectId) =>
     (id) => window.wordhub.invoke("latex.readPdf", { projectId: id }),
     projectId,
   );
-async function renderedPageColor(page, expected) {
+async function renderedPageColor(page, expected, number = 1) {
   const preview = page.getByTestId("latex-pdf-preview");
   const status = page.getByTestId("latex-pdf-status");
-  const canvases = preview.locator("canvas");
+
   await page.waitForFunction(
-    ({ expected }) => {
-      const canvases = document.querySelectorAll(
-        '[data-testid="latex-pdf-preview"] canvas',
+    ({ expected, number }) => {
+      const canvas = document.querySelector(
+        `.latex-pdf-page:nth-child(${number}) canvas`,
       );
-      if (canvases.length !== 1) return false;
-      const canvas = canvases[0];
-      if (!canvas.width || !canvas.height) return false;
+      if (!canvas?.width || !canvas.height) return false;
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) return false;
       const pixel = context.getImageData(
@@ -152,7 +150,7 @@ async function renderedPageColor(page, expected) {
         (value, channel) => Math.abs(pixel[channel] - value) < 20,
       );
     },
-    { expected },
+    { expected, number },
   );
   return { preview, status };
 }
@@ -322,7 +320,7 @@ try {
   await page.getByTestId("latex-trust-button").click();
   await page.getByTestId("latex-trust-banner").waitFor({ state: "detached" });
   const compileButton = page.getByTestId("latex-compile");
-  await compileButton.filter({ hasText: "main.tex" }).waitFor();
+  await compileButton.and(page.getByTitle("完整编译 main.tex")).waitFor();
   assert.equal(await compileButton.isEnabled(), true);
   await compileButton.click();
   const status = page.getByTestId("latex-compile-status");
@@ -371,7 +369,7 @@ try {
   rendered = await renderedPageColor(page, [0, 0, 255]);
   assert.equal(await rendered.status.getAttribute("data-status"), "ready");
   await page.getByRole("button", { name: "下一页" }).click();
-  rendered = await renderedPageColor(page, [0, 255, 0]);
+  rendered = await renderedPageColor(page, [0, 255, 0], 2);
   await page.getByText("2 / 2", { exact: true }).waitFor();
   const refreshedPreview = await readPdfViaIpc(page, externalId);
   assert.equal(refreshedPreview.status, "ready");
@@ -457,14 +455,16 @@ try {
     .locator('[data-testid="latex-save-status"][data-status="saved"]')
     .waitFor();
   assert.equal(await readFile(mainPath, "utf8"), savedSource);
+  await page.getByTestId("latex-tree").click();
   await fileItem(page, chapterPath).click();
   await waitForEditorContent(page, chapterSource);
-  assert.match(await compileButton.innerText(), /main\.tex/u);
+  assert.match(await compileButton.getAttribute("title"), /main\.tex/u);
   const files = await page.evaluate(
     (id) => window.wordhub.invoke("latex.files", { projectId: id }),
     externalId,
   );
   assert.equal(files.mainFile, "main.tex");
+  await page.getByTestId("latex-tree").click();
   await fileItem(page, "main.tex").click();
   await waitForEditorContent(page, savedSource);
   pass("CodeMirror 修改已保存并读回，浏览章节保留原编译入口");
@@ -517,10 +517,12 @@ try {
   );
   await editor.fill(chapterDraft);
   await draftStatus.waitFor();
+  await page.getByRole("button", { name: /^诊断 / }).click();
   await mainDiagnostic.click();
   await waitForEditorContent(page, mainDraft);
   await waitForEditorCursor(page, 2, 1);
   await draftStatus.waitFor();
+  await page.getByRole("button", { name: /^诊断 / }).click();
   await chapterDiagnostic.click();
   await waitForEditorContent(page, chapterDraft);
   await waitForEditorCursor(page, 3, 1);
@@ -528,6 +530,7 @@ try {
 
   await editor.press("ArrowRight");
   await waitForEditorCursor(page, 3, 2);
+  await page.getByRole("button", { name: /^诊断 / }).click();
   await chapterDiagnostic.click();
   await waitForEditorCursor(page, 3, 1);
   assert.equal(await readFile(mainPath, "utf8"), diagnosticSource);
@@ -577,18 +580,21 @@ try {
   );
 
   // 8. 重启后仍用显式选择的编译入口；信任仍在，撤销后再次拒绝。
+  await page.getByTestId("latex-tree").click();
   await fileItem(page, alternateMain).click();
   await waitForEditorContent(page, article("Another entry"));
-  assert.match(await compileButton.innerText(), /main\.tex/u);
+  assert.match(await compileButton.getAttribute("title"), /main\.tex/u);
   await page.getByTestId("latex-set-main").click();
-  await compileButton.filter({ hasText: alternateMain }).waitFor();
+  await compileButton
+    .and(page.getByTitle("完整编译 " + alternateMain))
+    .waitFor();
   const alternatePdf = path.join(path.dirname(pdf), "manuscript.pdf");
   assert.equal(await exists(alternatePdf), false);
   await setMain("%FAKE-FAIL\n");
   page = await restart();
   const persistedCompile = page
     .getByTestId("latex-compile")
-    .filter({ hasText: alternateMain });
+    .and(page.getByTitle("完整编译 " + alternateMain));
   await persistedCompile.waitFor();
   await page.waitForFunction(
     () =>
@@ -620,6 +626,7 @@ try {
   const freshId = await createProject(page, fresh, "academic");
   assert.notEqual(freshId, externalId);
   await page.getByTestId("academic-mode-latex").click();
+  await page.getByTestId("latex-tree").click();
   const freshTree = page.getByRole("complementary", { name: "LaTeX 文件树" });
   await freshTree.getByText("项目中还没有可打开的 LaTeX 文件。").waitFor();
   const freshSource = article("New project");

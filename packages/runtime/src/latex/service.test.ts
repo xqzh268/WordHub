@@ -14,7 +14,43 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LatexCompileOptions, LatexCompileResult } from "./compiler.js";
 import type { EngineStatus } from "./engine.js";
 import { LATEX_FILE_READ_LIMIT } from "./files.js";
-import { createLatexService } from "./service.js";
+import { chapterPreviewSource, createLatexService } from "./service.js";
+
+describe("USTC 章节预览", () => {
+  const source = String.raw`\documentclass[degree=master]{ustcthesis}
+\begin{document}
+\maketitle
+\mainmatter
+\include{chapters/1-a}
+% \include{chapters/ignored}
+\include{chapters/2-b}
+\appendix
+\include{chapters/appendix}
+\end{document}`;
+  it("只保留预览章节和导言，保持章节编号与行号", () => {
+    const result = chapterPreviewSource(source, "chapters/2-b.tex");
+    expect(result).toContain("\\setcounter{chapter}{1}");
+    expect(result?.split("\n")[6]).toBe("\\include{chapters/2-b}");
+    expect(result).not.toContain("1-a");
+  });
+  it("不改写附录、非 USTC 文档或有额外排版命令的正文", () => {
+    expect(
+      chapterPreviewSource(source, "chapters/appendix.tex"),
+    ).toBeUndefined();
+    expect(
+      chapterPreviewSource(
+        source.replace("ustcthesis", "book"),
+        "chapters/1-a.tex",
+      ),
+    ).toBeUndefined();
+    expect(
+      chapterPreviewSource(
+        source.replace("\\mainmatter", "\\mainmatter\n\\input{defs}"),
+        "chapters/1-a.tex",
+      ),
+    ).toBeUndefined();
+  });
+});
 
 let base: string;
 let storage: string;
@@ -204,7 +240,7 @@ describe("latex.compile 并发", () => {
     );
     await service.setTrust("p1", true);
     const first = service.compile(request);
-    await wait(10);
+    await vi.waitFor(() => expect(n).toBe(1));
     const second = service.compile(request);
     expect((await first).status).toBe("aborted");
     expect((await second).status).toBe("succeeded");
@@ -212,18 +248,21 @@ describe("latex.compile 并发", () => {
   });
 
   it("latex.abort 中止进行中的编译；没有进行中的返回 false", async () => {
+    const started = vi.fn();
     const service = make(
       (options) =>
-        new Promise<LatexCompileResult>((resolve) =>
+        new Promise<LatexCompileResult>((resolve) => {
           options.signal?.addEventListener("abort", () =>
             resolve(done({ status: "aborted" })),
-          ),
-        ),
+          );
+          started();
+        }),
     );
     await service.setTrust("p1", true);
     expect(service.abort("p1")).toEqual({ aborted: false });
     const running = service.compile(request);
-    await wait(10);
+    await vi.waitFor(() => expect(started).toHaveBeenCalledOnce());
+    expect(service.abort("p1", true)).toEqual({ aborted: false });
     expect(service.abort("p1")).toEqual({ aborted: true });
     expect((await running).status).toBe("aborted");
     expect(service.abort("p1")).toEqual({ aborted: false });
@@ -242,9 +281,9 @@ describe("latex.compile 并发", () => {
     );
     await service.setTrust("p1", true);
     const a = service.compile(request);
-    await wait(30);
+    await vi.waitFor(() => expect(started).toBe(1));
     const b = service.compile(request);
-    await wait(30);
+    await vi.waitFor(() => expect(started).toBe(2));
     const c = service.compile(request);
     const statuses = (await Promise.all([a, b, c])).map((r) => r.status);
     expect(statuses).toEqual(["aborted", "aborted", "succeeded"]);
@@ -252,17 +291,19 @@ describe("latex.compile 并发", () => {
   });
 
   it("撤销信任会中止该项目进行中的编译", async () => {
+    const started = vi.fn();
     const service = make(
       (options) =>
-        new Promise<LatexCompileResult>((resolve) =>
+        new Promise<LatexCompileResult>((resolve) => {
           options.signal?.addEventListener("abort", () =>
             resolve(done({ status: "aborted" })),
-          ),
-        ),
+          );
+          started();
+        }),
     );
     await service.setTrust("p1", true);
     const running = service.compile(request);
-    await wait(30);
+    await vi.waitFor(() => expect(started).toHaveBeenCalledOnce());
     await service.setTrust("p1", false);
     expect((await running).status).toBe("aborted");
   });

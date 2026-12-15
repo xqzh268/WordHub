@@ -960,13 +960,18 @@ export function createRequestHandler(deps: DispatcherDeps) {
             projectId: request.projectId,
             mainFile: request.mainFile,
             onlyCached: request.onlyCached,
+            drafts: request.drafts,
+            chapter: request.chapter,
             tectonicOverride: request.tectonicOverride,
           }),
         );
         return;
       }
       if (request.type === "latex.abort") {
-        sendResponse(request.requestId, latex.abort(request.projectId));
+        sendResponse(
+          request.requestId,
+          latex.abort(request.projectId, request.draftOnly),
+        );
         return;
       }
       if (request.type === "academic.getConfig") {

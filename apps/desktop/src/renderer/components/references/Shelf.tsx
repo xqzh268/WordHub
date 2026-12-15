@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Check,
   FilePlus2,
   FolderPlus,
@@ -333,7 +334,7 @@ export function Shelf(props: ShelfProps) {
             className="text-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="筛选：书名、作者、标签、备注…"
+            placeholder="筛选书名、作者、标签或备注"
             aria-label="筛选书架"
             data-testid="shelf-filter"
           />
@@ -385,8 +386,8 @@ export function Shelf(props: ShelfProps) {
           </button>
         </header>
         <p className="refs-note">
-          资料只保存在项目文件夹里，不会上传。向 Agent
-          提问时，所选文字会发给你配置的模型服务商。
+          资料保存在本地项目中。向 Agent
+          提问时，所选文字会发送给你配置的模型服务商。
         </p>
         {props.banner}
         {props.search}
@@ -401,10 +402,19 @@ export function Shelf(props: ShelfProps) {
         )}
 
         {books.length === 0 ? (
-          <p className="shelf-empty" data-testid="ref-empty">
-            还没有资料。点“导入”添加 TXT、Markdown、EPUB、DOCX 或带文字层的
-            PDF。
-          </p>
+          <div className="shelf-empty" data-testid="ref-empty">
+            <BookOpen size={34} strokeWidth={1.2} aria-hidden="true" />
+            <h2>导入第一份参考资料</h2>
+            <p>支持 TXT、Markdown、EPUB、DOCX 和带文字层的 PDF。</p>
+            <button
+              type="button"
+              className="text-link"
+              disabled={props.busy}
+              onClick={props.onImport}
+            >
+              选择文件 <span aria-hidden="true">→</span>
+            </button>
+          </div>
         ) : visible.length === 0 ? (
           <p className="shelf-empty" data-testid="shelf-none">
             没有符合条件的资料。

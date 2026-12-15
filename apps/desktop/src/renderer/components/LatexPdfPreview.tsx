@@ -1,3 +1,9 @@
+import {
+  pdfRows,
+  type PreviewSession,
+  type LineEdit,
+} from "../state/instant-preview";
+import { InstantPreview, type PageIndex } from "./InstantPreview";
 import type {
   LatexDiagnosticLocationPayload,
   LatexPdfPreviewPayload,
@@ -11,6 +17,7 @@ import type {
 } from "pdfjs-dist/types/src/display/api";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
+  Download,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
@@ -19,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   type MouseEvent,
+  useLayoutEffect,
   useCallback,
   useEffect,
   useRef,
@@ -31,6 +39,8 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 import { useUnsavedLatex } from "../state/latex-source";
 
 export function LatexPdfPreview({
+  session,
+  selectedPath,
   projectId,
   mainFile,
   sourceJump,
@@ -38,13 +48,22 @@ export function LatexPdfPreview({
   onJumpToSource,
   refreshRef,
 }: {
+  session: PreviewSession;
+  selectedPath?: string;
   projectId: string;
   mainFile?: string;
   sourceJump?: LatexDiagnosticLocationPayload;
   onJumpComplete: (location: LatexDiagnosticLocationPayload) => void;
   onJumpToSource: (location: LatexDiagnosticLocationPayload) => void;
-  refreshRef: { current: (() => Promise<void>) | null };
+  refreshRef: {
+    current: ((draft?: Uint8Array, chapter?: string) => Promise<void>) | null;
+  };
 }) {
+  const [index] = useState<PageIndex>(() => new Map());
+  const [frames] = useState(() => new WeakMap<PDFDocumentProxy, LineEdit>());
+  const [edits] = useState(
+    () => new WeakMap<LatexPdfPreviewPayload, LineEdit>(),
+  );
   const [artifact, setArtifact] = useState<LatexPdfPreviewPayload | null>(null);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -56,34 +75,82 @@ export function LatexPdfPreview({
   const [availableWidth, setAvailableWidth] = useState(0);
   const [sourceTarget, setSourceTarget] =
     useState<LatexSyncSourceToPdfPayload>();
-  const [renderedViewport, setRenderedViewport] = useState<{
-    width: number;
-    height: number;
-  }>();
   const [document, setDocument] = useState<PDFDocumentProxy>();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+
   const pageHostRef = useRef<HTMLDivElement>(null);
+  const scope = useRef<string | undefined>(undefined);
   const requestRef = useRef(0);
   const syncRequestRef = useRef(0);
-  const pageGeometryRef = useRef<{ width: number; height: number }>(undefined);
+  const goTo = useCallback((page: number, y = 0) => {
+    const host = pageHostRef.current;
+    const node = host?.children[page - 1] as HTMLElement | undefined;
+    if (!host || !node) return;
+    host.scrollTop =
+      node.offsetTop -
+      12 +
+      Math.max(0, y * node.clientHeight - host.clientHeight / 3);
+    setPageNumber(page);
+  }, []);
+  const refreshAnchor = useRef(0);
 
-  const refresh = useCallback(async () => {
-    const requestId = ++requestRef.current;
-    syncRequestRef.current += 1;
-    setLoading(true);
-    setError(undefined);
-    try {
-      const next = await window.wordhub.invoke("latex.readPdf", { projectId });
-      if (requestRef.current !== requestId) return;
-      setArtifact(next);
-      setPageNumber(1);
-      setSourceTarget(undefined);
-    } catch (cause) {
-      if (requestRef.current === requestId) setError(cleanIpcError(cause));
-    } finally {
-      if (requestRef.current === requestId) setLoading(false);
-    }
-  }, [projectId]);
+  const refresh = useCallback(
+    async (draft?: Uint8Array, chapter?: string) => {
+      const requestId = ++requestRef.current;
+      syncRequestRef.current += 1;
+      setLoading(true);
+      setError(undefined);
+      try {
+        const next: LatexPdfPreviewPayload =
+          draft && mainFile
+            ? {
+                status: "ready",
+                data: draft,
+                revision: "draft",
+                mainFile,
+                compiledAt: new Date().toISOString(),
+                stale: true,
+              }
+            : await window.wordhub.invoke("latex.readPdf", { projectId });
+        if (requestRef.current !== requestId) return;
+        if (scope.current !== chapter) {
+          refreshAnchor.current = 0;
+          setPageNumber(1);
+          pageHostRef.current?.scrollTo(0, 0);
+        }
+        scope.current = chapter;
+        setExportNotice(undefined);
+        const edit = draft ? session.store.getState().edit : undefined;
+        if (edit) edits.set(next, edit);
+        setArtifact((previous) => {
+          if (
+            edit ||
+            previous?.status !== "ready" ||
+            next.status !== "ready" ||
+            previous.mainFile !== next.mainFile
+          )
+            return next;
+          if (
+            previous.revision === next.revision &&
+            previous.stale === next.stale &&
+            previous.lastFailure === next.lastFailure &&
+            (next.revision !== "draft" ||
+              (previous.data.length === next.data.length &&
+                previous.data.every(
+                  (byte, index) => byte === next.data[index],
+                )))
+          )
+            return previous;
+          return next;
+        });
+        setSourceTarget(undefined);
+      } catch (cause) {
+        if (requestRef.current === requestId) setError(cleanIpcError(cause));
+      } finally {
+        if (requestRef.current === requestId) setLoading(false);
+      }
+    },
+    [projectId, mainFile, session, edits],
+  );
 
   useEffect(() => {
     void refresh();
@@ -103,7 +170,7 @@ export function LatexPdfPreview({
     const host = pageHostRef.current;
     if (!host) return;
     const observer = new ResizeObserver(([entry]) => {
-      setAvailableWidth(entry?.contentRect.width ?? 0);
+      if (entry?.contentRect.width) setAvailableWidth(entry.contentRect.width);
     });
     observer.observe(host);
     return () => observer.disconnect();
@@ -116,6 +183,7 @@ export function LatexPdfPreview({
       return;
     }
     let disposed = false;
+    const edit = edits.get(artifact);
     const loadingTask = getDocument({ data: artifact.data.slice() });
     void loadingTask.promise
       .then((document) => {
@@ -123,20 +191,28 @@ export function LatexPdfPreview({
           void document.destroy();
           return;
         }
+        if (edit) frames.set(document, edit);
         setDocument(document);
         setPageCount(document.numPages);
-        setPageNumber(1);
+        setPageNumber((p) => Math.min(p, document.numPages));
       })
       .catch((cause: unknown) => {
-        if (!disposed) setError(cleanIpcError(cause));
+        if (!disposed) {
+          session.clear(edit);
+          setError(cleanIpcError(cause));
+        }
       });
     return () => {
       disposed = true;
       void loadingTask.destroy();
     };
-  }, [artifact]);
+  }, [artifact, frames, edits, session]);
 
   useEffect(() => {
+    if (scope.current && sourceJump) {
+      onJumpComplete(sourceJump);
+      return;
+    }
     if (!sourceJump || artifact?.status !== "ready" || !artifact.mainFile)
       return;
     const requestId = ++syncRequestRef.current;
@@ -152,7 +228,10 @@ export function LatexPdfPreview({
         if (syncRequestRef.current !== requestId) return;
         if (target) {
           setSourceTarget(target);
-          setPageNumber(target.page);
+          const el = pageHostRef.current?.children[target.page - 1] as
+            | HTMLElement
+            | undefined;
+          goTo(target.page, target.y / Number(el?.dataset.height || 842));
         }
         onJumpComplete(sourceJump);
       })
@@ -165,60 +244,30 @@ export function LatexPdfPreview({
     return () => {
       if (syncRequestRef.current === requestId) syncRequestRef.current += 1;
     };
-  }, [artifact, onJumpComplete, projectId, sourceJump]);
+  }, [goTo, artifact, onJumpComplete, projectId, sourceJump]);
 
-  useEffect(() => {
-    if (!document || availableWidth === 0) return;
-    let disposed = false;
-    let renderTask: RenderTask | undefined;
-    void document
-      .getPage(pageNumber)
-      .then((page) => {
-        const canvas = canvasRef.current;
-        if (disposed || !canvas) return;
-        const fit = Math.min(
-          1,
-          availableWidth / page.getViewport({ scale: 1 }).width,
-        );
-        const viewport = page.getViewport({ scale: fit * zoom });
-        const geometry = page.getViewport({ scale: 1 });
-        pageGeometryRef.current = {
-          width: geometry.width,
-          height: geometry.height,
-        };
-        setRenderedViewport({ width: viewport.width, height: viewport.height });
-        const outputScale = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.floor(viewport.width * outputScale);
-        canvas.height = Math.floor(viewport.height * outputScale);
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("无法初始化 PDF 画布");
-        renderTask = page.render({
-          canvas,
-          canvasContext: context,
-          viewport,
-          transform:
-            outputScale === 1
-              ? undefined
-              : [outputScale, 0, 0, outputScale, 0, 0],
-        });
-        return renderTask.promise;
-      })
-      .catch((cause: unknown) => {
-        if (!disposed) setError(cleanIpcError(cause));
-      });
-    return () => {
-      disposed = true;
-      renderTask?.cancel();
+  useLayoutEffect(() => {
+    const host = pageHostRef.current;
+    if (!host) return;
+    const restore = () => {
+      if (host.clientHeight)
+        host.scrollTop = refreshAnchor.current * host.scrollHeight;
     };
-  }, [availableWidth, document, pageNumber, zoom]);
+    restore();
+    const observer = new ResizeObserver(restore);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [availableWidth, zoom, pageCount]);
 
   const handlePdfClick = useCallback(
-    (event: MouseEvent<HTMLCanvasElement>) => {
+    (
+      event: MouseEvent<HTMLCanvasElement>,
+      page: number,
+      geometry: { width: number; height: number },
+    ) => {
       const canvas = event.currentTarget;
-      const geometry = pageGeometryRef.current;
-      if (!geometry || artifact?.status !== "ready" || !artifact.mainFile)
+
+      if (scope.current || artifact?.status !== "ready" || !artifact.mainFile)
         return;
       const bounds = canvas.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
@@ -231,7 +280,7 @@ export function LatexPdfPreview({
         .invoke("latex.syncPdfToSource", {
           projectId,
           mainFile: artifact.mainFile,
-          page: pageNumber,
+          page,
           x,
           y,
         })
@@ -247,15 +296,17 @@ export function LatexPdfPreview({
             setError(cleanIpcError(cause));
         });
     },
-    [artifact, onJumpToSource, pageNumber, projectId],
+    [artifact, onJumpToSource, projectId],
   );
 
   const status = error
     ? "error"
     : artifact?.status === "ready"
-      ? artifact.stale
-        ? "stale"
-        : "ready"
+      ? artifact.revision === "draft"
+        ? "draft"
+        : artifact.stale
+          ? "stale"
+          : "ready"
       : loading
         ? "loading"
         : "empty";
@@ -263,13 +314,17 @@ export function LatexPdfPreview({
   const statusText = error
     ? `PDF 加载失败${artifact?.status === "ready" ? "，保留上次结果" : ""}：${error}`
     : artifact?.status === "ready"
-      ? artifact.stale
-        ? artifact.mainFile === mainFile
-          ? `上次编译未成功，显示 ${artifact.mainFile} 的上次成功结果`
-          : `当前主文件为 ${mainFile ?? "未设置"}，上次编译未成功，保留 ${artifact.mainFile} 的成功结果`
-        : artifact.mainFile === mainFile
-          ? `来自 ${artifact.mainFile}`
-          : `当前主文件为 ${mainFile ?? "未设置"}，显示上次成功的 ${artifact.mainFile}`
+      ? artifact.revision === "draft"
+        ? scope.current
+          ? "本章草稿 · " + scope.current + " · 局部页码"
+          : "草稿预览 · 目录和引用以完整编译为准"
+        : artifact.stale
+          ? artifact.mainFile === mainFile
+            ? `上次编译未成功，显示 ${artifact.mainFile} 的上次成功结果`
+            : `当前主文件为 ${mainFile ?? "未设置"}，上次编译未成功，保留 ${artifact.mainFile} 的成功结果`
+          : artifact.mainFile === mainFile
+            ? `来自 ${artifact.mainFile}`
+            : `当前主文件为 ${mainFile ?? "未设置"}，显示上次成功的 ${artifact.mainFile}`
       : loading
         ? "正在读取 PDF…"
         : artifact?.status === "unavailable"
@@ -295,7 +350,54 @@ export function LatexPdfPreview({
       aria-label="PDF 预览"
     >
       <header className="latex-pdf-head">
-        <strong>PDF 预览</strong>
+        <div className="latex-pdf-toolbar" aria-label="PDF 控件">
+          <button
+            className="btn btn-icon"
+            type="button"
+            aria-label="上一页"
+            title="上一页"
+            disabled={pageNumber <= 1}
+            onClick={() => goTo(pageNumber - 1)}
+          >
+            <ChevronLeft size={15} aria-hidden="true" />
+          </button>
+          <span className="latex-pdf-page-count">
+            {pageCount ? `${pageNumber} / ${pageCount}` : "– / –"}
+          </span>
+          <button
+            className="btn btn-icon"
+            type="button"
+            aria-label="下一页"
+            title="下一页"
+            disabled={pageNumber >= pageCount}
+            onClick={() => goTo(pageNumber + 1)}
+          >
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+          <span className="latex-pdf-toolbar-spacer" />
+          <button
+            className="btn btn-icon"
+            type="button"
+            aria-label="缩小"
+            title="缩小"
+            disabled={zoom <= 0.6}
+            onClick={() => setZoom((value) => Math.max(0.6, value - 0.1))}
+          >
+            <ZoomOut size={15} aria-hidden="true" />
+          </button>
+          <span className="latex-pdf-zoom">{Math.round(zoom * 100)}%</span>
+          <button
+            className="btn btn-icon"
+            type="button"
+            aria-label="放大"
+            title="放大"
+            disabled={zoom >= 1.6}
+            onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}
+          >
+            <ZoomIn size={15} aria-hidden="true" />
+          </button>
+        </div>
+
         <div className="latex-pdf-head-actions">
           <button
             className="btn"
@@ -322,9 +424,10 @@ export function LatexPdfPreview({
                 .catch((cause: unknown) => setError(cleanIpcError(cause)))
                 .finally(() => setExporting(false));
             }}
+            aria-label="导出 PDF"
             data-testid="latex-export-pdf"
           >
-            {exporting ? "导出中…" : "导出 PDF"}
+            <Download size={15} />
           </button>
           <button
             className="btn btn-icon"
@@ -339,62 +442,26 @@ export function LatexPdfPreview({
           </button>
         </div>
       </header>
+      <InstantPreview
+        session={session}
+        host={pageHostRef}
+        index={index}
+        path={selectedPath}
+      />
       {exportNotice && (
         <p className="latex-pdf-export-notice" role="status">
           {exportNotice}
         </p>
       )}
-      <div className="latex-pdf-toolbar" aria-label="PDF 控件">
-        <button
-          className="btn btn-icon"
-          type="button"
-          aria-label="上一页"
-          title="上一页"
-          disabled={pageNumber <= 1}
-          onClick={() => setPageNumber((page) => Math.max(1, page - 1))}
-        >
-          <ChevronLeft size={15} aria-hidden="true" />
-        </button>
-        <span className="latex-pdf-page-count">
-          {pageCount ? `${pageNumber} / ${pageCount}` : "– / –"}
-        </span>
-        <button
-          className="btn btn-icon"
-          type="button"
-          aria-label="下一页"
-          title="下一页"
-          disabled={pageNumber >= pageCount}
-          onClick={() => setPageNumber((page) => Math.min(pageCount, page + 1))}
-        >
-          <ChevronRight size={15} aria-hidden="true" />
-        </button>
-        <span className="latex-pdf-toolbar-spacer" />
-        <button
-          className="btn btn-icon"
-          type="button"
-          aria-label="缩小"
-          title="缩小"
-          disabled={zoom <= 0.6}
-          onClick={() => setZoom((value) => Math.max(0.6, value - 0.1))}
-        >
-          <ZoomOut size={15} aria-hidden="true" />
-        </button>
-        <span className="latex-pdf-zoom">{Math.round(zoom * 100)}%</span>
-        <button
-          className="btn btn-icon"
-          type="button"
-          aria-label="放大"
-          title="放大"
-          disabled={zoom >= 1.6}
-          onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}
-        >
-          <ZoomIn size={15} aria-hidden="true" />
-        </button>
-      </div>
       <p
         className={`latex-pdf-status${status === "stale" || status === "error" ? " is-alert" : ""}`}
         role={status === "stale" || status === "error" ? "alert" : "status"}
         data-testid="latex-pdf-status"
+        hidden={
+          status === "ready" &&
+          artifact?.status === "ready" &&
+          artifact.mainFile === mainFile
+        }
         data-status={status}
       >
         {statusText}
@@ -403,45 +470,174 @@ export function LatexPdfPreview({
         className="latex-pdf-page-host"
         ref={pageHostRef}
         data-testid="sync-pdf-surface"
+        onScroll={(event) => {
+          const host = event.currentTarget;
+          if (!host.clientHeight) return;
+          refreshAnchor.current = host.scrollTop / host.scrollHeight;
+          const probe = host.scrollTop + Math.min(host.clientHeight / 3, 180);
+          let lo = 0,
+            hi = host.children.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if ((host.children[mid] as HTMLElement).offsetTop <= probe)
+              lo = mid + 1;
+            else hi = mid;
+          }
+          setPageNumber(Math.max(1, lo));
+        }}
       >
-        {artifact?.status === "ready" && (
-          <div
-            className="latex-pdf-page"
-            style={
-              renderedViewport
-                ? {
-                    width: renderedViewport.width,
-                    height: renderedViewport.height,
-                  }
-                : undefined
-            }
-          >
-            <canvas
-              className="latex-pdf-canvas"
-              ref={canvasRef}
-              data-testid="latex-pdf-canvas"
-              aria-label={`第 ${pageNumber} 页`}
+        {document &&
+          availableWidth > 0 &&
+          Array.from({ length: pageCount }, (_, i) => (
+            <PdfPage
+              key={i}
+              pdf={document}
+              index={index}
+              session={session}
+              edit={frames.get(document)}
+              current={pageNumber === i + 1}
+              number={i + 1}
+              width={availableWidth}
+              zoom={zoom}
+              target={sourceTarget?.page === i + 1 ? sourceTarget : undefined}
               onClick={handlePdfClick}
+              onError={setError}
             />
-            {sourceTarget?.page === pageNumber &&
-              pageGeometryRef.current &&
-              renderedViewport && (
-                <span
-                  className="latex-pdf-sync-target"
-                  aria-hidden="true"
-                  style={{
-                    left:
-                      (sourceTarget.x / pageGeometryRef.current.width) *
-                      renderedViewport.width,
-                    top:
-                      (sourceTarget.y / pageGeometryRef.current.height) *
-                      renderedViewport.height,
-                  }}
-                />
-              )}
-          </div>
-        )}
+          ))}
       </div>
     </section>
+  );
+}
+
+// Preserve page space during scrolling, releasing distant canvas backing stores.
+function PdfPage({
+  index,
+  session,
+  edit,
+  current,
+  pdf,
+  number,
+  width,
+  zoom,
+  target,
+  onClick,
+  onError,
+}: {
+  pdf: PDFDocumentProxy;
+  index: PageIndex;
+  session: PreviewSession;
+  edit?: LineEdit;
+  current: boolean;
+  number: number;
+  width: number;
+  zoom: number;
+  target?: LatexSyncSourceToPdfPayload;
+  onClick: (
+    event: MouseEvent<HTMLCanvasElement>,
+    page: number,
+    geometry: { width: number; height: number },
+  ) => void;
+  onError: (message: string) => void;
+}) {
+  const isCurrent = useRef(current);
+  isCurrent.current = current;
+  const holder = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [size, setSize] = useState({ width: 595, height: 842 });
+  const scale = Math.min(width / size.width, 1.35) * zoom;
+  useEffect(() => {
+    const node = holder.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setVisible(Boolean(entry?.isIntersecting)),
+      { root: node.parentElement, rootMargin: "450px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
+    let disposed = false;
+    let task: RenderTask | undefined;
+    void pdf
+      .getPage(number)
+      .then((page) => {
+        const canvas = window.document.createElement("canvas");
+        if (disposed || !canvasRef.current) return;
+        const geometry = page.getViewport({ scale: 1 });
+        setSize({ width: geometry.width, height: geometry.height });
+        const viewport = page.getViewport({ scale });
+        const ratio = Math.min(2, Math.max(1.5, window.devicePixelRatio));
+        canvas.width = Math.ceil(viewport.width * ratio);
+        canvas.height = Math.ceil(viewport.height * ratio);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("无法初始化 PDF 画布");
+        task = page.render({
+          canvas,
+          canvasContext: context,
+          viewport,
+          transform: [ratio, 0, 0, ratio, 0, 0],
+        });
+        return task.promise.then(() => {
+          const output = canvasRef.current;
+          const node = holder.current;
+          if (disposed || !output || !node) return;
+          // Commit only completed frames. PDF.js may spend several frames drawing fonts.
+          output.width = canvas.width;
+          output.height = canvas.height;
+          output.getContext("2d")?.drawImage(canvas, 0, 0);
+          if (isCurrent.current) session.clear(edit);
+          return page
+            .getTextContent()
+            .then((content) => {
+              if (!disposed)
+                index.set(number, {
+                  node,
+                  scale,
+                  rows: pdfRows(content.items, geometry.height),
+                });
+            })
+            .catch(() => {
+              /* Scanned pages can still use the excerpt. */
+            });
+        });
+      })
+      .catch((cause) => {
+        if (!disposed) {
+          session.clear(edit);
+          onError(cleanIpcError(cause));
+        }
+      });
+    return () => {
+      disposed = true;
+      index.delete(number);
+      task?.cancel();
+    };
+  }, [visible, number, pdf, scale, onError, index, session, edit]);
+  return (
+    <div
+      ref={holder}
+      className="latex-pdf-page"
+      data-height={size.height}
+      style={{ width: size.width * scale, height: size.height * scale }}
+    >
+      {visible && (
+        <canvas
+          ref={canvasRef}
+          className="latex-pdf-canvas"
+          data-testid="latex-pdf-canvas"
+          aria-label={`第 ${number} 页`}
+          onClick={(event) => onClick(event, number, size)}
+        />
+      )}
+      {target && (
+        <span
+          className="latex-pdf-sync-target"
+          aria-hidden="true"
+          style={{ left: target.x * scale, top: target.y * scale }}
+        />
+      )}
+    </div>
   );
 }

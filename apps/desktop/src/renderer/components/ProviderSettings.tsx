@@ -63,7 +63,7 @@ export function ProviderSettings({
         <div>
           <h2>服务商与密钥</h2>
           <p className="section-note" style={{ marginBottom: 0 }}>
-            管理大模型接入方、接口地址、安全密钥与可选模型目录。密钥仅经系统安全存储加密保存，绝不写入项目文件夹。
+            密钥由系统安全存储加密保存，项目文件夹中不会写入密钥。
             {!encryption && "（当前系统安全存储不可用，无法保存密钥。）"}
           </p>
         </div>

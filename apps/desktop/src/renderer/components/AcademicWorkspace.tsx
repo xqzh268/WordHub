@@ -4,7 +4,12 @@ import {
   DEFAULT_MANUSCRIPT_DIR,
   isAcademicScenario,
 } from "@wordhub/academic";
-import { FolderTree, GraduationCap } from "lucide-react";
+import {
+  FolderTree,
+  GraduationCap,
+  PanelsTopLeft,
+  PanelLeft,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useWorkbench } from "../state/store";
@@ -16,10 +21,36 @@ import { SessionPanel } from "./SessionPanel";
 
 type RightMode = "manuscript" | "latex";
 
+const layouts = {
+  collaborate: "协作",
+  focus: "专注",
+  edit: "编辑",
+  read: "阅读",
+  review: "审阅",
+} as const;
+export type LatexLayout = keyof typeof layouts;
+
 export function AcademicWorkspace() {
+  const id = useWorkbench((s) => s.project.id);
+  return <ProjectWorkspace key={id} />;
+}
+function ProjectWorkspace() {
   const projectId = useWorkbench((s) => s.project.id);
   const academicConfig = useWorkbench((s) => s.academicConfig);
   const updateAcademicConfig = useWorkbench((s) => s.updateAcademicConfig);
+  const storageKey = "wordhub.latex.layout." + projectId;
+  const [layout, setLayout] = useState<LatexLayout>(() => {
+    const saved = localStorage.getItem(storageKey);
+    return saved && Object.hasOwn(layouts, saved)
+      ? (saved as LatexLayout)
+      : "collaborate";
+  });
+  const [sidebar, setSidebar] = useState(true);
+  const [tools, setTools] = useState<HTMLDivElement | null>(null);
+  const choose = (next: LatexLayout) => {
+    setLayout(next);
+    localStorage.setItem(storageKey, next);
+  };
   const [savingScenario, setSavingScenario] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [modeState, setModeState] = useState<{
@@ -80,7 +111,12 @@ export function AcademicWorkspace() {
   };
 
   return (
-    <div className="academic-workspace-shell" data-testid="academic-workspace">
+    <div
+      className="academic-workspace-shell"
+      data-layout={rightMode === "latex" ? layout : undefined}
+      data-sidebar={rightMode !== "latex" || sidebar}
+      data-testid="academic-workspace"
+    >
       <Group orientation="horizontal" className="workspace">
         <Panel
           defaultSize={232}
@@ -93,8 +129,8 @@ export function AcademicWorkspace() {
         </Panel>
         <Separator className="sep" />
         <Panel
-          defaultSize={470}
-          minSize={360}
+          defaultSize={390}
+          minSize={300}
           maxSize={640}
           groupResizeBehavior="preserve-pixel-size"
           className="panel-chat"
@@ -105,6 +141,9 @@ export function AcademicWorkspace() {
         <Panel minSize={380} className="panel-paper">
           <div className="academic-right-pane">
             <header className="academic-toolbar">
+              {rightMode === "latex" && (
+                <div className="latex-tools" ref={setTools} />
+              )}
               <div className="academic-toolbar-meta">
                 <GraduationCap size={15} strokeWidth={1.6} aria-hidden="true" />
                 <select
@@ -123,19 +162,53 @@ export function AcademicWorkspace() {
                     </option>
                   ))}
                 </select>
-                <span
-                  className="academic-dir-badge"
-                  data-testid="academic-manuscript-dir"
-                  title={`受控文稿目录：${manuscriptDir}/`}
-                >
-                  文稿：{manuscriptDir}/
-                </span>
+                {rightMode === "manuscript" && (
+                  <span
+                    className="academic-dir-badge"
+                    data-testid="academic-manuscript-dir"
+                    title={`受控文稿目录：${manuscriptDir}/`}
+                  >
+                    文稿：{manuscriptDir}/
+                  </span>
+                )}
               </div>
               <div className="academic-toolbar-actions">
+                {rightMode === "latex" && (
+                  <>
+                    {(layout === "collaborate" || layout === "review") && (
+                      <button
+                        className="btn"
+                        title="会话列表"
+                        aria-label="会话列表"
+                        aria-pressed={sidebar}
+                        onClick={() => setSidebar(!sidebar)}
+                      >
+                        <PanelLeft size={15} />
+                      </button>
+                    )}
+                    <label className="layout-choice" title="切换布局">
+                      <PanelsTopLeft size={15} />
+                      <select
+                        aria-label="切换布局"
+                        data-testid="latex-layout"
+                        value={layout}
+                        onChange={(e) => choose(e.target.value as LatexLayout)}
+                      >
+                        {Object.entries(layouts).map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                )}
                 <button
                   type="button"
                   className={`btn academic-sources-btn${sourcesOpen ? " is-active" : ""}`}
                   aria-expanded={sourcesOpen}
+                  title={`工作区与挂载 (${mountCount})`}
+                  aria-label="工作区与挂载"
                   data-testid="academic-sources-toggle"
                   disabled={!projectId}
                   onClick={() => setSourcesOpen((open) => !open)}
@@ -188,7 +261,12 @@ export function AcademicWorkspace() {
               ) : (
                 <div className="academic-latex-host">
                   {projectId && (
-                    <LatexWorkspace key={projectId} projectId={projectId} />
+                    <LatexWorkspace
+                      projectId={projectId}
+                      tools={tools}
+                      layout={layout}
+                      choose={choose}
+                    />
                   )}
                 </div>
               )}

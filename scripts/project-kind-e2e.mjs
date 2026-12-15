@@ -225,6 +225,7 @@ try {
 
   // 切换右侧模式：文稿 <-> LaTeX
   await page.getByTestId("academic-mode-latex").click();
+  await page.getByTestId("latex-tree").click();
   await page.getByRole("complementary", { name: "LaTeX 文件树" }).waitFor();
   await page.getByTestId("latex-compile").waitFor();
   await page.getByTestId("academic-mode-manuscript").click();
@@ -233,7 +234,12 @@ try {
 
   // 参考库与概念图谱对学术项目开放
   await page.getByTestId("rail-references").click();
+  await page.getByTestId("references").waitFor();
   await page.getByTestId("rail-graph").click();
+  await page
+    .getByTestId("graph")
+    .getByRole("heading", { name: "概念图谱" })
+    .waitFor();
   await page.getByTestId("rail-workspace").click();
   await expectAcademicWorkspace(page);
   console.log("PASS  学术项目可正常访问参考库与概念图谱");

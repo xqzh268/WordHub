@@ -12,6 +12,14 @@ export function TitleBar() {
   const appUpdate = useWorkbench((s) => s.appUpdate);
   const openUpdateSettings = useWorkbench((s) => s.openUpdateSettings);
   const resolved = resolveTheme(theme);
+  const view = useWorkbench((s) => s.view);
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const current = {
+    workspace: sessionTitle,
+    references: "参考库",
+    graph: academic ? "概念图谱" : "关系图谱",
+    settings: "设置",
+  }[view];
 
   const updateLabel =
     appUpdate?.status === "available"
@@ -30,10 +38,10 @@ export function TitleBar() {
       </div>
       <nav className="titlebar-crumb" aria-label="当前位置">
         <span>{projectName}</span>
-        {sessionTitle && (
+        {current && (
           <>
             <ChevronRight size={13} strokeWidth={1.5} aria-hidden="true" />
-            <strong>{sessionTitle}</strong>
+            <strong>{current}</strong>
           </>
         )}
       </nav>

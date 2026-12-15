@@ -1,10 +1,12 @@
+import type { PreviewSession } from "../state/instant-preview";
+import { createPortal } from "react-dom";
 import { StreamLanguage } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import type { LatexDiagnosticLocationPayload } from "@wordhub/contracts";
 import { basicSetup } from "codemirror";
-import { RefreshCw, Save } from "lucide-react";
+import { RefreshCw, Save, LocateFixed } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   attachSource,
@@ -38,6 +40,7 @@ const editorTheme = EditorView.theme({
 });
 
 type SourceProps = {
+  session: PreviewSession;
   projectId: string;
   path: string;
   onJumpToPdf: (location: LatexDiagnosticLocationPayload) => void;
@@ -46,7 +49,9 @@ type SourceProps = {
 };
 
 function SourceCodeMirror({
+  session,
   initialText,
+  onCursor,
   path,
   projectId,
   sourceKey,
@@ -56,6 +61,7 @@ function SourceCodeMirror({
   onJumpComplete,
 }: SourceProps & {
   initialText: string;
+  onCursor: (cursor: { line: number; column: number }) => void;
   sourceKey: string;
   readOnly: boolean;
 }) {
@@ -81,6 +87,7 @@ function SourceCodeMirror({
             },
           ]),
           basicSetup,
+          EditorView.lineWrapping,
           latexLanguage,
           editorTheme,
           readOnlyMode.of(EditorState.readOnly.of(false)),
@@ -89,12 +96,24 @@ function SourceCodeMirror({
             spellcheck: "false",
           }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged)
+            if (update.selectionSet || update.docChanged) {
+              const head = update.state.selection.main.head;
+              const line = update.state.doc.lineAt(head);
+              onCursor({ line: line.number, column: head - line.from + 1 });
+            }
+            if (update.docChanged) {
+              session.change(
+                path,
+                update.startState.doc,
+                update.state.doc,
+                update.state.selection.main.head,
+              );
               editSource(sourceKey, update.state.doc.toString());
+            }
           }),
           EditorView.domEventHandlers({
             click: (event, editor) => {
-              if (readOnly) return false;
+              if (editor.state.readOnly) return false;
               const position = editor.posAtCoords({
                 x: event.clientX,
                 y: event.clientY,
@@ -111,11 +130,21 @@ function SourceCodeMirror({
       }),
     });
     view.current = editor;
+    onCursor({ line: 1, column: 1 });
     return () => {
       view.current = null;
+      session.clear(session.store.getState().edit);
       editor.destroy();
     };
-  }, [onJumpToPdf, path, projectId, readOnly, readOnlyMode, sourceKey]);
+  }, [
+    session,
+    onCursor,
+    onJumpToPdf,
+    path,
+    projectId,
+    readOnlyMode,
+    sourceKey,
+  ]);
 
   useLayoutEffect(() => {
     view.current?.dispatch({
@@ -143,12 +172,21 @@ function SourceCodeMirror({
 }
 
 export function LatexSourceEditor({
+  session,
+  actions,
+  status,
+  revealPdf,
   projectId,
   path,
   onJumpToPdf,
   sourceJump,
   onJumpComplete,
-}: SourceProps) {
+}: SourceProps & {
+  actions: HTMLDivElement | null;
+  status: HTMLDivElement | null;
+  revealPdf: () => void;
+}) {
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const sourceKey = JSON.stringify([projectId, path]);
   const buffer = useSourceBuffer(sourceKey);
   const [confirmReload, setConfirmReload] = useState(false);
@@ -184,17 +222,9 @@ export function LatexSourceEditor({
 
   return (
     <>
-      <div className="latex-editor-actions">
-        <button
-          className="btn"
-          type="button"
-          data-testid="sync-source-button"
-          disabled={!document || loading || saving || confirmReload}
-          onClick={() => onJumpToPdf({ relativePath: path, line: 1 })}
-        >
-          跳到 PDF
-        </button>
-        {document && (
+      {status &&
+        document &&
+        createPortal(
           <>
             <span
               className="latex-save-status"
@@ -204,35 +234,66 @@ export function LatexSourceEditor({
             >
               {saveMessage}
             </span>
-            <button
-              className="btn btn-primary"
-              type="button"
-              data-testid="latex-save"
-              disabled={
-                !dirty ||
-                Boolean(conflict) ||
-                saving ||
-                loading ||
-                confirmReload
-              }
-              onClick={() => void saveSource(sourceKey, projectId, path)}
-            >
-              <Save size={14} aria-hidden="true" />
-              保存
-            </button>
-          </>
+            <span>
+              行 {cursor.line} · 列 {cursor.column}
+            </span>
+            <span>UTF-8</span>
+          </>,
+          status,
         )}
-        <button
-          className="btn"
-          type="button"
-          data-testid="latex-reload"
-          disabled={saving || loading || confirmReload}
-          onClick={() => (dirty ? setConfirmReload(true) : reload())}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          重新加载
-        </button>
-      </div>
+      {actions &&
+        createPortal(
+          <>
+            <button
+              className="btn"
+              type="button"
+              data-testid="sync-source-button"
+              disabled={!document || loading || saving || confirmReload}
+              title="跳到 PDF"
+              aria-label="跳到 PDF"
+              onClick={() => {
+                revealPdf();
+                onJumpToPdf({ relativePath: path, line: cursor.line });
+              }}
+            >
+              <LocateFixed size={15} />
+            </button>
+            {document && (
+              <>
+                {dirty && <span className="dirty-dot" title="未保存" />}{" "}
+                <button
+                  className="btn"
+                  title="保存 (Ctrl+S)"
+                  aria-label="保存"
+                  type="button"
+                  data-testid="latex-save"
+                  disabled={
+                    !dirty ||
+                    Boolean(conflict) ||
+                    saving ||
+                    loading ||
+                    confirmReload
+                  }
+                  onClick={() => void saveSource(sourceKey, projectId, path)}
+                >
+                  <Save size={14} aria-hidden="true" />
+                </button>
+              </>
+            )}
+            <button
+              className="btn"
+              type="button"
+              title="重新加载"
+              aria-label="重新加载"
+              data-testid="latex-reload"
+              disabled={saving || loading || confirmReload}
+              onClick={() => (dirty ? setConfirmReload(true) : reload())}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+            </button>
+          </>,
+          actions,
+        )}
       {conflict && (
         <p
           className="latex-editor-notice"
@@ -269,6 +330,8 @@ export function LatexSourceEditor({
       )}
       {document ? (
         <SourceCodeMirror
+          session={session}
+          onCursor={setCursor}
           key={document.version}
           initialText={document.text}
           path={path}

@@ -1,5 +1,6 @@
 import type { LatexFileContentPayload } from "@wordhub/contracts";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { cleanIpcError } from "../lib/errors";
 
 interface SourceDocument {
@@ -70,6 +71,28 @@ export function useUnsavedLatex(projectId: string) {
   );
 }
 
+export function collectDrafts(projectId: string) {
+  return Array.from(useSourceBuffers.getState()).flatMap(([key, buffer]) => {
+    const [id, path] = JSON.parse(key);
+    return id === projectId && isSourceDirty(buffer) && buffer.document
+      ? [{ path, content: buffer.document.text }]
+      : [];
+  });
+}
+export function useDraftText(projectId: string, enabled: boolean) {
+  const prefix = "[" + JSON.stringify(projectId) + ",";
+  return useSourceBuffers(
+    useShallow((buffers) =>
+      enabled
+        ? Array.from(buffers).flatMap(([key, b]) =>
+            key.startsWith(prefix) && isSourceDirty(b)
+              ? [key, b.document?.text]
+              : [],
+          )
+        : [],
+    ),
+  );
+}
 export function useSourceBuffer(key: string) {
   return useSourceBuffers((buffers) => buffers.get(key));
 }

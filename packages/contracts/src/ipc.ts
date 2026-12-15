@@ -358,6 +358,8 @@ export interface LatexDiagnosticPayload {
 }
 
 export interface LatexCompileResultPayload {
+  previewData?: Uint8Array;
+  previewChapter?:string;
   status: LatexCompileStatusPayload;
   /** 给用户看的补充说明（例如未信任、引擎未安装）。 */
   message?: string;
@@ -709,6 +711,8 @@ export interface CommandPayloads {
   "latex.trustStatus": { projectId: string };
   "latex.setTrust": { projectId: string; trusted: boolean };
   "latex.compile": {
+    chapter?:string;
+    drafts?: Array<{path:string;content:string}>;
     projectId: string;
     mainFile: string;
     /** 只使用 Tectonic 已有缓存，不联网下载宏包。 */
@@ -730,7 +734,7 @@ export interface CommandPayloads {
     x: number;
     y: number;
   };
-  "latex.abort": { projectId: string };
+  "latex.abort": { projectId: string; draftOnly?: boolean };
   "academic.getConfig": { projectId: string };
   "academic.setConfig": { projectId: string; patch: AcademicConfigPatchPayload };
   "academic.chooseMount": { projectId: string; label?: string };

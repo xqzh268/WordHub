@@ -17,6 +17,8 @@ export interface LatexCompileOptions {
   cacheRoot: string;
   timeoutMs?: number;
   onlyCached?: boolean;
+  quick?: boolean;
+  onProgress?: (stage: string) => void;
   signal?: AbortSignal;
   spawnProcess?: typeof spawn;
 }
@@ -149,6 +151,7 @@ const runChild = (
   child: ChildProcess,
   timeoutMs: number,
   signal?: AbortSignal,
+  progress?: (stage: string) => void,
 ): Promise<RunOutcome> =>
   new Promise((resolve, reject) => {
     let stdout = "";
@@ -178,17 +181,34 @@ const runChild = (
         5000,
       ).unref?.();
     }
+    let downloads = 0,
+      passes = 0;
+    const report = (chunk: string) => {
+      for (const line of chunk.split(/\r?\n/u)) {
+        if (/note: downloading/i.test(line))
+          progress?.("正在下载依赖 · " + ++downloads + " 项");
+        else if (/note: (?:re)?running (?:Xe)?TeX\b/i.test(line))
+          progress?.("排版 · 第 " + ++passes + " 轮");
+        else if (/note: running BibTeX/i.test(line))
+          progress?.("正在处理参考文献");
+        else if (/note: running xdvipdfmx/i.test(line))
+          progress?.("正在生成 PDF");
+      }
+    };
     child.stdout?.setEncoding("utf8").on("data", (value: string) => {
+      report(value);
       const [next, cut] = appendTail(stdout, value);
       stdout = next;
       truncated ||= cut;
     });
     child.stderr?.setEncoding("utf8").on("data", (value: string) => {
+      report(value);
       const [next, cut] = appendTail(stderr, value);
       stderr = next;
       truncated ||= cut;
     });
     signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
     child.once("error", (error) => finish(() => reject(error)));
     child.once("close", (code) =>
       finish(() => resolve({ stdout, stderr, truncated, code, reason })),
@@ -215,13 +235,10 @@ export async function compileLatex(
       durationMs: Date.now() - started,
     };
 
-  const args = [
-    "--untrusted",
-    "--synctex",
-    "--keep-logs",
-    "--keep-intermediates",
-  ];
+  const args = ["--untrusted", "--keep-logs"];
+  if (!options.quick) args.push("--synctex", "--keep-intermediates");
   if (options.onlyCached) args.push("--only-cached");
+  if (options.quick) args.push("--reruns", "0");
   args.push("-o", outputRoot, mainFile);
   const run = options.spawnProcess ?? spawn;
   const child = run(options.tectonicPath, args, {
@@ -237,6 +254,7 @@ export async function compileLatex(
       child,
       options.timeoutMs ?? 120_000,
       options.signal,
+      options.onProgress,
     );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT")

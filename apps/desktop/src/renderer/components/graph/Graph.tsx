@@ -37,6 +37,9 @@ function clip(from: Point, to: Point): Point {
 
 /** 关系图谱：已确认的人物与关系的投影，章节时间滑块，节点/关系详情。 */
 export function GraphView() {
+  const academic = useWorkbench((s) => s.project.kind === "academic");
+  const openView = useWorkbench((s) => s.setView);
+  const title = academic ? "概念图谱" : "关系图谱";
   const folder = useWorkbench((s) => s.project.folder);
   const facts = useWorkbench((s) => s.facts);
   const summaries = useWorkbench((s) => s.summaries);
@@ -249,28 +252,34 @@ export function GraphView() {
     });
   };
 
-  if (!folder)
-    return (
-      <div className="graph" data-testid="graph">
-        <div className="graph-empty">
-          <Waypoints size={26} strokeWidth={1.25} aria-hidden="true" />
-          <h1>关系图谱</h1>
-          <p>先链接写作文件夹：人物与关系来自章节定稿时史官整理的事实。</p>
-        </div>
-      </div>
-    );
   const hasFacts = facts.some(
     (fact) => fact.kind === "relation" || fact.kind === "character_state",
   );
-  if (!hasFacts)
+  if (!folder || !hasFacts)
     return (
       <div className="graph" data-testid="graph">
+        <header className="graph-bar">
+          <h1>{title}</h1>
+        </header>
         <div className="graph-empty" data-testid="graph-empty">
-          <Waypoints size={26} strokeWidth={1.25} aria-hidden="true" />
-          <h1>关系图谱</h1>
+          <Waypoints size={34} strokeWidth={1.2} aria-hidden="true" />
+          <h2>
+            {!folder
+              ? "先打开写作项目"
+              : academic
+                ? "还没有可展示的概念"
+                : "还没有人物关系"}
+          </h2>
           <p>
-            还没有人物与关系。章节定稿后，史官会整理出人物状态和人物关系，在“事实”页签里由你确认；确认过的才会出现在这里。
+            {!folder
+              ? "在工作区打开已有项目或新建项目。"
+              : academic
+                ? "项目中有可展示的关系数据后，图谱会显示在这里。"
+                : "章节定稿后，史官会整理人物和关系。你可以在工作区的「事实」中确认这些记录。"}{" "}
           </p>
+          <button className="text-link" onClick={() => openView("workspace")}>
+            返回工作区 <span aria-hidden="true">→</span>
+          </button>
         </div>
       </div>
     );
@@ -280,7 +289,7 @@ export function GraphView() {
   return (
     <div className="graph" data-testid="graph">
       <header className="graph-bar">
-        <h1>关系图谱</h1>
+        <h1>{title}</h1>
         <label className="graph-slider" htmlFor="graph-time">
           <span>章节</span>
           <input

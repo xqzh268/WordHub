@@ -396,6 +396,8 @@ export type RuntimeRequest =
     }
   | {
       type: "latex.compile";
+      chapter?: string;
+      drafts?: CommandPayloads["latex.compile"]["drafts"];
       projectId: string;
       mainFile: string;
       /** 只使用 Tectonic 已有缓存，不联网下载宏包。 */
@@ -404,7 +406,12 @@ export type RuntimeRequest =
       tectonicOverride?: string;
       requestId: string;
     }
-  | { type: "latex.abort"; projectId: string; requestId: string }
+  | {
+      type: "latex.abort";
+      projectId: string;
+      draftOnly?: boolean;
+      requestId: string;
+    }
   | { type: "academic.getConfig"; projectId: string; requestId: string }
   | {
       type: "academic.setConfig";

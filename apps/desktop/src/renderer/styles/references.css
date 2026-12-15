@@ -67,7 +67,7 @@
 .book.grid .book-cover { width: 100%; aspect-ratio: 2 / 3; }
 .book.grid .book-star { position: absolute; top: 6px; right: 6px; }
 .book.grid .book-menu-wrap { position: absolute; top: 6px; left: 6px; }
-.book.grid .book-star, .book.grid .book-menu-wrap > .icon-btn { background: rgba(255, 255, 255, 0.82); color: var(--ink-2); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.book.grid .book-star, .book.grid .book-menu-wrap > .icon-btn { background: var(--bg-raised); color: var(--ink-2); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
 .book-star.on { color: #c9962b; }
 .book.list { display: grid; grid-template-columns: 1fr 120px auto auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; }
 .book.list:hover { background: var(--bg-hover); }
@@ -121,7 +121,7 @@
 .refs-actions { position: sticky; top: 0; z-index: 5; width: min(680px, 100%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg-canvas); box-shadow: 0 0 0 1px var(--line-strong), 0 4px 14px rgba(0, 0, 0, 0.08); font-size: 12px; color: var(--ink-3); }
 .refs-actions .btn { width: auto; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .note-form { flex-basis: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
-.refs-text { width: min(680px, 100%); padding: 28px 34px 40px; border-radius: 6px; background: var(--paper-sheet, var(--bg-canvas)); box-shadow: 0 0 0 1px var(--line); font-family: var(--font-serif); font-size: 16px; line-height: 2; color: var(--ink-1); user-select: text; }
+.refs-text { width:min(680px,100%); padding:28px clamp(16px,2.5vw,38px) 40px; background:var(--paper-sheet); font-family:var(--font-read); font-size:17px; line-height:var(--lh-read-zh); color:var(--ink-1); user-select:text; }
 .refs-text p { margin: 0 0 0.9em; text-indent: 2em; }
 .refs-text mark { background: var(--accent-soft, #f2d9a6); color: inherit; border-radius: 2px; }
 .hl { border-radius: 2px; cursor: pointer; }
@@ -173,3 +173,26 @@
 .shelf-toolbar input.text-input { flex: 1 1 200px; min-width: 150px; max-width: 320px; width: auto; }
 .shelf-toolbar select.text-input { flex: none; width: auto; min-width: 104px; padding: 0 28px 0 10px; line-height: 28px; height: 30px; box-sizing: border-box; }
 .book.grid .cover.generated { padding-top: 40px; }
+
+.shelf-nav,.reader-toc,.reader-panel { background:var(--bg-sidebar); }
+.shelf-nav { padding-top:20px; }
+.shelf-nav-item { min-height:35px; }
+.shelf-toolbar h1 { font-size:22px; letter-spacing:.08em; font-weight:600; }
+.shelf-toolbar .view-toggle button.active { background:var(--accent-soft); }
+.shelf-main .refs-note,.shelf-nav-head,.shelf-nav-empty { color:var(--ink-3); }
+.shelf-nav .refs-samples-toggle { color:var(--accent-ink); background:transparent; box-shadow:none; }
+.refs-search .text-input { background:transparent; border:0; border-bottom:1px solid var(--line-strong); border-radius:0; padding-left:3px; }
+.refs-search .text-input:focus { box-shadow:none; border-color:var(--accent); }
+.shelf-books.grid { gap:28px 22px; }
+.book.list + .book.list { border-top:1px solid var(--line); border-radius:0; }
+.refs-chapters button.on { font-weight:500; color:var(--accent-ink); background:var(--accent-soft); }
+.reader-main { background:var(--paper-sheet); }
+.reader-main .refs-reader-head { padding-bottom:10px; border-bottom:1px solid var(--line); }
+.annotation-list li:not(.active) { box-shadow:none; border-radius:0; border-width:0 0 1px; background:transparent; }
+
+.reader-toc .reader-back,.refs-step .btn:not(.active) { box-shadow:none; background:transparent; color:var(--ink-2); padding-inline:8px; }
+.refs-step .btn:disabled { opacity:.52; }
+.reader-toc .reader-back:hover,.refs-step .btn:enabled:hover { background:var(--bg-hover); color:var(--accent-ink); }
+.refs-step .btn.active { background:var(--accent-soft); color:var(--accent-ink); box-shadow:none; }
+.refs input[type=checkbox] { accent-color:var(--accent); }
+.refs-message.ok { padding-left:0; color:var(--ok); background:transparent; }

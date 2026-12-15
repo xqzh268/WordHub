@@ -4,21 +4,21 @@
 .paper-meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
 
 /* 分段控件 */
-.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--bg-sunken); }
+.seg { display:inline-flex; align-items:center; gap:2px; }
 .seg button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 14px; border-radius: 6px; font-size: 12.5px; color: var(--ink-3); transition: color var(--dur-fast) var(--ease-out); }
 .seg button:hover { color: var(--ink-1); }
-.seg button.active { color: var(--ink-1); font-weight: 500; }
-.seg-pill { position: absolute; inset: 0; z-index: -1; border-radius: 6px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-raised); }
+.seg button.active { color:var(--accent-ink); font-weight:600; }
+.seg-pill { position:absolute; inset:auto 8px -2px; height:2px; background:var(--accent); }
 .seg-lg button { height: 32px; padding: 0 16px; font-size: 13px; }
 
-.paper-stage { flex: 1; min-height: 0; overflow-y: auto; padding: 36px 32px 64px; }
+.paper-stage { flex:1; min-height:0; overflow-y:auto; padding:20px clamp(12px,1.5vw,26px) 36px; }
 
 /* ── 纸面 ───────────────────────────────────────────── */
 .sheet {
   position: relative; display: flex; flex-direction: column;
-  max-width: 640px; min-height: 880px; margin: 0 auto; padding: 36px 64px 32px;
+  max-width: 640px; min-height: 880px; margin: 0 auto; padding: 30px clamp(24px,3vw,52px) 32px;
   border-radius: var(--r-sheet); background: var(--paper-sheet);
-  box-shadow: var(--shadow-sheet), var(--sheet-edge);
+  box-shadow:var(--sheet-edge),var(--shadow-raised);
   font-family: var(--font-read); color: var(--ink-1);
   transition: background-color var(--dur-slow) var(--ease-inout);
 }
@@ -76,7 +76,7 @@
 .facts-chapter h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.04em; color: var(--ink-2, inherit); }
 .facts-chapter ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .facts-summary { margin: 0 0 8px; font-size: 12.5px; line-height: 1.7; color: var(--ink-3); }
-.fact { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.fact { border-left:2px solid var(--line-strong); padding:6px 12px; display:grid; gap: 4px; }
 .fact-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .fact-status { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
 .fact-confirmed { border-color: var(--ok, #4f8a5b); }
@@ -103,3 +103,11 @@
 .export-message.bad { color: var(--danger, #a63c2f); }
 .export-wrap .finalize-btn { display: inline-flex; align-items: center; gap: 5px; margin-left: 0; }
 .export-panel .btn { width: auto; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; }
+
+.sheet.sheet-blank { min-height:100%; }
+.sheet-blank .blank-note { margin:auto; padding:40px 0; color:var(--ink-3); }
+.sheet-blank .blank-note svg { color:var(--accent-ink); }
+.sheet-blank .blank-note p:first-of-type { font:500 20px/1.5 var(--font-display); color:var(--ink-1); }
+.sheet-blank code { font:12px var(--font-mono); color:var(--ink-2); }
+.chapter-nav select { border:0; background:transparent; }
+.paper-bar .seg button { padding:0 10px; }

@@ -1,5 +1,5 @@
 import type { CommandResults, ThemePreference } from "@wordhub/contracts";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun, Cable, PenLine, Palette } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -15,10 +15,10 @@ import { ProviderSettings } from "./ProviderSettings";
 
 type ModelData = CommandResults["settings.models"];
 
-const TABS: Array<{ id: SettingsTab; label: string }> = [
-  { id: "models", label: "服务商与模型" },
-  { id: "writing", label: "写作与引擎" },
-  { id: "appearance", label: "外观与关于" },
+const TABS: Array<{ id: SettingsTab; label: string; Icon: typeof Sun }> = [
+  { id: "models", Icon: Cable, label: "服务商与模型" },
+  { id: "writing", Icon: PenLine, label: "写作与引擎" },
+  { id: "appearance", Icon: Palette, label: "外观与关于" },
 ];
 
 const THEMES: { id: ThemePreference; label: string; Icon: typeof Sun }[] = [
@@ -79,14 +79,37 @@ export function SettingsView() {
   ]);
 
   return (
-    <div className="page selectable" data-testid="settings">
-      <div className="page-inner settings-inner">
+    <div className="settings-page selectable" data-testid="settings">
+      <div className="settings-inner">
         <header className="page-head">
           <h1>设置</h1>
-          <p>配置服务商接口与角色模型分配，让写作的环境贴近你习惯的纸。</p>
         </header>
 
-        <nav className="settings-tabs" role="tablist" aria-label="设置分区">
+        <nav
+          className="settings-tabs"
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label="设置分区"
+          onKeyDown={(event) => {
+            const keys = ["ArrowUp", "ArrowDown", "Home", "End"];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const i = TABS.findIndex((t) => t.id === tab);
+            const next =
+              TABS[
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? TABS.length - 1
+                    : (i + (event.key === "ArrowUp" ? -1 : 1) + TABS.length) %
+                      TABS.length
+              ];
+            if (next) {
+              setTab(next.id);
+              document.getElementById("settings-tab-" + next.id)?.focus();
+            }
+          }}
+        >
           {TABS.map((item) => {
             const active = tab === item.id;
             return (
@@ -94,6 +117,9 @@ export function SettingsView() {
                 key={item.id}
                 type="button"
                 role="tab"
+                id={"settings-tab-" + item.id}
+                aria-controls={"section-" + item.id}
+                tabIndex={active ? 0 : -1}
                 aria-selected={active}
                 data-testid={`settings-tab-${item.id}`}
                 className={`settings-tab ${active ? "active" : ""}`}
@@ -110,6 +136,7 @@ export function SettingsView() {
                     }}
                   />
                 )}
+                <item.Icon size={16} strokeWidth={1.6} aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             );
@@ -117,7 +144,11 @@ export function SettingsView() {
         </nav>
 
         {tab === "models" && (
-          <div role="tabpanel" aria-labelledby="settings-tab-models">
+          <div
+            role="tabpanel"
+            id="section-models"
+            aria-labelledby="settings-tab-models"
+          >
             <ProviderSettings onChanged={bumpModels} />
             <ModelAssignmentSection
               modelData={modelData}
@@ -128,14 +159,22 @@ export function SettingsView() {
         )}
 
         {tab === "writing" && (
-          <div role="tabpanel" aria-labelledby="settings-tab-writing">
+          <div
+            role="tabpanel"
+            id="section-writing"
+            aria-labelledby="settings-tab-writing"
+          >
             <ProjectWritingSettings key={projectId} projectId={projectId} />
             <LatexEngineSettings />
           </div>
         )}
 
         {tab === "appearance" && (
-          <div role="tabpanel" aria-labelledby="settings-tab-appearance">
+          <div
+            role="tabpanel"
+            id="section-appearance"
+            aria-labelledby="settings-tab-appearance"
+          >
             <section className="panel-section">
               <h2>外观</h2>
               <div className="field">

@@ -1,8 +1,11 @@
+import { createPreview } from "../state/instant-preview";
+import { Group, Panel, Separator } from "react-resizable-panels";
+import type { LatexLayout } from "./AcademicWorkspace";
 import type {
   LatexDiagnosticLocationPayload,
   LatexFilesPayload,
 } from "@wordhub/contracts";
-import { FileCode2, FileImage, Pin } from "lucide-react";
+import { FileCode2, FileImage, Pin, FolderOpen, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
 import { refreshAfterAgentWrite } from "../state/latex-source";
@@ -32,8 +35,22 @@ function isTextFile(path: string): boolean {
   return textExtensions.has(extension);
 }
 
-export function LatexWorkspace({ projectId }: { projectId: string }) {
+export function LatexWorkspace({
+  projectId,
+  tools,
+  layout,
+  choose,
+}: {
+  projectId: string;
+  tools: HTMLDivElement | null;
+  layout: LatexLayout;
+  choose: (layout: LatexLayout) => void;
+}) {
+  const [session] = useState(createPreview);
   const [files, setFiles] = useState<LatexFilesPayload>();
+  const [tree, setTree] = useState(false);
+  const [status, setStatus] = useState<HTMLDivElement | null>(null);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [selectedPath, setSelectedPath] = useState<string>();
   const [sourceJump, setSourceJump] =
     useState<LatexDiagnosticLocationPayload>();
@@ -42,7 +59,10 @@ export function LatexWorkspace({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string>();
   const [updatingFiles, setUpdatingFiles] = useState(false);
   const request = useRef<symbol | null>(null);
-  const pdfPreviewRef = useRef<(() => Promise<void>) | null>(null);
+  const pdfPreviewRef = useRef<
+    ((draft?: Uint8Array, chapter?: string) => Promise<void>) | null
+  >(null);
+  const [agentRevision, bumpAgent] = useState(0);
   const sourcePaths = useMemo(
     () =>
       new Set(
@@ -110,8 +130,10 @@ export function LatexWorkspace({ projectId }: { projectId: string }) {
           message.format === "latex" &&
           message.projectId === projectId &&
           typeof message.path === "string"
-        )
+        ) {
           refreshAfterAgentWrite(projectId, message.path);
+          bumpAgent((v) => v + 1);
+        }
       }),
     [projectId],
   );
@@ -137,6 +159,9 @@ export function LatexWorkspace({ projectId }: { projectId: string }) {
   };
 
   const jumpToSource = (location: LatexDiagnosticLocationPayload) => {
+    if (layout === "read" || layout === "review")
+      choose(layout === "read" ? "focus" : "collaborate");
+    setTree(false);
     setSelectedPath(location.relativePath);
     setSourceJump({ ...location });
   };
@@ -161,103 +186,146 @@ export function LatexWorkspace({ projectId }: { projectId: string }) {
   return (
     <>
       <LatexCompilePanel
+        session={session}
+        tools={tools}
+        setStatus={setStatus}
         projectId={projectId}
         mainFile={mainFile}
         updatingFiles={updatingFiles}
         sourcePaths={sourcePaths}
         onJumpToSource={jumpToSource}
-        onCompileComplete={() => void pdfPreviewRef.current?.()}
+        agentRevision={agentRevision}
+        selectedPath={selectedPath}
+        onCompileComplete={(draft, chapter) =>
+          void pdfPreviewRef.current?.(draft, chapter)
+        }
       />
-      <div className="latex-editor-preview-layout">
-        <section className="latex-workspace" data-testid="latex-workspace">
-          <aside className="latex-file-tree" aria-label="LaTeX 文件树">
-            <div className="latex-file-tree-head">
-              <strong>项目文件</strong>
-              <button
-                className="btn btn-small"
-                disabled={updatingFiles}
-                onClick={() => void refresh()}
-                type="button"
-              >
-                刷新
-              </button>
-            </div>
-            {files?.files.map((file) => (
-              <button
-                className={`latex-file-item${selectedPath === file.path ? " active" : ""}`}
-                key={file.path}
-                aria-current={selectedPath === file.path ? "true" : undefined}
-                onClick={() => {
-                  setSourceJump(undefined);
-                  setSelectedPath(file.path);
-                }}
-                type="button"
-              >
-                {isTextFile(file.path) ? (
-                  <FileCode2 size={15} />
-                ) : (
-                  <FileImage size={15} />
-                )}
-                <span>{file.path}</span>
-                {files.mainFile === file.path && <small>主文件</small>}
-              </button>
-            ))}
-            {files && !files.files.length && (
-              <p className="section-note">项目中还没有可打开的 LaTeX 文件。</p>
-            )}
-          </aside>
-          <div className="latex-editor-panel">
-            <div className="latex-editor-head">
-              <strong title={selectedPath}>{selectedPath ?? "选择文件"}</strong>
-              {maySetMain && (
+      <Group orientation="horizontal" className="latex-editor-preview-layout">
+        <Panel minSize="25%" defaultSize="51%">
+          <section
+            className={tree ? "latex-workspace" : "latex-workspace tree-hidden"}
+            data-testid="latex-workspace"
+          >
+            <aside className="latex-file-tree" aria-label="LaTeX 文件树">
+              <div className="latex-file-tree-head">
+                <strong>项目文件</strong>
                 <button
-                  className="btn"
-                  type="button"
-                  data-testid="latex-set-main"
+                  className="btn btn-small"
+                  title="刷新目录"
+                  aria-label="刷新目录"
                   disabled={updatingFiles}
-                  onClick={setMain}
+                  onClick={() => void refresh()}
+                  type="button"
                 >
-                  <Pin size={14} aria-hidden="true" />
-                  设为主文件
+                  <RefreshCw size={14} />
                 </button>
+              </div>
+              {files?.files.map((file) => (
+                <button
+                  className={`latex-file-item${selectedPath === file.path ? " active" : ""}`}
+                  key={file.path}
+                  aria-current={selectedPath === file.path ? "true" : undefined}
+                  onClick={() => {
+                    setSourceJump(undefined);
+                    setSelectedPath(file.path);
+                    setTree(false);
+                  }}
+                  type="button"
+                >
+                  {isTextFile(file.path) ? (
+                    <FileCode2 size={15} />
+                  ) : (
+                    <FileImage size={15} />
+                  )}
+                  <span>{file.path}</span>
+                  {files.mainFile === file.path && <small>主文件</small>}
+                </button>
+              ))}
+              {files && !files.files.length && (
+                <p className="section-note">
+                  项目中还没有可打开的 LaTeX 文件。
+                </p>
+              )}
+            </aside>
+            <div className="latex-editor-panel">
+              <div className="latex-editor-head">
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  data-testid="latex-tree"
+                  title={tree ? "收起目录" : "项目文件"}
+                  aria-label="项目文件"
+                  aria-expanded={tree}
+                  onClick={() => setTree(!tree)}
+                >
+                  <FolderOpen size={16} />
+                </button>
+                <strong title={selectedPath}>
+                  {selectedPath?.split("/").pop() ?? "选择文件"}
+                </strong>
+                {maySetMain && (
+                  <button
+                    className="btn"
+                    type="button"
+                    title="设为主文件"
+                    aria-label="设为主文件"
+                    data-testid="latex-set-main"
+                    disabled={updatingFiles}
+                    onClick={setMain}
+                  >
+                    <Pin size={14} aria-hidden="true" />
+                  </button>
+                )}
+                <div ref={setActions} className="latex-editor-actions" />
+              </div>
+              {selectedPath && isTextFile(selectedPath) ? (
+                <LatexSourceEditor
+                  session={session}
+                  actions={actions}
+                  status={status}
+                  revealPdf={() => {
+                    if (layout === "edit") choose("focus");
+                  }}
+                  key={selectedPath}
+                  projectId={projectId}
+                  path={selectedPath}
+                  onJumpToPdf={jumpToPdf}
+                  sourceJump={
+                    sourceJump?.relativePath === selectedPath
+                      ? sourceJump
+                      : undefined
+                  }
+                  onJumpComplete={finishJump}
+                />
+              ) : (
+                <div className="latex-editor-empty">
+                  {selectedPath
+                    ? "此处仅支持编辑源码文件。"
+                    : "选择一个源码文件。"}
+                </div>
+              )}
+              {error && (
+                <p className="project-error" role="alert">
+                  {error}
+                </p>
               )}
             </div>
-            {selectedPath && isTextFile(selectedPath) ? (
-              <LatexSourceEditor
-                key={selectedPath}
-                projectId={projectId}
-                path={selectedPath}
-                onJumpToPdf={jumpToPdf}
-                sourceJump={
-                  sourceJump?.relativePath === selectedPath
-                    ? sourceJump
-                    : undefined
-                }
-                onJumpComplete={finishJump}
-              />
-            ) : (
-              <div className="latex-editor-empty">
-                {selectedPath
-                  ? "此处仅支持编辑源码文件。"
-                  : "选择一个源码文件。"}
-              </div>
-            )}
-            {error && (
-              <p className="project-error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-        </section>
-        <LatexPdfPreview
-          projectId={projectId}
-          mainFile={mainFile}
-          sourceJump={pdfSourceJump}
-          onJumpComplete={finishPdfJump}
-          onJumpToSource={jumpToSource}
-          refreshRef={pdfPreviewRef}
-        />
-      </div>
+          </section>
+        </Panel>
+        <Separator className="sep" />
+        <Panel minSize="25%">
+          <LatexPdfPreview
+            session={session}
+            selectedPath={selectedPath}
+            projectId={projectId}
+            mainFile={mainFile}
+            sourceJump={pdfSourceJump}
+            onJumpComplete={finishPdfJump}
+            onJumpToSource={jumpToSource}
+            refreshRef={pdfPreviewRef}
+          />
+        </Panel>
+      </Group>
     </>
   );
 }

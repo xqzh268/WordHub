@@ -1,5 +1,15 @@
 import { spawn } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import {
+  realpath,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  writeFile,
+  rm,
+  stat,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type {
   CommandPayloads,
@@ -55,7 +65,35 @@ export interface LatexServiceDeps {
   clearCache?: typeof clearEngineCache;
 }
 
+export function chapterPreviewSource(source: string, file: string) {
+  if (!/^chapters\/[\p{L}\d_-]+\.tex$/u.test(file)) return;
+  const lines = source.split("\n");
+  const commands = lines.map((l) => l.split("%")[0]!.trim());
+  if (
+    !commands.some((l) =>
+      /^\\documentclass(?:\[[^\]]*\])?\{ustcthesis\}$/u.test(l),
+    )
+  )
+    return;
+  const start = commands.indexOf("\\begin{document}");
+  const body = commands.indexOf("\\mainmatter");
+  const target = commands.indexOf("\\include{" + file.slice(0, -4) + "}");
+  if (start < 0 || body <= start || target <= body) return;
+  const before = commands.slice(body + 1, target).filter(Boolean);
+  if (before.some((l) => !/^\\include\{chapters\/[\p{L}\d_-]+\}$/u.test(l)))
+    return;
+  return [
+    ...lines.slice(0, start + 1),
+    ...Array(body - start - 1).fill(""),
+    "\\mainmatter\\setcounter{chapter}{" + before.length + "}",
+    ...Array(target - body - 1).fill(""),
+    lines[target],
+    "\\end{document}",
+  ].join("\n");
+}
 export interface LatexCompileRequest {
+  chapter?: string;
+  drafts?: CommandPayloads["latex.compile"]["drafts"];
   projectId: string;
   mainFile: string;
   /** 只使用 Tectonic 已有缓存，不联网下载宏包。 */
@@ -82,7 +120,7 @@ export function createLatexService(deps: LatexServiceDeps) {
    */
   const inflight = new Map<
     string,
-    { controller: AbortController; done: Promise<void> }
+    { controller: AbortController; done: Promise<void>; draft: boolean }
   >();
   const mainFileWrites = new Map<string, Promise<unknown>>();
 
@@ -318,12 +356,14 @@ export function createLatexService(deps: LatexServiceDeps) {
       const controller = new AbortController();
       let release: () => void = () => undefined;
       const entry = {
+        draft: !!request.drafts,
         controller,
         done: new Promise<void>((resolve) => {
           release = resolve;
         }),
       };
       inflight.set(request.projectId, entry);
+      let temp: string | undefined;
       try {
         await previous?.done;
         if (controller.signal.aborted)
@@ -340,18 +380,118 @@ export function createLatexService(deps: LatexServiceDeps) {
                 },
               })) as unknown as typeof spawn)
           : undefined;
-        const inputs = await latexInputFingerprint(folder);
+        const progress = (stage: string) =>
+          deps.post({
+            type: "latex.compileProgress",
+            projectId: request.projectId,
+            stage,
+          });
+        const inputs = request.drafts
+          ? undefined
+          : await latexInputFingerprint(folder);
+        if (request.drafts) {
+          progress("准备草稿");
+          temp = await mkdtemp(path.join(tmpdir(), "wordhub-preview-"));
+          const { files } = await listLatexFiles(projectRoot);
+          const edits = new Map(
+            request.drafts.map((d) => [normalizeLatexPath(d.path), d.content]),
+          );
+          let bytes = 0;
+          const copies: Array<() => Promise<void>> = [];
+          const directories = new Set<string>();
+          for (const file of files) {
+            if (controller.signal.aborted)
+              return emptyResult("aborted", "预览已停止");
+            const target = path.join(temp, normalizeLatexPath(file.path));
+            const text = edits.get(file.path);
+            bytes += text === undefined ? file.size : Buffer.byteLength(text);
+            if (bytes > 512 * 1024 * 1024)
+              throw new Error("预览资源超过 512 MB，请使用完整编译");
+            directories.add(path.dirname(target));
+            if (text !== undefined && isLatexSourceFile(file.path)) {
+              copies.push(() => writeFile(target, text));
+              edits.delete(file.path);
+            } else
+              copies.push(() =>
+                copyFile(path.join(projectRoot, file.path), target),
+              );
+          }
+          if (edits.size)
+            throw new Error("草稿文件不在当前项目，请刷新文件列表");
+          for (const dir of directories) await mkdir(dir, { recursive: true });
+          // Wait for all writes in the current batch before cleaning up the temporary directory.
+          for (let i = 0; i < copies.length; i += 8) {
+            if (controller.signal.aborted)
+              return emptyResult("aborted", "预览已停止");
+            const batch = await Promise.allSettled(
+              copies.slice(i, i + 8).map((copy) => copy()),
+            );
+            for (const result of batch)
+              if (result.status === "rejected") throw result.reason;
+          }
+          const stem = path.basename(
+            request.mainFile,
+            path.extname(request.mainFile),
+          );
+          for (const ext of [".aux", ".bbl", ".toc", ".lof", ".lot", ".out"]) {
+            const name = stem + ext;
+            await copyFile(
+              path.join(projectRoot, ".wordhub", "build", "latex", name),
+              path.join(temp, name),
+            ).catch(() => undefined);
+          }
+          for (const file of files.filter(
+            (f) => f.path.endsWith(".tex") && f.path.includes("/"),
+          )) {
+            const aux = file.path.slice(0, -4) + ".aux";
+            await copyFile(
+              path.join(projectRoot, ".wordhub", "build", "latex", aux),
+              path.join(temp, aux),
+            ).catch(() => undefined);
+          }
+        }
+        let previewChapter: string | undefined;
+        if (temp && request.chapter && request.mainFile === "main.tex") {
+          const main = path.join(temp, "main.tex");
+          const chapter = chapterPreviewSource(
+            await readFile(main, "utf8"),
+            request.chapter,
+          );
+          if (chapter) {
+            await writeFile(main, chapter);
+            previewChapter = request.chapter;
+          }
+        }
+        progress("启动排版引擎");
         const result = await compile({
-          projectRoot,
+          projectRoot: temp ?? projectRoot,
+          quick: !!temp,
+          onProgress: progress,
           mainFile: request.mainFile,
-          ...(request.onlyCached ? { onlyCached: true } : {}),
+          ...(request.onlyCached || temp ? { onlyCached: true } : {}),
           tectonicPath,
           cacheRoot: path.join(engineRoot, "tectonic-cache"),
           timeoutMs: LATEX_COMPILE_TIMEOUT_MS,
           signal: controller.signal,
           ...(spawnProcess ? { spawnProcess } : {}),
         });
-        const payload = await toCompilePayload(result, projectRoot);
+        const payload = await toCompilePayload(result, temp ?? projectRoot);
+        if (temp) {
+          if (
+            result.status === "succeeded" &&
+            result.pdfPath &&
+            !controller.signal.aborted
+          ) {
+            if ((await stat(result.pdfPath)).size > 32 * 1024 * 1024)
+              throw new Error("预览 PDF 超过 32 MB");
+            return {
+              ...payload,
+              previewChapter,
+              previewData: new Uint8Array(await readFile(result.pdfPath)),
+            };
+          }
+          return payload;
+        }
         if (
           result.status === "succeeded" &&
           result.pdfPath &&
@@ -371,6 +511,7 @@ export function createLatexService(deps: LatexServiceDeps) {
         );
         return payload;
       } catch (error) {
+        if (request.drafts) throw error;
         await pdfPreviews.markStale(
           request.projectId,
           folder,
@@ -378,14 +519,18 @@ export function createLatexService(deps: LatexServiceDeps) {
         );
         throw error;
       } finally {
+        if (temp)
+          await rm(temp, { recursive: true, force: true, maxRetries: 2 }).catch(
+            () => undefined,
+          );
         release();
         if (inflight.get(request.projectId) === entry)
           inflight.delete(request.projectId);
       }
     },
-    abort(projectId: string): { aborted: boolean } {
+    abort(projectId: string, draftOnly = false): { aborted: boolean } {
       const entry = inflight.get(projectId);
-      if (!entry) return { aborted: false };
+      if (!entry || (draftOnly && !entry.draft)) return { aborted: false };
       entry.controller.abort();
       return { aborted: true };
     },

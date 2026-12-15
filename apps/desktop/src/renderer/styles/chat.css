@@ -96,15 +96,15 @@
 
 /* ── 空状态 ─────────────────────────────────────────── */
 .empty-chat { max-width: 440px; min-height: 100%; margin: 0 auto; padding: 0 8px 6vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
-.empty-seal { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; color: var(--accent-ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); margin-bottom: 6px; }
+.empty-seal { display:grid; place-items:center; color:var(--accent-ink); margin-bottom:6px; }
 .empty-chat h2 { font-family: var(--font-display); font-size: 27px; font-weight: 500; letter-spacing: 0.1em; line-height: 1.3; }
 .empty-chat p { font-family: var(--font-serif); font-size: 14.5px; line-height: 1.95; color: var(--ink-3); text-wrap: balance; }
-.starters { width: 100%; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.starter { padding: 11px 14px; border-radius: var(--r-md); text-align: left; font-family: var(--font-serif); font-size: 14px; color: var(--ink-2); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), color var(--dur-fast); }
-.starter:hover { transform: translateY(-1px); color: var(--ink-1); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, var(--line)), var(--shadow-raised); }
+.starters { width:100%; margin-top:10px; display:flex; flex-direction:column; }
+.starter { position:relative; padding:10px 6px 10px 25px; font:14px/1.65 var(--font-serif); color:var(--ink-2); text-align:left; transition:color var(--dur-fast); }
+.starter:hover { color:var(--accent-ink); }
 
 /* ── 输入框 ─────────────────────────────────────────── */
-.composer-wrap { flex: none; padding: 8px 24px 22px; }
+.composer-wrap { flex:none; padding:8px 16px 16px; }
 .composer { position: relative; max-width: 680px; margin: 0 auto; border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-raised); transition: box-shadow var(--dur-base) var(--ease-out); }
 .composer:focus-within { box-shadow: 0 0 0 1px var(--accent), var(--focus-ring); }
 .composer textarea { display: block; width: 100%; min-height: 54px; padding: 14px 16px 4px; border: 0; resize: none; background: transparent; user-select: text; font-family: var(--font-read); font-size: 15px; line-height: 1.7; }
@@ -152,3 +152,8 @@
 .chat-scroll { overflow-x: hidden; }
 .reasoning-text { max-height: 220px; overflow-y: auto; overflow-wrap: anywhere; word-break: break-word; }
 .reasoning-toggle { text-align: left; flex-wrap: wrap; }
+
+.starter::before { content:"↗"; position:absolute; left:3px; color:var(--accent-ink); }
+.composer-hint,.send-btn { flex:none; white-space:nowrap; }
+.composer:not(:focus-within) { box-shadow:0 0 0 1px var(--line-strong); }
+.chat .reasoning-panel,.chat .context-panel { border-radius:0; box-shadow:none; border-width:0 0 0 2px; }

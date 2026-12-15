@@ -1,10 +1,10 @@
 /* 关系图谱 */
 .graph { height: 100%; display: flex; flex-direction: column; background: var(--bg-canvas); font-family: var(--font-ui); min-width: 0; }
-.graph-empty { margin: 8vh auto 0; max-width: 460px; text-align: center; display: grid; gap: 10px; justify-items: center; color: var(--ink-3); }
+.graph-empty { display:flex; flex-direction:column; }
 .graph-empty h1 { font-family: var(--font-display); font-size: 26px; font-weight: 500; letter-spacing: 0.14em; color: var(--ink-1); }
 .graph-empty p { font-family: var(--font-serif); font-size: 14px; line-height: 1.9; }
-.graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
-.graph-bar h1 { margin: 0 auto 0 0; font-family: var(--font-display); font-size: 20px; font-weight: 500; letter-spacing: 0.14em; }
+.graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 18px 28px; border-bottom: 1px solid var(--line); }
+.graph-bar h1 { font:600 22px/1.5 var(--font-display); margin:0 auto 0 0; letter-spacing:.08em; }
 .graph-slider { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-3); min-width: 0; }
 .graph-slider input[type="range"] { width: 200px; max-width: 28vw; accent-color: var(--accent); }
 .graph-slider strong { min-width: 4em; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-1); font-weight: 600; }
@@ -122,3 +122,14 @@
 .alias-form .btn:disabled { opacity: 0.5; }
 .knowledge { display: grid; gap: 14px; align-content: start; }
 .knowledge h3 { margin: 0 0 6px; font-size: 11.5px; letter-spacing: 0.08em; color: var(--ink-4); font-weight: 500; }
+
+.graph-empty,.shelf-empty:has(h2) { flex:auto; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; margin:0 auto; max-width:410px; padding:30px 8px 10vh; gap:12px; color:var(--ink-3); }
+.graph-empty h2,.shelf-empty h2 { font:500 23px/1.45 var(--font-display); letter-spacing:.04em; color:var(--ink-1); }
+.graph-empty > svg,.shelf-empty > svg { color:var(--accent-ink); margin-bottom:6px; }
+.graph-empty p,.shelf-empty p { font:14px/1.9 var(--font-serif); text-wrap:balance; }
+.graph-detail { padding:18px 18px 32px; background:var(--bg-sidebar); }
+.graph-tabs { background:transparent; border-bottom:1px solid var(--line); border-radius:0; padding:0; }
+.graph-tabs button { border-radius:0; height:32px; }
+.graph-tabs button.on { color:var(--accent-ink); background:transparent; box-shadow:inset 0 -2px var(--accent); }
+.graph-node:not(.on):not(.pending):not(:hover) { border-radius:4px; box-shadow:0 0 0 1px var(--line-strong); }
+.graph-edge-label:not(.on):not(.pending):not(:hover) { box-shadow:none; border-radius:0; background:var(--bg-canvas); }

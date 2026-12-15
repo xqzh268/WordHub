@@ -38,6 +38,7 @@ export function PaperPane() {
   const setTab = useWorkbench((s) => s.setPaperTab);
   const paper = useWorkbench((s) => s.paper);
   const project = useWorkbench((s) => s.project.name);
+  const linked = useWorkbench((s) => Boolean(s.project.folder));
   const academic = useWorkbench((s) => s.project.kind === "academic");
   const manuscriptDir = useWorkbench(
     (s) => s.academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR,
@@ -196,13 +197,23 @@ export function PaperPane() {
               <div className="blank-note">
                 <Quote size={20} strokeWidth={1.25} aria-hidden="true" />
                 <p>
-                  项目的 {documentDir}/ 文件夹里还没有
-                  {academic ? "文稿" : "章节"}。
+                  {!linked
+                    ? "开始写作"
+                    : academic
+                      ? "等待第一篇文稿"
+                      : "等待第一章"}
                 </p>
                 <p className="sub">
-                  {academic
-                    ? "协作写出的学术文稿，或你在外部放进去的 Markdown 稿件，都会显示在这里。"
-                    : "写好的章节，或你在别的编辑器里放进去的稿子，都会显示在这里（纸面只读）。"}
+                  {linked ? (
+                    <>
+                      {academic
+                        ? "与 Agent 协作起草文稿，或将 Markdown 文件放入"
+                        : "与 Agent 协作写下开篇，或将已有章节放入"}{" "}
+                      <code>{documentDir}/</code>。
+                    </>
+                  ) : (
+                    "点击左侧「新建项目」，选择写作类型和文件夹。"
+                  )}
                 </p>
               </div>
               <footer className="sheet-foot">· 1 ·</footer>
