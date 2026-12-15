@@ -378,6 +378,8 @@ try {
 
   // ── 6. 1080x720 与 1440x940 亮/暗双主题零横向溢出检查 ──────
   await page.click('[data-testid="rail-settings"]');
+  await page.getByTestId("provider-settings").waitFor();
+  await page.evaluate(() => document.fonts.ready);
   for (const [w, h] of [
     [1080, 720],
     [1440, 940],
@@ -392,10 +394,20 @@ try {
       await page.evaluate((t) => {
         document.documentElement.dataset.theme = t;
       }, theme);
-      await page.waitForTimeout(150);
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
       const overflow = await page.evaluate(() => {
         const scroller = document.querySelector('[data-testid="settings"]');
-        return scroller ? scroller.scrollWidth - scroller.clientWidth : -1;
+        const panel = scroller?.querySelector('[role="tabpanel"]');
+        if (!scroller || !panel) return -1;
+        return Math.max(
+          scroller.scrollWidth - scroller.clientWidth,
+          panel.scrollWidth - panel.clientWidth,
+        );
       });
       check(
         `设置页 ${w}x${h} ${theme} 无横向溢出`,
