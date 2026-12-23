@@ -1,3 +1,4 @@
+import path from "node:path";
 import { readdir, readFile, stat } from "node:fs/promises";
 import {
   type Actor,
@@ -128,27 +129,53 @@ export function projectTools(input: {
     id: input.agent.name,
     agentVersion: input.agent.version,
   };
-  const read = async (relativePath: string) => {
-    const target = await safeProjectTarget(
-      input.projectPath,
-      relativePath,
-      true,
-    );
-    const info = await stat(target);
-    if (info.isDirectory()) {
-      const entries = await readdir(target, { withFileTypes: true });
-      const listing = entries
+  const listDirectory = async (target: string) => {
+    const entries = await readdir(target, { withFileTypes: true });
+    return (
+      entries
+        .filter((entry) => entry.name !== ".wordhub")
         .sort((left, right) => left.name.localeCompare(right.name, "zh-CN"))
         .map(
           (entry) =>
             `${entry.isDirectory() ? "[目录]" : "[文件]"} ${entry.name}`,
         )
-        .join("\n");
-      return {
-        text: listing || "（目录为空）",
-        contentHash: null,
-      };
-    }
+        .join("\n") || "（目录为空）"
+    );
+  };
+  /** 接受 "."、"./x" 和结尾带斜杠的写法；越界、绝对路径与 .wordhub 仍由受控检查拒绝。 */
+  const readTarget = async (relativePath: string): Promise<string> => {
+    const normalized = relativePath
+      .trim()
+      .replaceAll("\\", "/")
+      .replace(/^(?:\.\/+)+/u, "")
+      .replace(/(?<=[^/])\/+$/u, "");
+    return normalized === "." || normalized === ""
+      ? input.projectPath
+      : safeProjectTarget(input.projectPath, normalized, true);
+  };
+  /** 路径猜错时列出最近的现有目录，让模型一步改正，而不是继续猜文件名。 */
+  const missingHint = async (relativePath: string): Promise<string> => {
+    let directory = path.posix.normalize(relativePath.replaceAll("\\", "/"));
+    do {
+      directory = path.posix.dirname(directory);
+      const listing = await readTarget(directory)
+        .then(listDirectory)
+        .catch(() => undefined);
+      if (listing)
+        return `文件不存在：${relativePath}。${directory === "." ? "项目根目录" : `${directory}/`} 下现有：\n${listing.slice(0, 2000)}\n正文在 ${documentPrefix} 目录，请使用清单里的实际文件名。`;
+    } while (directory !== "." && directory !== "/");
+    return `文件不存在：${relativePath}。正文在 ${documentPrefix} 目录，可先读取该目录查看清单。`;
+  };
+  const read = async (relativePath: string) => {
+    const target = await readTarget(relativePath);
+    const info = await stat(target).catch(
+      async (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        throw new Error(await missingHint(relativePath));
+      },
+    );
+    if (info.isDirectory())
+      return { text: await listDirectory(target), contentHash: null };
     const data = await readFile(target);
     return { text: data.toString("utf8"), contentHash: contentHash(data) };
   };
@@ -177,6 +204,7 @@ export function projectTools(input: {
   });
   const tools = createBuiltinTools(
     {
+      documentDirectory: documentPrefix,
       readDocument: read,
       readBible: (name) =>
         read(

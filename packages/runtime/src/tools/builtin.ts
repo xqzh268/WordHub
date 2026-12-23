@@ -18,6 +18,8 @@ export type WriteToolInput = {
   expectedHash?: string | null;
 };
 export type BuiltinToolRuntime = {
+  /** 正文目录，如 chapters/；写进 doc.read 的说明，免得模型猜路径。 */
+  documentDirectory?: string;
   readDocument(
     path: string,
   ): Promise<{ text: string; contentHash: string | null }>;
@@ -401,8 +403,7 @@ export function createBuiltinTools(
   const docRead: AgentTool<typeof pathParameters> = {
     name: "doc.read",
     label: "读取文档",
-    description:
-      "读取项目文件夹内的文档；传入目录时返回目录清单。路径必须是相对路径。",
+    description: `读取项目文件夹内的文档；传入目录时返回目录清单。路径必须是相对路径。${runtime.documentDirectory ? `正文在 ${runtime.documentDirectory} 目录，不确定文件名时先读取该目录，不要猜。` : ""}`,
     parameters: pathParameters,
     execute: async (_id: string, params: Static<typeof pathParameters>) => {
       const result = await runtime.readDocument(params.path);
