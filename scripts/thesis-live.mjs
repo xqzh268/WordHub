@@ -116,7 +116,7 @@ function summarize(slice) {
     // 压缩后忘了已经写过，会把同样的内容再提交一次
     if (
       event.type === "run.tool_started" &&
-      /\.(write|propose)$/u.test(payload.tool)
+      /\.(write|propose|edit)$/u.test(payload.tool)
     ) {
       const key = JSON.stringify([payload.tool, payload.args]);
       run.repeatedWrites += run.writes.has(key) ? 1 : 0;

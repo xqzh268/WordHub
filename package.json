@@ -46,6 +46,7 @@
     "test:ccswitch:e2e": "node scripts/cc-switch-e2e.mjs",
     "test:proxy:e2e": "node scripts/proxy-e2e.mjs",
     "test:compaction:e2e": "node scripts/compaction-e2e.mjs",
+    "test:quality:e2e": "node scripts/thesis-quality-e2e.mjs",
     "test:paper:e2e": "node scripts/paper-edit-e2e.mjs",
     "test:export:e2e": "node scripts/export-e2e.mjs",
     "test:agent:e2e": "node scripts/agent-form-e2e.mjs",
