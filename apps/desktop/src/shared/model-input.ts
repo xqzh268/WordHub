@@ -15,6 +15,9 @@ export function catalogEntryToInput(
     id: model.id,
     ...(model.label !== model.id ? { label: model.label } : {}),
     contextWindow: model.contextWindow,
+    ...(model.contextWindowSource
+      ? { contextWindowSource: model.contextWindowSource }
+      : {}),
     ...(model.maxOutputTokens
       ? { maxOutputTokens: model.maxOutputTokens }
       : {}),

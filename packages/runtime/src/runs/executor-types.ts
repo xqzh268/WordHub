@@ -362,6 +362,16 @@ export type RuntimeRequest =
       apiKey?: string;
       requestId: string;
     }
+  | (CommandPayloads["settings.detectContextWindow"] & {
+      type: "settings.detectContextWindow";
+      /** 主进程取出的已保存密钥，与用户刚填的 apiKey 分开传。 */
+      savedApiKey?: string;
+      requestId: string;
+    })
+  | (CommandPayloads["settings.setModelContext"] & {
+      type: "settings.setModelContext";
+      requestId: string;
+    })
   | {
       type: "settings.providerBalance";
       provider: string;

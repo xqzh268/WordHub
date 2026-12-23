@@ -885,6 +885,44 @@ function registerIpc(): void {
           apiKey,
         });
       }
+      if (command === "settings.detectContextWindow") {
+        const payload =
+          request.payload as CommandPayloads["settings.detectContextWindow"];
+        if (typeof payload.model !== "string" || !payload.model.trim())
+          throw new Error("请先填写要检测的模型ID");
+        const savedApiKey = payload.provider
+          ? await credentials.get(payload.provider).catch(() => undefined)
+          : undefined;
+        return await worker.request<
+          CommandResults["settings.detectContextWindow"]
+        >({
+          type: "settings.detectContextWindow",
+          model: payload.model,
+          baseUrl: payload.baseUrl,
+          api: payload.api,
+          provider: payload.provider,
+          apiKey: payload.apiKey,
+          savedApiKey,
+        });
+      }
+      if (command === "settings.setModelContext") {
+        const payload =
+          request.payload as CommandPayloads["settings.setModelContext"];
+        if (
+          payload.contextWindow !== null &&
+          !Number.isInteger(payload.contextWindow)
+        )
+          throw new Error("上下文长度必须是整数");
+        return await worker.request<CommandResults["settings.setModelContext"]>(
+          {
+            type: "settings.setModelContext",
+            provider: payload.provider,
+            model: payload.model,
+            contextWindow: payload.contextWindow,
+            source: payload.source,
+          },
+        );
+      }
       if (command === "settings.providerBalance") {
         const payload =
           request.payload as CommandPayloads["settings.providerBalance"];

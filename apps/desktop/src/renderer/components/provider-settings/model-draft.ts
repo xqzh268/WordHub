@@ -1,4 +1,11 @@
-import type { CustomInput, ProviderModelItem, RemoteModel } from "./types";
+import { parseContextWindow } from "../../lib/models";
+import type {
+  ContextDetection,
+  ContextSource,
+  CustomInput,
+  ProviderModelItem,
+  RemoteModel,
+} from "./types";
 
 export { catalogEntryToInput } from "../../../shared/model-input";
 
@@ -21,10 +28,25 @@ export const VISION_LABELS: Record<VisionSetting, string> = {
   no: "仅文本",
 };
 
+export const CONTEXT_SOURCE_LABELS: Record<ContextSource, string> = {
+  user: "手动填写",
+  remote: "接口提供",
+  catalog: "目录匹配",
+  probe: "探测得到",
+  default: "默认值，未检测到",
+};
+
 export type ModelRow = {
   id: string;
   label: string;
   contextWindow: string;
+  contextSource?: ContextSource;
+  /** 本行最近一次检测；token 对不上的结果已过期，直接丢弃。 */
+  detection?: {
+    token: number;
+    status: "pending" | "missing";
+    message?: string;
+  };
   maxOutput: string;
   input: string;
   output: string;
@@ -47,6 +69,59 @@ const isBlankRow = (row: ModelRow) => !row.id.trim() && !row.label.trim();
 const optionalNumber = (text: string): number | undefined =>
   text.trim() === "" ? undefined : Number(text);
 
+export const contextInvalid = (text: string): boolean =>
+  text.trim() !== "" && parseContextWindow(text) === undefined;
+
+/** 改了模型 ID：旧 ID 检测到的上下文不再适用，用户自己填的保留。 */
+export function withRowId(row: ModelRow, id: string): ModelRow {
+  if (id.trim() === row.id.trim()) return { ...row, id };
+  const { detection: _expired, contextSource, ...rest } = row;
+  return !contextSource || contextSource === "user"
+    ? { ...rest, id, ...(contextSource ? { contextSource } : {}) }
+    : { ...rest, id, contextWindow: "" };
+}
+
+/** 用户改动上下文：来源变为手动，进行中的检测作废。 */
+export function withRowContext(row: ModelRow, text: string): ModelRow {
+  const { detection: _expired, contextSource: _old, ...rest } = row;
+  return {
+    ...rest,
+    contextWindow: text,
+    ...(text.trim() ? { contextSource: "user" as const } : {}),
+  };
+}
+
+/** 把检测结果写回发起检测的那一行；result 省略表示结果已过期，只结束等待。 */
+export function settleDetection(
+  rows: ModelRow[],
+  token: number,
+  result?: ContextDetection,
+): ModelRow[] {
+  return rows.map((row) => {
+    if (row.detection?.token !== token) return row;
+    const { detection: _done, ...rest } = row;
+    if (!result) return rest;
+    return result.contextWindow
+      ? {
+          ...rest,
+          contextWindow: String(result.contextWindow),
+          contextSource: result.source,
+        }
+      : {
+          ...rest,
+          detection: { token, status: "missing", message: result.message },
+        };
+  });
+}
+
+/** 第一个上下文填写无效的模型，用于保存前提示。 */
+export function contextProblem(rows: ModelRow[]): string {
+  const row = rows.find((item) => contextInvalid(item.contextWindow));
+  return row
+    ? `${row.id.trim() || "未命名模型"}的上下文长度无效，请改正后再保存`
+    : "";
+}
+
 export function rowToInputModel(row: ModelRow): CustomInput["models"][number] {
   return {
     id: row.id.trim(),
@@ -56,7 +131,12 @@ export function rowToInputModel(row: ModelRow): CustomInput["models"][number] {
       row.think === "none" || row.think === "auto"
         ? undefined
         : [...THINK_LEVELS.slice(0, THINK_LEVELS.indexOf(row.think) + 1)],
-    contextWindow: optionalNumber(row.contextWindow),
+    ...(row.contextWindow.trim()
+      ? {
+          contextWindow: parseContextWindow(row.contextWindow) ?? Number.NaN,
+          contextWindowSource: row.contextSource ?? ("user" as const),
+        }
+      : {}),
     maxOutputTokens: optionalNumber(row.maxOutput),
     inputUsdPerMillion: optionalNumber(row.input),
     outputUsdPerMillion: optionalNumber(row.output),
@@ -76,7 +156,12 @@ export function remoteModelToInput(
   return {
     id: model.id,
     ...(model.label && model.label !== model.id ? { label: model.label } : {}),
-    ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+    ...(model.contextWindow
+      ? {
+          contextWindow: model.contextWindow,
+          contextWindowSource: model.contextWindowSource,
+        }
+      : {}),
     ...(model.maxOutputTokens
       ? { maxOutputTokens: model.maxOutputTokens }
       : {}),
@@ -106,6 +191,7 @@ export function toRows(models: ProviderModelItem[]): ModelRow[] {
     id: model.id,
     label: model.label === model.id ? "" : model.label,
     contextWindow: String(model.contextWindow),
+    contextSource: model.contextWindowSource,
     maxOutput: model.maxOutputTokens ? String(model.maxOutputTokens) : "",
     input:
       model.pricingSource === "user"
@@ -151,6 +237,7 @@ function remoteRow(model: RemoteModel): ModelRow {
     id: model.id,
     label: model.label === model.id ? "" : model.label,
     contextWindow: model.contextWindow ? String(model.contextWindow) : "",
+    contextSource: model.contextWindowSource,
     maxOutput: model.maxOutputTokens ? String(model.maxOutputTokens) : "",
     input:
       fromRemote && model.inputUsdPerMillion !== undefined

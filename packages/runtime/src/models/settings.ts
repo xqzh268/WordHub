@@ -11,18 +11,23 @@ import { AgentRegistry } from "../agents/registry.js";
 import type { ProjectService } from "../projects/service.js";
 import type {
   AgentDefinition,
+  ContextWindowSource,
+  ModelCatalogEntry,
   ModelConfig,
   ModelRef,
   ProviderConfig,
   ReasoningLevel,
 } from "../types.js";
 import {
+  automaticContext,
   buildCatalogModels,
   catalogEntry,
+  CONTEXT_WINDOW_SOURCES,
   customConfig,
   defaultApiForPreset,
   defaultBaseUrlForPreset,
   healCatalogEntry,
+  healContextSource,
   isUserDefined,
   listPresets,
   normalizeHttpBaseUrl,
@@ -41,6 +46,16 @@ export type UpdateProviderInput = {
   visibleModels?: string[] | null;
   pinnedModels?: string[];
 };
+
+export type SetModelContextInput = {
+  provider: string;
+  model: string;
+  /** null 表示恢复自动：目录值，没有则用默认值。 */
+  contextWindow: number | null;
+  source?: ContextWindowSource;
+};
+
+const MAX_CONTEXT_WINDOW = 100_000_000;
 
 /** DeepSeek是默认服务商，始终存在，不能删除。 */
 export const DEFAULT_PROVIDER = "deepseek";
@@ -132,12 +147,20 @@ export class ModelSettings {
     const kind = await this.projectKindFor(projectPath);
     return this.builtinRoots[kind];
   }
+  /** 对 models.json 的读改写逐个进行，避免同时保存时互相覆盖。 */
+  private writes: Promise<unknown> = Promise.resolve();
+  private queued<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.writes.then(task);
+    this.writes = result.catch(() => undefined);
+    return result;
+  }
   private get globalFile(): string {
     return path.join(this.projects.storageRoot, "models.json");
   }
   /**
    * 预设Provider只在文件里记一条，模型清单每次从Pi目录读取并合并用户追加模型。
-   * 自定义Provider里价格未知的模型，目录后来收录时在内存里补上价格与档位，不写回文件。
+   * 自定义Provider里价格未知的模型，目录后来收录时在内存里补上价格与档位；
+   * 旧配置缺少的上下文来源也只在内存里推断，都不写回文件。
    */
   private hydrate(config: ModelConfig): ModelConfig {
     return {
@@ -147,14 +170,22 @@ export class ModelSettings {
           return {
             ...provider,
             models: provider.models.map((model) =>
-              healCatalogEntry(model, provider.api),
+              healContextSource(healCatalogEntry(model, provider.api)),
             ),
           };
-        const base =
+        const base = (
           provider.models.length === 0
             ? presetModels(provider.id)
-            : provider.models;
-        const extras = provider.extraModels ?? [];
+            : provider.models
+        ).map((model): ModelCatalogEntry => {
+          const override = provider.contextOverrides?.[model.id];
+          return {
+            ...model,
+            contextWindow: override?.value ?? model.contextWindow,
+            contextWindowSource: override?.source ?? "catalog",
+          };
+        });
+        const extras = (provider.extraModels ?? []).map(healContextSource);
         if (extras.length === 0) return { ...provider, models: base };
         const merged = [...base];
         const indexById = new Map(merged.map((m, i) => [m.id, i]));
@@ -204,50 +235,56 @@ export class ModelSettings {
     }));
   }
   async addPreset(id: string): Promise<void> {
-    const current = await this.userConfig();
-    const entry = presetConfig(id);
-    await this.saveUserConfig([
-      ...current.providers.filter((item) => item.id !== id),
-      entry,
-    ]);
+    return this.queued(async () => {
+      const current = await this.userConfig();
+      const entry = presetConfig(id);
+      await this.saveUserConfig([
+        ...current.providers.filter((item) => item.id !== id),
+        entry,
+      ]);
+    });
   }
   /** replace为真时覆盖同ID的自定义Provider（编辑）；预设和默认服务商不能被覆盖。 */
   async addCustom(input: CustomProviderInput, replace = false): Promise<void> {
-    const current = await this.userConfig();
-    const existing = current.providers.find((item) => item.id === input.id);
-    if (input.id === DEFAULT_PROVIDER || (existing && !replace))
-      throw new Error(`Provider ID已存在：${input.id}`);
-    if (existing && !isUserDefined(existing))
-      throw new Error(`${input.id}是预设服务商，不能用自定义配置覆盖`);
-    const base = customConfig(input);
-    const nextIds = base.models.map((m) => m.id);
-    const nextIdSet = new Set(nextIds);
-    const oldIdSet = new Set(existing?.models.map((m) => m.id) ?? []);
-    const addedIds = nextIds.filter((id) => !oldIdSet.has(id));
-    let visibleModels: string[] | undefined;
-    if (existing?.visibleModels) {
-      const kept = existing.visibleModels.filter((id) => nextIdSet.has(id));
-      const mergedVisible = [...new Set([...kept, ...addedIds])];
-      if (mergedVisible.length > 0 && mergedVisible.length < nextIds.length) {
-        visibleModels = mergedVisible;
+    return this.queued(async () => {
+      const current = await this.userConfig();
+      const existing = current.providers.find((item) => item.id === input.id);
+      if (input.id === DEFAULT_PROVIDER || (existing && !replace))
+        throw new Error(`Provider ID已存在：${input.id}`);
+      if (existing && !isUserDefined(existing))
+        throw new Error(`${input.id}是预设服务商，不能用自定义配置覆盖`);
+      const base = customConfig(input);
+      const nextIds = base.models.map((m) => m.id);
+      const nextIdSet = new Set(nextIds);
+      const oldIdSet = new Set(existing?.models.map((m) => m.id) ?? []);
+      const addedIds = nextIds.filter((id) => !oldIdSet.has(id));
+      let visibleModels: string[] | undefined;
+      if (existing?.visibleModels) {
+        const kept = existing.visibleModels.filter((id) => nextIdSet.has(id));
+        const mergedVisible = [...new Set([...kept, ...addedIds])];
+        if (mergedVisible.length > 0 && mergedVisible.length < nextIds.length) {
+          visibleModels = mergedVisible;
+        }
       }
-    }
-    const pinnedModels = existing?.pinnedModels?.filter((id) =>
-      nextIdSet.has(id),
-    );
-    const origin = base.origin ?? existing?.origin;
-    const entry: ProviderConfig = {
-      ...base,
-      ...(origin ? { origin } : {}),
-      enabled: existing?.enabled ?? true,
-      ...(visibleModels ? { visibleModels } : {}),
-      ...(pinnedModels?.length ? { pinnedModels } : {}),
-    };
-    await this.saveUserConfig(
-      existing
-        ? current.providers.map((item) => (item.id === input.id ? entry : item))
-        : [...current.providers, entry],
-    );
+      const pinnedModels = existing?.pinnedModels?.filter((id) =>
+        nextIdSet.has(id),
+      );
+      const origin = base.origin ?? existing?.origin;
+      const entry: ProviderConfig = {
+        ...base,
+        ...(origin ? { origin } : {}),
+        enabled: existing?.enabled ?? true,
+        ...(visibleModels ? { visibleModels } : {}),
+        ...(pinnedModels?.length ? { pinnedModels } : {}),
+      };
+      await this.saveUserConfig(
+        existing
+          ? current.providers.map((item) =>
+              item.id === input.id ? entry : item,
+            )
+          : [...current.providers, entry],
+      );
+    });
   }
 
   /** 更新服务商的配置：支持预设覆写 Base URL / 追加自定义模型，以及任意服务商管理可见性与置顶。 */
@@ -255,154 +292,160 @@ export class ModelSettings {
     input: UpdateProviderInput,
     projectPath?: string,
   ): Promise<void> {
-    const current = await this.userConfig();
-    const existing =
-      current.providers.find((item) => item.id === input.id) ??
-      (input.id === DEFAULT_PROVIDER
-        ? builtinModelConfig().providers.find((item) => item.id === input.id)
-        : undefined);
-    if (!existing) throw new Error(`没有这个服务商：${input.id}`);
+    return this.queued(async () => {
+      const current = await this.userConfig();
+      const existing =
+        current.providers.find((item) => item.id === input.id) ??
+        (input.id === DEFAULT_PROVIDER
+          ? builtinModelConfig().providers.find((item) => item.id === input.id)
+          : undefined);
+      if (!existing) throw new Error(`没有这个服务商：${input.id}`);
 
-    const next: ProviderConfig = { ...existing };
-    const beforeBase =
-      next.kind === "builtin" && next.models.length === 0
-        ? presetModels(next.id)
-        : next.models;
-    const beforeAllIds = new Set([
-      ...beforeBase.map((m) => m.id),
-      ...(existing.extraModels ?? []).map((m) => m.id),
-    ]);
+      const next: ProviderConfig = { ...existing };
+      const beforeBase =
+        next.kind === "builtin" && next.models.length === 0
+          ? presetModels(next.id)
+          : next.models;
+      const beforeAllIds = new Set([
+        ...beforeBase.map((m) => m.id),
+        ...(existing.extraModels ?? []).map((m) => m.id),
+      ]);
 
-    if (input.baseUrl !== undefined) {
-      if (isUserDefined(next)) {
-        throw new Error("自定义服务商请通过编辑配置修改接口地址");
-      }
-      if (input.baseUrl === null || input.baseUrl.trim() === "") {
-        const official = defaultBaseUrlForPreset(next.id);
-        if (official) next.baseUrl = official;
-        else delete next.baseUrl;
-      } else {
-        next.baseUrl = normalizeHttpBaseUrl(input.baseUrl);
-      }
-    }
-
-    if (input.extraModels !== undefined) {
-      if (isUserDefined(next)) {
-        throw new Error("自定义服务商请通过编辑配置修改模型列表");
-      }
-      const builtExtras = buildCatalogModels(input.extraModels, {
-        api: defaultApiForPreset(next.id),
-        provider: next.id,
-      });
-      const baseCatalogIds = new Set(beforeBase.map((m) => m.id));
-      const newExtraIdSet = new Set(builtExtras.map((m) => m.id));
-      const removedIds = (existing.extraModels ?? [])
-        .map((m) => m.id)
-        .filter((id) => !baseCatalogIds.has(id) && !newExtraIdSet.has(id));
-      if (removedIds.length > 0) {
-        const users = (await this.definitions(projectPath)).definitions
-          .filter(
-            (def) =>
-              def.model.provider === next.id &&
-              removedIds.includes(def.model.id),
-          )
-          .map((def) => def.displayName ?? def.name);
-        if (users.length > 0) {
-          throw new Error(
-            `${users.join("、")}正在使用要删除的模型，请先在“模型分配”里改用其他模型后再删除`,
-          );
+      if (input.baseUrl !== undefined) {
+        if (isUserDefined(next)) {
+          throw new Error("自定义服务商请通过编辑配置修改接口地址");
+        }
+        if (input.baseUrl === null || input.baseUrl.trim() === "") {
+          const official = defaultBaseUrlForPreset(next.id);
+          if (official) next.baseUrl = official;
+          else delete next.baseUrl;
+        } else {
+          next.baseUrl = normalizeHttpBaseUrl(input.baseUrl);
         }
       }
-      if (builtExtras.length > 0) next.extraModels = builtExtras;
-      else delete next.extraModels;
-    }
 
-    const afterAllIds = [
-      ...new Set([
-        ...beforeBase.map((m) => m.id),
-        ...(next.extraModels ?? []).map((m) => m.id),
-      ]),
-    ];
-    const afterAllIdSet = new Set(afterAllIds);
+      if (input.extraModels !== undefined) {
+        if (isUserDefined(next)) {
+          throw new Error("自定义服务商请通过编辑配置修改模型列表");
+        }
+        const builtExtras = buildCatalogModels(input.extraModels, {
+          api: defaultApiForPreset(next.id),
+          provider: next.id,
+        });
+        const baseCatalogIds = new Set(beforeBase.map((m) => m.id));
+        const newExtraIdSet = new Set(builtExtras.map((m) => m.id));
+        const removedIds = (existing.extraModels ?? [])
+          .map((m) => m.id)
+          .filter((id) => !baseCatalogIds.has(id) && !newExtraIdSet.has(id));
+        if (removedIds.length > 0) {
+          const users = (await this.definitions(projectPath)).definitions
+            .filter(
+              (def) =>
+                def.model.provider === next.id &&
+                removedIds.includes(def.model.id),
+            )
+            .map((def) => def.displayName ?? def.name);
+          if (users.length > 0) {
+            throw new Error(
+              `${users.join("、")}正在使用要删除的模型，请先在“模型分配”里改用其他模型后再删除`,
+            );
+          }
+        }
+        if (builtExtras.length > 0) next.extraModels = builtExtras;
+        else delete next.extraModels;
+      }
 
-    if (input.visibleModels === null) {
-      delete next.visibleModels;
-    } else if (input.visibleModels !== undefined) {
-      const clean = [
-        ...new Set(
-          input.visibleModels
-            .map((id) => id.trim())
-            .filter((id) => afterAllIdSet.has(id)),
-        ),
-      ];
-      if (clean.length === 0) throw new Error("至少需要保留一个可见模型");
-      if (clean.length >= afterAllIds.length) delete next.visibleModels;
-      else next.visibleModels = clean;
-    } else if (next.visibleModels) {
-      const addedExtraIds = (next.extraModels ?? [])
-        .map((m) => m.id)
-        .filter((id) => !beforeAllIds.has(id));
-      const mergedVisible = [
+      const afterAllIds = [
         ...new Set([
-          ...next.visibleModels.filter((id) => afterAllIdSet.has(id)),
-          ...addedExtraIds,
+          ...beforeBase.map((m) => m.id),
+          ...(next.extraModels ?? []).map((m) => m.id),
         ]),
       ];
-      if (
-        mergedVisible.length === 0 ||
-        mergedVisible.length >= afterAllIds.length
-      ) {
+      const afterAllIdSet = new Set(afterAllIds);
+
+      if (input.visibleModels === null) {
         delete next.visibleModels;
-      } else {
-        next.visibleModels = mergedVisible;
+      } else if (input.visibleModels !== undefined) {
+        const clean = [
+          ...new Set(
+            input.visibleModels
+              .map((id) => id.trim())
+              .filter((id) => afterAllIdSet.has(id)),
+          ),
+        ];
+        if (clean.length === 0) throw new Error("至少需要保留一个可见模型");
+        if (clean.length >= afterAllIds.length) delete next.visibleModels;
+        else next.visibleModels = clean;
+      } else if (next.visibleModels) {
+        const addedExtraIds = (next.extraModels ?? [])
+          .map((m) => m.id)
+          .filter((id) => !beforeAllIds.has(id));
+        const mergedVisible = [
+          ...new Set([
+            ...next.visibleModels.filter((id) => afterAllIdSet.has(id)),
+            ...addedExtraIds,
+          ]),
+        ];
+        if (
+          mergedVisible.length === 0 ||
+          mergedVisible.length >= afterAllIds.length
+        ) {
+          delete next.visibleModels;
+        } else {
+          next.visibleModels = mergedVisible;
+        }
       }
-    }
 
-    if (input.pinnedModels !== undefined) {
-      const cleanPinned = [
-        ...new Set(
-          input.pinnedModels
-            .map((id) => id.trim())
-            .filter((id) => afterAllIdSet.has(id)),
-        ),
-      ];
-      if (cleanPinned.length > 0) next.pinnedModels = cleanPinned;
-      else delete next.pinnedModels;
-    } else if (next.pinnedModels) {
-      const cleanPinned = next.pinnedModels.filter((id) =>
-        afterAllIdSet.has(id),
-      );
-      if (cleanPinned.length > 0) next.pinnedModels = cleanPinned;
-      else delete next.pinnedModels;
-    }
+      if (input.pinnedModels !== undefined) {
+        const cleanPinned = [
+          ...new Set(
+            input.pinnedModels
+              .map((id) => id.trim())
+              .filter((id) => afterAllIdSet.has(id)),
+          ),
+        ];
+        if (cleanPinned.length > 0) next.pinnedModels = cleanPinned;
+        else delete next.pinnedModels;
+      } else if (next.pinnedModels) {
+        const cleanPinned = next.pinnedModels.filter((id) =>
+          afterAllIdSet.has(id),
+        );
+        if (cleanPinned.length > 0) next.pinnedModels = cleanPinned;
+        else delete next.pinnedModels;
+      }
 
-    const updated = current.providers.some((item) => item.id === input.id)
-      ? current.providers.map((item) => (item.id === input.id ? next : item))
-      : input.id === DEFAULT_PROVIDER
-        ? [next, ...current.providers]
-        : [...current.providers, next];
-    await this.saveUserConfig(updated);
+      const updated = current.providers.some((item) => item.id === input.id)
+        ? current.providers.map((item) => (item.id === input.id ? next : item))
+        : input.id === DEFAULT_PROVIDER
+          ? [next, ...current.providers]
+          : [...current.providers, next];
+      await this.saveUserConfig(updated);
+    });
   }
   /** 删除Provider，并清除指向它的逐Agent模型设置。 */
   async removeProvider(id: string, projectPath?: string): Promise<void> {
-    if (id === DEFAULT_PROVIDER) throw new Error("默认服务商不能删除");
-    const current = await this.userConfig();
-    await this.saveUserConfig(
-      current.providers.filter((item) => item.id !== id),
-    );
-    for (const scope of projectPath ? [undefined, projectPath] : [undefined]) {
-      const overrides = await this.overrides(scope);
-      const kept = Object.fromEntries(
-        Object.entries(overrides).filter(([, ref]) => ref.provider !== id),
+    return this.queued(async () => {
+      if (id === DEFAULT_PROVIDER) throw new Error("默认服务商不能删除");
+      const current = await this.userConfig();
+      await this.saveUserConfig(
+        current.providers.filter((item) => item.id !== id),
       );
-      if (Object.keys(kept).length !== Object.keys(overrides).length)
-        await this.projects.saveJson(
-          scope
-            ? path.join(scope, ".wordhub/agent-models.json")
-            : path.join(this.projects.storageRoot, "agent-models.json"),
-          kept,
+      for (const scope of projectPath
+        ? [undefined, projectPath]
+        : [undefined]) {
+        const overrides = await this.overrides(scope);
+        const kept = Object.fromEntries(
+          Object.entries(overrides).filter(([, ref]) => ref.provider !== id),
         );
-    }
+        if (Object.keys(kept).length !== Object.keys(overrides).length)
+          await this.projects.saveJson(
+            scope
+              ? path.join(scope, ".wordhub/agent-models.json")
+              : path.join(this.projects.storageRoot, "agent-models.json"),
+            kept,
+          );
+      }
+    });
   }
   /** 启用或停用服务商；仍有Agent在用时不能停用，避免运行时才报“模型未启用”。 */
   async setEnabled(
@@ -410,28 +453,92 @@ export class ModelSettings {
     enabled: boolean,
     projectPath?: string,
   ): Promise<void> {
-    const current = await this.userConfig();
-    const existing =
-      current.providers.find((item) => item.id === id) ??
-      (id === DEFAULT_PROVIDER
-        ? builtinModelConfig().providers.find((item) => item.id === id)
-        : undefined);
-    if (!existing) throw new Error(`没有这个服务商：${id}`);
-    if (!enabled) {
-      const users = (await this.definitions(projectPath)).definitions
-        .filter((definition) => definition.model.provider === id)
-        .map((definition) => definition.displayName ?? definition.name);
-      if (users.length > 0)
-        throw new Error(
-          `${users.join("、")}正在使用该服务商的模型，请先在“模型分配”里改用其他模型再停用`,
-        );
-    }
-    const entry = { ...existing, enabled };
-    await this.saveUserConfig(
-      current.providers.some((item) => item.id === id)
-        ? current.providers.map((item) => (item.id === id ? entry : item))
-        : [entry, ...current.providers],
-    );
+    return this.queued(async () => {
+      const current = await this.userConfig();
+      const existing =
+        current.providers.find((item) => item.id === id) ??
+        (id === DEFAULT_PROVIDER
+          ? builtinModelConfig().providers.find((item) => item.id === id)
+          : undefined);
+      if (!existing) throw new Error(`没有这个服务商：${id}`);
+      if (!enabled) {
+        const users = (await this.definitions(projectPath)).definitions
+          .filter((definition) => definition.model.provider === id)
+          .map((definition) => definition.displayName ?? definition.name);
+        if (users.length > 0)
+          throw new Error(
+            `${users.join("、")}正在使用该服务商的模型，请先在“模型分配”里改用其他模型再停用`,
+          );
+      }
+      const entry = { ...existing, enabled };
+      await this.saveUserConfig(
+        current.providers.some((item) => item.id === id)
+          ? current.providers.map((item) => (item.id === id ? entry : item))
+          : [entry, ...current.providers],
+      );
+    });
+  }
+  /** 修改已保存模型的上下文长度。 */
+  async setModelContext(input: SetModelContextInput): Promise<void> {
+    return this.queued(async () => {
+      const { contextWindow, source = "user" } = input;
+      if (
+        contextWindow !== null &&
+        (!Number.isInteger(contextWindow) ||
+          contextWindow < 1 ||
+          contextWindow > MAX_CONTEXT_WINDOW)
+      )
+        throw new Error(`上下文长度必须是1到${MAX_CONTEXT_WINDOW}之间的整数`);
+      if (!CONTEXT_WINDOW_SOURCES.includes(source))
+        throw new Error("上下文来源无效");
+      const current = await this.userConfig();
+      const existing =
+        current.providers.find((item) => item.id === input.provider) ??
+        (input.provider === DEFAULT_PROVIDER
+          ? builtinModelConfig().providers[0]
+          : undefined);
+      if (!existing) throw new Error(`没有这个服务商：${input.provider}`);
+
+      const patch = (models: ModelCatalogEntry[] | undefined) =>
+        models?.some((item) => item.id === input.model)
+          ? models.map((item) =>
+              item.id === input.model
+                ? {
+                    ...item,
+                    ...(contextWindow === null
+                      ? automaticContext(item.id)
+                      : { contextWindow, contextWindowSource: source }),
+                  }
+                : item,
+            )
+          : undefined;
+      const missing = () =>
+        new Error(`服务商${existing.label}没有这个模型：${input.model}`);
+      const next: ProviderConfig = { ...existing };
+      if (isUserDefined(next)) {
+        const models = patch(next.models);
+        if (!models) throw missing();
+        next.models = models;
+      } else {
+        const extraModels = patch(next.extraModels);
+        if (extraModels) next.extraModels = extraModels;
+        else {
+          const base = next.models.length ? next.models : presetModels(next.id);
+          if (!base.some((item) => item.id === input.model)) throw missing();
+          const overrides = { ...next.contextOverrides };
+          if (contextWindow === null) delete overrides[input.model];
+          else overrides[input.model] = { value: contextWindow, source };
+          if (Object.keys(overrides).length > 0)
+            next.contextOverrides = overrides;
+          else delete next.contextOverrides;
+        }
+      }
+      await this.saveUserConfig(
+        current.providers.some((item) => item.id === next.id)
+          ? current.providers.map((item) => (item.id === next.id ? next : item))
+          : [next, ...current.providers],
+      );
+    });
   }
   private decorateModels(provider: ProviderConfig) {
     const extraIds = new Set((provider.extraModels ?? []).map((m) => m.id));

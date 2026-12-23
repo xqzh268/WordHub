@@ -143,7 +143,7 @@
 .custom-provider-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .form-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.form-field > span { font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.form-field > span, .form-field > label { font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
 .custom-models-section { display: flex; flex-direction: column; gap: 8px; }
 .custom-models-head { display: flex; flex-direction: column; gap: 2px; }
 .custom-models-head strong { font-size: 13px; color: var(--ink-1); }
@@ -161,6 +161,21 @@
 .remote-model-option:hover { background: var(--bg-hover); }
 .remote-model-option .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remote-model-meta { margin-left: auto; flex: none; font-size: 11px; color: var(--ink-3); }
+
+/* 上下文长度：检测、来源与就地编辑 */
+.context-input-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.context-input-row .btn { flex: none; }
+/* 状态行始终占位：失焦触发检测时下方按钮不能移位，否则那次点击会落空。 */
+.form-field > .context-status { min-height: 17px; font-weight: 400; }
+.context-status { font-size: 11.5px; line-height: 17px; color: var(--ink-3); overflow-wrap: anywhere; }
+.form-field > .context-status.is-error, .context-status.is-error { color: var(--danger); }
+.form-field > .context-status.is-default, .context-status.is-default { color: var(--accent-ink); }
+.pm-context-btn { padding: 0 2px; border-radius: var(--r-xs); font-size: 11px; color: var(--ink-2); text-decoration: underline dotted; text-underline-offset: 3px; }
+.pm-context-btn:hover:not(:disabled) { color: var(--accent-ink); background: var(--bg-hover); }
+.pm-context-editor { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; min-width: 0; }
+.pm-context-editor .context-input-row { flex-wrap: wrap; }
+.pm-context-editor .text-input { flex: 0 1 140px; padding: 4px 9px; font-size: 12px; }
+.pm-context-editor .btn { height: 26px; padding: 0 9px; font-size: 11.5px; }
 
 /* 接口协议检测 */
 .probe-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

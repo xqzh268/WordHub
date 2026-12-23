@@ -51,10 +51,20 @@ export type ModelRef = {
   reasoning: ReasoningLevel;
 };
 
+/** 上下文长度的来源：用户填写 / 服务商接口 / Pi目录 / 探测请求 / 都没有时的默认值。 */
+export type ContextWindowSource =
+  | "user"
+  | "remote"
+  | "catalog"
+  | "probe"
+  | "default";
+
 export type ModelCatalogEntry = {
   id: string;
   label: string;
   contextWindow: number;
+  /** 旧配置没有这个字段，读取时推断。 */
+  contextWindowSource?: ContextWindowSource;
   maxOutputTokens?: number;
   supportsReasoning: boolean;
   supportedReasoning?: ReasoningLevel[];
@@ -88,6 +98,11 @@ export type ProviderConfig = {
   models: ModelCatalogEntry[];
   /** 预设Provider上额外追加或同步的模型清单。 */
   extraModels?: ModelCatalogEntry[];
+  /** 预设Provider自带模型的上下文覆盖，键为模型ID；模型清单本身不存盘。 */
+  contextOverrides?: Record<
+    string,
+    { value: number; source: ContextWindowSource }
+  >;
   /** 选择器可见的模型ID白名单；省略表示全部可见。 */
   visibleModels?: string[];
   /** 置顶常用模型ID列表。 */

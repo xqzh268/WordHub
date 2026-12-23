@@ -18,6 +18,7 @@ import {
   builtinProviders,
 } from "@earendil-works/pi-ai/providers/all";
 import type {
+  ContextWindowSource,
   CustomProviderApi,
   ModelCatalogEntry,
   ModelConfig,
@@ -58,6 +59,8 @@ export type CustomProviderInput = {
     id: string;
     label?: string;
     contextWindow?: number;
+    /** contextWindow的来源；填了数值却没有说明来源时视为用户填写。 */
+    contextWindowSource?: ContextWindowSource;
     maxOutputTokens?: number;
     reasoning?: boolean;
     /** 是否支持图片输入；不填时沿用Pi目录同名模型的能力，匹配不到则为未知。 */
@@ -76,6 +79,12 @@ const API_FACTORIES = {
   "openai-responses": openAIResponsesApi,
   "anthropic-messages": anthropicMessagesApi,
 } as const;
+
+export const isCustomApi = (api: string): api is CustomProviderApi =>
+  Object.hasOwn(API_FACTORIES, api);
+
+/** 没有填写、目录也认不出时采用的上下文长度。 */
+const DEFAULT_CONTEXT_WINDOW = 128_000;
 
 export const PROVIDER_ID = /^[a-z][a-z0-9-]{1,63}$/u;
 
@@ -102,6 +111,25 @@ export function defaultApiForPreset(id: string): Api | undefined {
 /** 返回Pi内置预设的官方Base URL。 */
 export function defaultBaseUrlForPreset(id: string): string | undefined {
   return builtinProviders().find((item) => item.id === id)?.baseUrl;
+}
+
+/** 预设里某个模型实际使用的协议与官方地址；同一预设的模型可能分属不同协议。 */
+export function presetEndpoint(
+  id: string,
+  modelId: string,
+): { api?: Api; baseUrl?: string } {
+  const models =
+    builtinProviders()
+      .find((item) => item.id === id)
+      ?.getModels() ?? [];
+  const api = defaultApiForPreset(id);
+  const model =
+    models.find((item) => item.id === modelId) ??
+    models.find((item) => item.api === api);
+  return {
+    api: model?.api ?? api,
+    baseUrl: model?.baseUrl || defaultBaseUrlForPreset(id),
+  };
 }
 
 /** Pi内置目录中可直接使用的Provider预设。 */
@@ -208,9 +236,12 @@ function catalogModel(
   return candidates.find((model) => model.provider === native) ?? candidates[0];
 }
 
-/** 按模型ID在Pi内置目录里找同名模型（网关常转发官方模型），用其价格和能力作参考；优先原厂条目。 */
-export function catalogMatch(id: string): ModelCatalogEntry | undefined {
-  const model = catalogModel(id);
+/** 按模型ID在Pi内置目录里找同名模型（网关常转发官方模型），用其价格和能力作参考；优先指定的provider，其次原厂条目。 */
+export function catalogMatch(
+  id: string,
+  provider?: string,
+): ModelCatalogEntry | undefined {
+  const model = catalogModel(id, { provider });
   return model && catalogEntry(model);
 }
 
@@ -238,6 +269,40 @@ function catalogLevels(
   return supported.some((level) => wanted?.includes(level))
     ? supported.filter((level) => level === "off" || wanted?.includes(level))
     : supported;
+}
+
+/** 没有用户、接口或探测的数值时采用的上下文：目录值，否则默认值。 */
+export function automaticContext(
+  id: string,
+): Required<Pick<ModelCatalogEntry, "contextWindow" | "contextWindowSource">> {
+  const matched = catalogMatch(id);
+  return matched
+    ? {
+        contextWindow: matched.contextWindow,
+        contextWindowSource: "catalog",
+      }
+    : {
+        contextWindow: DEFAULT_CONTEXT_WINDOW,
+        contextWindowSource: "default",
+      };
+}
+
+/** 给旧配置推断上下文来源；当时只能用默认值的模型，目录后来收录则改用目录值。 */
+export function healContextSource(entry: ModelCatalogEntry): ModelCatalogEntry {
+  if (entry.contextWindowSource && entry.contextWindowSource !== "default")
+    return entry;
+  const automatic = automaticContext(entry.id);
+  if (entry.contextWindowSource === "default")
+    return automatic.contextWindowSource === "catalog"
+      ? { ...entry, ...automatic }
+      : entry;
+  return {
+    ...entry,
+    contextWindowSource:
+      entry.contextWindow === automatic.contextWindow
+        ? automatic.contextWindowSource
+        : "user",
+  };
 }
 
 /** 早先保存时目录还没有的模型，现在已收录则补上价格与档位。 */
@@ -301,6 +366,14 @@ function runtimeCost(entry: ModelCatalogEntry): ModelCost {
     }
   );
 }
+
+export const CONTEXT_WINDOW_SOURCES: ContextWindowSource[] = [
+  "user",
+  "remote",
+  "catalog",
+  "probe",
+  "default",
+];
 
 export const REASONING_LEVELS: ReasoningLevel[] = [
   "off",
@@ -367,8 +440,13 @@ export function buildCatalogModels(
         ? "user"
         : "unknown";
     const matched = found ?? catalogMatch(id);
-    const contextWindow =
-      model.contextWindow ?? matched?.contextWindow ?? 128000;
+    const context =
+      model.contextWindow === undefined
+        ? automaticContext(id)
+        : {
+            contextWindow: model.contextWindow,
+            contextWindowSource: model.contextWindowSource ?? ("user" as const),
+          };
     const maxOutputTokens =
       model.maxOutputTokens ?? matched?.maxOutputTokens ?? 8192;
     if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1)
@@ -382,12 +460,14 @@ export function buildCatalogModels(
                 level === "off" || model.reasoningLevels?.includes(level),
             )
           : DEFAULT_REASONING));
-    if (!Number.isInteger(contextWindow) || contextWindow < 1)
+    if (!Number.isInteger(context.contextWindow) || context.contextWindow < 1)
       throw new Error(`${id}的上下文长度必须是正整数`);
+    if (!CONTEXT_WINDOW_SOURCES.includes(context.contextWindowSource))
+      throw new Error(`${id}的上下文来源无效`);
     return {
       id,
       label: model.label?.trim() || id,
-      contextWindow,
+      ...context,
       maxOutputTokens,
       supportsReasoning: reasoning,
       supportedReasoning: levels,
@@ -499,10 +579,11 @@ function hasCustomPresetOverrides(
     configuredBase && configuredBase !== defaultBase,
   );
   const hasExtra = (config.extraModels?.length ?? 0) > 0;
-  return hasCustomUrl || hasExtra;
+  const hasContext = Object.keys(config.contextOverrides ?? {}).length > 0;
+  return hasCustomUrl || hasExtra || hasContext;
 }
 
-/** 为设置了代理 Base URL 或额外追加模型的内置预设 Provider 生成运行时包装器。 */
+/** 为设置了代理 Base URL、额外追加模型或上下文覆盖的内置预设 Provider 生成运行时包装器。 */
 export function wrapBuiltinProvider(
   base: Provider,
   config: ProviderConfig,
@@ -522,13 +603,16 @@ export function wrapBuiltinProvider(
     "openai-completions";
 
   const mergedChatModels = (): Model<Api>[] => {
-    const updatedBase = base
-      .getModels()
-      .map((model) =>
-        hasCustomUrl && configuredBase
-          ? { ...model, baseUrl: baseUrlFor(model.api, configuredBase) }
-          : model,
-      );
+    const updatedBase = base.getModels().map((model) => {
+      const contextWindow = config.contextOverrides?.[model.id]?.value;
+      return {
+        ...model,
+        ...(hasCustomUrl && configuredBase
+          ? { baseUrl: baseUrlFor(model.api, configuredBase) }
+          : {}),
+        ...(contextWindow ? { contextWindow } : {}),
+      };
+    });
     const extras = config.extraModels ?? [];
     if (extras.length === 0) return updatedBase;
     const merged = [...updatedBase];

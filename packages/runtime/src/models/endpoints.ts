@@ -29,7 +29,7 @@ const PROBE_ORDER: CustomProviderApi[] = [
 ];
 /** OpenAI Responses 要求输出上限不低于 16。 */
 const PROBE_MAX_TOKENS = 16;
-const PROBE_TIMEOUT_MS = 20_000;
+export const PROBE_TIMEOUT_MS = 20_000;
 const BALANCE_TIMEOUT_MS = 15_000;
 
 type Json = Record<string, unknown>;
@@ -46,11 +46,11 @@ const parseJson = (text: string): Json | undefined => {
   }
 };
 
-const isTimeout = (error: unknown): boolean =>
+export const isTimeout = (error: unknown): boolean =>
   error instanceof Error &&
   (error.name === "TimeoutError" || error.name === "AbortError");
 
-function statusReason(status: number): string {
+export function statusReason(status: number): string {
   if (status === 401 || status === 403) return "服务商拒绝了密钥或没有权限";
   if (status === 402) return "余额不足";
   if (status === 429) return "请求过于频繁或额度用尽";
@@ -72,12 +72,17 @@ function upstreamDetail(body: Json | undefined, apiKey?: string): string {
 }
 
 /** 地址拼法与 Pi 实际调用一致，探测通过即代表运行时可用。 */
-function probeRequest(api: CustomProviderApi, base: string, model: string) {
+export function probeRequest(
+  api: CustomProviderApi,
+  base: string,
+  model: string,
+  maxTokens = PROBE_MAX_TOKENS,
+) {
   const messages = [{ role: "user", content: "hi" }];
   if (api === "anthropic-messages")
     return {
       url: `${anthropicBaseUrl(base)}/v1/messages`,
-      body: { model, max_tokens: PROBE_MAX_TOKENS, messages },
+      body: { model, max_tokens: maxTokens, messages },
     };
   if (api === "openai-responses")
     return {
@@ -85,7 +90,7 @@ function probeRequest(api: CustomProviderApi, base: string, model: string) {
       body: {
         model,
         input: messages,
-        max_output_tokens: PROBE_MAX_TOKENS,
+        max_output_tokens: maxTokens,
         store: false,
       },
     };
@@ -95,8 +100,23 @@ function probeRequest(api: CustomProviderApi, base: string, model: string) {
     : "max_tokens";
   return {
     url: `${base}/chat/completions`,
-    body: { model, messages, [field]: PROBE_MAX_TOKENS },
+    body: { model, messages, [field]: maxTokens },
   };
+}
+
+export function probeHeaders(
+  api: CustomProviderApi,
+  apiKey?: string,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    "content-type": "application/json",
+  };
+  if (api === "anthropic-messages") {
+    headers["anthropic-version"] = "2023-06-01";
+    if (apiKey) headers["x-api-key"] = apiKey;
+  } else if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+  return headers;
 }
 
 const RESPONSE_FIELD: Record<CustomProviderApi, string> = {
@@ -117,14 +137,6 @@ async function probeOne(
 ): Promise<EndpointProbe> {
   const { base, apiKey } = input;
   const { url, body } = probeRequest(api, base, input.model);
-  const headers: Record<string, string> = {
-    accept: "application/json",
-    "content-type": "application/json",
-  };
-  if (api === "anthropic-messages") {
-    headers["anthropic-version"] = "2023-06-01";
-    if (apiKey) headers["x-api-key"] = apiKey;
-  } else if (apiKey) headers.authorization = `Bearer ${apiKey}`;
   const versionHint =
     api !== "anthropic-messages" && !/\/v\d+$/u.test(base)
       ? "；OpenAI 类接口通常需要 Base URL 以 /v1 结尾"
@@ -142,7 +154,7 @@ async function probeOne(
   try {
     const response = await input.doFetch(url, {
       method: "POST",
-      headers,
+      headers: probeHeaders(api, apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(input.timeoutMs),
     });

@@ -3,12 +3,14 @@ import { Radar } from "lucide-react";
 import { useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import {
+  contextProblem,
   EMPTY_ROW,
   mergeRemoteRows,
   type ModelRow,
   toInputModels,
   toRows,
 } from "./model-draft";
+import { DETECT_COST_NOTE } from "./ContextWindowField";
 import { ProviderModelRows } from "./ProviderModelRows";
 import { RemoteModelDiscovery } from "./RemoteModelDiscovery";
 import type { CustomInput, ProviderItem } from "./types";
@@ -87,6 +89,11 @@ export function CustomProviderForm({
   };
 
   const saveCustom = async () => {
+    const problem = contextProblem(custom.models);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setSaving(true);
     try {
       setError("");
@@ -286,8 +293,18 @@ export function CustomProviderForm({
             价格留空时按模型 ID 自动匹配 Pi
             内置目录；未命中则标为“价格未知”。思考选“自动”会沿用目录档位，图片输入选“自动”会沿用目录同名模型的能力。
           </span>
+          <span>{DETECT_COST_NOTE}</span>
         </div>
-        <ProviderModelRows rows={custom.models} onChange={changeRows} />
+        <ProviderModelRows
+          rows={custom.models}
+          target={{
+            baseUrl: custom.baseUrl.trim(),
+            api: custom.api,
+            provider: provider?.id,
+            apiKey: custom.apiKey.trim() || undefined,
+          }}
+          onChange={changeRows}
+        />
       </div>
 
       <div className="credential-row" style={{ marginTop: 4 }}>

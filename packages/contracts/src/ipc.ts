@@ -87,6 +87,8 @@ export type WorkspaceCommand =
   | "settings.setProviderEnabled"
   | "settings.fetchModels"
   | "settings.probeEndpoint"
+  | "settings.detectContextWindow"
+  | "settings.setModelContext"
   | "settings.providerBalance"
   | "settings.scanCcSwitch"
   | "settings.ccSwitchModels"
@@ -150,10 +152,15 @@ export type ProviderReasoningLevel =
   | "xhigh"
   | "max";
 
+/** 上下文长度的来源：用户填写 / 服务商接口 / Pi 目录 / 探测请求 / 都没有时的默认值。 */
+export type ContextWindowSourcePayload = "user" | "remote" | "catalog" | "probe" | "default";
+
 export interface ProviderModelInputPayload {
   id: string;
   label?: string;
   contextWindow?: number;
+  /** 填了 contextWindow 却省略来源时视为用户填写。 */
+  contextWindowSource?: ContextWindowSourcePayload;
   maxOutputTokens?: number;
   reasoning?: boolean;
   /** 是否支持图片输入；省略时沿用 Pi 目录同名模型的能力。 */
@@ -168,6 +175,7 @@ export interface ProviderModelEntryPayload {
   id: string;
   label: string;
   contextWindow: number;
+  contextWindowSource?: ContextWindowSourcePayload;
   maxOutputTokens?: number;
   supportedReasoning?: string[];
   supportsReasoning: boolean;
@@ -760,6 +768,21 @@ export interface CommandPayloads {
   };
   /** 用一个模型分别按三种协议各发一次极小请求（会产生少量费用）。 */
   "settings.probeEndpoint": { baseUrl: string; model: string; provider?: string; apiKey?: string };
+  /** 已保存的服务商只需传 provider 与 model；接口和目录都查不到时会发一次极小请求（可能产生少量费用）。 */
+  "settings.detectContextWindow": {
+    model: string;
+    baseUrl?: string;
+    api?: CustomProviderApiPayload | "google-generative-ai";
+    provider?: string;
+    apiKey?: string;
+  };
+  /** contextWindow 为 null 表示恢复自动（目录值，否则默认值）。 */
+  "settings.setModelContext": {
+    provider: string;
+    model: string;
+    contextWindow: number | null;
+    source?: ContextWindowSourcePayload;
+  };
   "settings.providerBalance": { provider: string };
   "settings.scanCcSwitch": undefined;
   /** 用候选自己的密钥向服务商拉取模型列表。 */
@@ -1019,6 +1042,7 @@ export interface CommandResults {
       id: string;
       label: string;
       contextWindow?: number;
+      contextWindowSource?: "remote" | "catalog";
       maxOutputTokens?: number;
       reasoning: boolean;
       supportedReasoning?: string[];
@@ -1029,6 +1053,9 @@ export interface CommandResults {
     }>;
   };
   "settings.probeEndpoint": { results: EndpointProbePayload[]; recommended?: CustomProviderApiPayload };
+  /** 没检测到时不返回数值，message 说明原因。 */
+  "settings.detectContextWindow": { contextWindow?: number; source?: "remote" | "catalog" | "probe"; message?: string };
+  "settings.setModelContext": { saved: boolean };
   /** supported=false 表示该服务商没有已知的余额接口。 */
   "settings.providerBalance": { supported: boolean; remaining?: number; unit?: string; planName?: string; message?: string };
   "settings.scanCcSwitch": {
