@@ -79,8 +79,8 @@
     "spike:all": "npm run validate:schema && npm run spike:pi && npm run spike:pi:utility && npm run spike:superdoc && npm run spike:superdoc:node && npm run spike:foliate"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "1.0.0",
-    "@earendil-works/pi-ai": "1.0.0",
+    "@earendil-works/pi-agent-core": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
     "ajv": "8.17.1",
     "docx": "9.8.1",
     "electron-updater": "^6.8.11",
@@ -88,6 +88,7 @@
     "jsdom": "26.1.0",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^5.7.284",
+    "smol-toml": "1.9.1",
     "yaml": "2.8.1"
   },
   "devDependencies": {
