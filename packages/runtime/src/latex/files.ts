@@ -5,7 +5,6 @@ import {
   readFile,
   readdir,
   realpath,
-  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -26,6 +25,7 @@ import {
   type WordHubStore,
   contentHash,
   safeProjectTarget,
+  replaceFile,
 } from "@wordhub/store";
 
 /** 单个源码文件的读写上限，避免在进程间传递任意大文件。 */
@@ -291,7 +291,7 @@ export async function setLatexMainFile(
       ) + "\n",
       "utf8",
     );
-    await rename(temporary, config);
+    await replaceFile(temporary, config);
   } finally {
     await rm(temporary, { force: true });
   }

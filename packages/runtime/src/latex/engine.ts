@@ -1,3 +1,4 @@
+import { replaceFile } from "@wordhub/store";
 import { createHash, randomBytes } from "node:crypto";
 import type { Dirent } from "node:fs";
 import {
@@ -5,7 +6,6 @@ import {
   mkdir,
   readdir,
   readFile,
-  rename,
   rm,
   stat,
   writeFile,
@@ -368,7 +368,7 @@ export async function installEngine(
       JSON.stringify(marker, null, 2),
     );
     await rm(finalDir, { recursive: true, force: true });
-    await rename(staging, finalDir);
+    await replaceFile(staging, finalDir);
   } finally {
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
   }

@@ -1,9 +1,9 @@
+import { replaceFile } from "@wordhub/store";
 import { randomUUID } from "node:crypto";
 import {
   mkdir,
   readFile,
   realpath,
-  rename,
   rm,
   stat,
   writeFile,
@@ -1264,7 +1264,7 @@ export async function fillDocxTemplate(
   const tempPath = `${input.outPath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(tempPath, outBytes);
-    await rename(tempPath, input.outPath);
+    await replaceFile(tempPath, input.outPath);
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined);
     throw error;

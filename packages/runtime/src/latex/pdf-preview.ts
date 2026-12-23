@@ -1,3 +1,4 @@
+import { replaceFile } from "@wordhub/store";
 import { constants } from "node:fs";
 import {
   lstat,
@@ -6,7 +7,6 @@ import {
   readdir,
   readFile,
   realpath,
-  rename,
   rm,
   stat,
   writeFile,
@@ -138,7 +138,7 @@ export function createLatexPdfPreviewStore(storageRoot: string) {
         flag: "wx",
         mode: 0o600,
       });
-      await rename(temporary, metadataPathFor(directory));
+      await replaceFile(temporary, metadataPathFor(directory));
     } finally {
       await rm(temporary, { force: true });
     }

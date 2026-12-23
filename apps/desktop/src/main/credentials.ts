@@ -1,5 +1,6 @@
+import { replaceFile } from "@wordhub/store";
 import { app, safeStorage } from "electron";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -32,7 +33,7 @@ export class ElectronCredentialStore {
     await mkdir(path.dirname(filePath), { recursive: true });
     const temporary = `${filePath}.${randomUUID()}.tmp`;
     await writeFile(temporary, JSON.stringify(values, null, 2), "utf8");
-    await rename(temporary, filePath);
+    await replaceFile(temporary, filePath);
     this.decrypted = undefined;
   }
 

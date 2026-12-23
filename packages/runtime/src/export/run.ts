@@ -1,5 +1,6 @@
+import { replaceFile } from "@wordhub/store";
 import { CHAPTER_DIRECTORY, type NovelExportFormat } from "@wordhub/novel";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { listChapters, readChapter } from "../chapters/service.js";
 import { type DocxOptions, buildDocx } from "./docx.js";
@@ -78,7 +79,7 @@ export async function exportChapters(
   const temporary = `${request.outPath}.${process.pid}.tmp`;
   try {
     await writeFile(temporary, bytes);
-    await rename(temporary, request.outPath);
+    await replaceFile(temporary, request.outPath);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;

@@ -1,13 +1,6 @@
+import { replaceFile } from "./replace-file.js";
 import { createHash } from "node:crypto";
-import {
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  realpath,
-  rename,
-  rm,
-} from "node:fs/promises";
+import { lstat, mkdir, open, readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Actor, Hash, Revision } from "@wordhub/contracts";
 import { createId, timestamp, type WordHubStore } from "./database.js";
@@ -376,15 +369,18 @@ export class ControlledFileWriter {
     await durableWrite(temporary, input.content);
     await this.options.fault?.("before_replace");
     // 生成快照和临时文件期间发生的手改，也必须先保存再拒绝。
-    const latest = await missingFile(target);
-    if ((latest ? contentHash(latest) : null) !== diskHash) {
+    const assertUnchanged = async () => {
+      const latest = await missingFile(target);
+      if ((latest ? contentHash(latest) : null) === diskHash) return;
       await this.capture(input, current);
       this.store.markRevision(pending.id, "rejected");
       await rm(temporary, { force: true });
       throw new FileConflictError(input.relativePath);
-    }
+    };
+    await assertUnchanged();
     await this.target(input.relativePath);
-    await rename(temporary, target);
+    // 等待占用释放期间，外部编辑器可能已保存新内容，重试前重新核对
+    await replaceFile(temporary, target, { beforeRetry: assertUnchanged });
     await this.options.fault?.("after_replace");
     await this.options.fault?.("before_commit");
     const revision = this.store.promoteRevision(pending.id);

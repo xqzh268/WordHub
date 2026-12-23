@@ -38,6 +38,8 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
   const [templateInfo, setTemplateInfo] =
     useState<InspectTemplateResult | null>(null);
   const [error, setError] = useState("");
+  // 目录读取的错误单独存放：刷新目录成功时，不能清掉“移除失败”之类的操作错误。
+  const [treeError, setTreeError] = useState("");
 
   const [activeRoot, setActiveRoot] = useState<string>("project");
   const [basePath, setBasePath] = useState<string>("");
@@ -78,10 +80,10 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
           maxEntries: 120,
         });
         setTree(result);
-        setError("");
+        setTreeError("");
       } catch (cause) {
         setTree(null);
-        setError(cleanIpcError(cause));
+        setTreeError(cleanIpcError(cause));
       } finally {
         setLoadingTree(false);
       }
@@ -264,9 +266,9 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      {error && (
+      {(error || treeError) && (
         <p className="academic-sources-error" role="alert">
-          {error}
+          {error || treeError}
         </p>
       )}
 

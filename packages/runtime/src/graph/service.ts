@@ -1,3 +1,4 @@
+import { replaceFile } from "@wordhub/store";
 import { chapterBasenameWithoutExtension } from "@wordhub/novel";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -248,7 +249,7 @@ export function createGraphService(deps: Deps) {
     ].join("\n");
     const temp = `${target}.${process.pid}.tmp`;
     await fs.writeFile(temp, body, "utf8");
-    await fs.rename(temp, target);
+    await replaceFile(temp, target);
     return { path: relative };
   }
 
@@ -433,7 +434,7 @@ export function createGraphService(deps: Deps) {
     ].join("\n");
     const temp = `${target}.${process.pid}.tmp`;
     await fs.writeFile(temp, body, "utf8");
-    await fs.rename(temp, target);
+    await replaceFile(temp, target);
     return { path: relative };
   }
 
