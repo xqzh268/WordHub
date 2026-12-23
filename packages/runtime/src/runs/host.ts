@@ -14,6 +14,7 @@ export function createRunHost(
   activeRef: ModelRef,
 ) {
   return new PiAgentHost({
+    redactError: deps.redactError,
     models: deps.runtimeModels,
     streamFn: deps.streamFn,
     model: activeModel,

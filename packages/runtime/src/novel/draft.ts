@@ -1,4 +1,5 @@
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
+import { MODEL_MAX_RETRIES } from "../models/retry.js";
 import type { ReasoningLevel } from "../types.js";
 import type { IntakeAnswer } from "./intake.js";
 
@@ -122,6 +123,7 @@ export async function generateDraft(
       {
         reasoning: options.reasoning === "off" ? undefined : options.reasoning,
         signal: options.signal,
+        maxRetries: MODEL_MAX_RETRIES,
       },
     ).result();
     usage.input += reply.usage.input;

@@ -180,6 +180,7 @@ export function createRunLoop(deps: RunLoopDeps) {
       echoTool,
       pendingApprovals: deps.pendingApprovals,
       restoredApprovals: deps.restoredApprovals,
+      redactError: deps.redactError,
       runContexts: deps.runContexts,
       appendRunEvent: deps.appendRunEvent,
       post: deps.post,

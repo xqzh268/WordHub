@@ -22,12 +22,14 @@ import {
   customConfig,
   defaultApiForPreset,
   defaultBaseUrlForPreset,
+  healCatalogEntry,
   isUserDefined,
   listPresets,
   normalizeHttpBaseUrl,
   presetConfig,
   presetModels,
   createRuntimeModels,
+  REASONING_LEVELS,
   type CustomProviderInput,
 } from "./providers.js";
 import { loadModelConfig, ModelResolver } from "./resolver.js";
@@ -74,6 +76,26 @@ const normalizeFolder = (folder: string): string =>
     ? path.resolve(folder).toLowerCase()
     : path.resolve(folder);
 
+/** 目录更新后模型可能不再支持Agent保存的档位：就近取可用档位（先向上再向下），不让运行直接失败。 */
+function withSupportedReasoning(config: ModelConfig, ref: ModelRef): ModelRef {
+  const model = config.providers
+    .find((item) => item.id === ref.provider)
+    ?.models.find((item) => item.id === ref.id);
+  const supported = model?.supportedReasoning;
+  if (
+    !model?.supportsReasoning ||
+    !supported?.length ||
+    supported.includes(ref.reasoning)
+  )
+    return ref;
+  const index = REASONING_LEVELS.indexOf(ref.reasoning);
+  const reasoning = [
+    ...REASONING_LEVELS.slice(index + 1),
+    ...REASONING_LEVELS.slice(0, Math.max(0, index)).reverse(),
+  ].find((level) => supported.includes(level));
+  return reasoning ? { ...ref, reasoning } : ref;
+}
+
 export class ModelSettings {
   private readonly builtinRoots: Record<ProjectKind, string>;
   constructor(
@@ -113,12 +135,21 @@ export class ModelSettings {
   private get globalFile(): string {
     return path.join(this.projects.storageRoot, "models.json");
   }
-  /** 预设Provider只在文件里记一条，模型清单每次从Pi目录读取并合并用户追加模型。 */
+  /**
+   * 预设Provider只在文件里记一条，模型清单每次从Pi目录读取并合并用户追加模型。
+   * 自定义Provider里价格未知的模型，目录后来收录时在内存里补上价格与档位，不写回文件。
+   */
   private hydrate(config: ModelConfig): ModelConfig {
     return {
       ...config,
       providers: config.providers.map((provider) => {
-        if (provider.kind !== "builtin") return provider;
+        if (isUserDefined(provider))
+          return {
+            ...provider,
+            models: provider.models.map((model) =>
+              healCatalogEntry(model, provider.api),
+            ),
+          };
         const base =
           provider.models.length === 0
             ? presetModels(provider.id)
@@ -204,8 +235,10 @@ export class ModelSettings {
     const pinnedModels = existing?.pinnedModels?.filter((id) =>
       nextIdSet.has(id),
     );
+    const origin = base.origin ?? existing?.origin;
     const entry: ProviderConfig = {
       ...base,
+      ...(origin ? { origin } : {}),
       enabled: existing?.enabled ?? true,
       ...(visibleModels ? { visibleModels } : {}),
       ...(pinnedModels?.length ? { pinnedModels } : {}),
@@ -257,7 +290,10 @@ export class ModelSettings {
       if (isUserDefined(next)) {
         throw new Error("自定义服务商请通过编辑配置修改模型列表");
       }
-      const builtExtras = buildCatalogModels(input.extraModels);
+      const builtExtras = buildCatalogModels(input.extraModels, {
+        api: defaultApiForPreset(next.id),
+        provider: next.id,
+      });
       const baseCatalogIds = new Set(beforeBase.map((m) => m.id));
       const newExtraIdSet = new Set(builtExtras.map((m) => m.id));
       const removedIds = (existing.extraModels ?? [])
@@ -435,6 +471,7 @@ export class ModelSettings {
         visibleModels: provider.visibleModels,
         pinnedModels: provider.pinnedModels,
         models,
+        ...(provider.origin ? { origin: provider.origin } : {}),
       };
     });
   }
@@ -505,7 +542,13 @@ export class ModelSettings {
         : undefined;
     const ref = new ModelResolver(config).resolve({
       message,
-      agent: definition,
+      // 本次消息另选模型时，保存的档位属于原模型，不在这里换算。
+      agent: input.model
+        ? definition
+        : {
+            ...definition,
+            model: withSupportedReasoning(config, definition.model),
+          },
       global: config.defaults,
     });
     return { definition, ref, config };

@@ -6,6 +6,7 @@ import {
   type AgentTool,
 } from "@earendil-works/pi-agent-core";
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
+import { MODEL_MAX_RETRIES } from "../models/retry.js";
 import type { ReasoningLevel, RuntimeStreamEvent } from "../types.js";
 import { resumeTools } from "./resume-tools.js";
 
@@ -19,6 +20,10 @@ export type PiAgentHostOptions = {
   getApiKey?: AgentOptions["getApiKey"];
   beforeToolCall?: AgentOptions["beforeToolCall"];
   maxTurns?: number;
+  /** 单次模型请求遇到限流、5xx或断线时的重试次数，默认MODEL_MAX_RETRIES。 */
+  maxRetries?: number;
+  /** 服务商的错误文本可能回显密钥；在它进入事件、数据库和界面之前处理。 */
+  redactError?: (text: string) => string;
   onCheckpoint?: (messages: AgentMessage[]) => void | Promise<void>;
   transformContext?: AgentOptions["transformContext"];
   emit: (event: RuntimeStreamEvent) => void | Promise<void>;
@@ -54,6 +59,9 @@ export class PiAgentHost {
       return { ...tool, name: alias };
     });
     let turns = 0;
+    const stream =
+      options.streamFn ?? options.models.streamSimple.bind(options.models);
+    const maxRetries = options.maxRetries ?? MODEL_MAX_RETRIES;
     this.agent = new Agent({
       initialState: {
         model: options.model,
@@ -61,8 +69,8 @@ export class PiAgentHost {
         systemPrompt: options.systemPrompt,
         tools,
       },
-      streamFn:
-        options.streamFn ?? options.models.streamSimple.bind(options.models),
+      streamFn: (model, context, streamOptions) =>
+        stream(model, context, { ...streamOptions, maxRetries }),
       getApiKey: options.getApiKey,
       transformContext: options.transformContext,
       toolExecution: "sequential",
@@ -131,10 +139,11 @@ export class PiAgentHost {
       .find((message) => message.role === "assistant");
     if (this.aborted || last?.stopReason === "aborted")
       throw new PiRunError("运行已取消", true);
-    if (last?.stopReason === "error" || this.agent.state.errorMessage)
-      throw new PiRunError(
-        last?.errorMessage || this.agent.state.errorMessage || "模型请求失败",
-      );
+    if (last?.stopReason === "error" || this.agent.state.errorMessage) {
+      const message =
+        last?.errorMessage || this.agent.state.errorMessage || "模型请求失败";
+      throw new PiRunError(this.options.redactError?.(message) ?? message);
+    }
     if (!last || (!last.content.length && !last.usage.totalTokens))
       throw new PiRunError("模型返回空响应且用量为零");
   }

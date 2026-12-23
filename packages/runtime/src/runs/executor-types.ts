@@ -353,6 +353,21 @@ export type RuntimeRequest =
       apiKey?: string;
       requestId: string;
     }
+  | {
+      type: "settings.probeEndpoint";
+      baseUrl: string;
+      model: string;
+      /** 已保存的服务商ID，未填apiKey时用它的已存密钥或环境变量。 */
+      provider?: string;
+      apiKey?: string;
+      requestId: string;
+    }
+  | {
+      type: "settings.providerBalance";
+      provider: string;
+      apiKey?: string;
+      requestId: string;
+    }
   | { type: "latex.engineStatus"; requestId: string }
   | { type: "latex.installEngine"; requestId: string }
   | { type: "latex.cancelInstall"; requestId: string }

@@ -83,6 +83,8 @@ export type ProviderConfig = {
   /** 自定义Provider使用的Pi协议；builtin忽略。 */
   api?: CustomProviderApi;
   credentialRef?: string;
+  /** 从其他工具导入时的来源；重新导入时据此更新同一服务商。 */
+  origin?: { source: "cc-switch"; key: string };
   models: ModelCatalogEntry[];
   /** 预设Provider上额外追加或同步的模型清单。 */
   extraModels?: ModelCatalogEntry[];

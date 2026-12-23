@@ -86,6 +86,11 @@ export type WorkspaceCommand =
   | "settings.testConnection"
   | "settings.setProviderEnabled"
   | "settings.fetchModels"
+  | "settings.probeEndpoint"
+  | "settings.providerBalance"
+  | "settings.scanCcSwitch"
+  | "settings.ccSwitchModels"
+  | "settings.importCcSwitch"
   | "latex.engineStatus"
   | "latex.installEngine"
   | "latex.cancelInstall"
@@ -177,6 +182,42 @@ export interface ProviderModelEntryPayload {
   visible?: boolean;
   pinned?: boolean;
   isExtra?: boolean;
+}
+
+export type CustomProviderApiPayload = "openai-completions" | "openai-responses" | "anthropic-messages";
+
+/** 服务商从哪里导入；重新导入同一来源时据此更新，而不是新建一份。 */
+export interface ProviderOriginPayload {
+  source: "cc-switch";
+  /** 来源内的稳定标识：`<app_type>:<id>` */
+  key: string;
+}
+
+/** 接口协议探测结果：ok=可用；unsupported=接口不存在；failed=接口存在但本次请求失败（如密钥、额度、限流）。 */
+export interface EndpointProbePayload {
+  api: CustomProviderApiPayload;
+  status: "ok" | "unsupported" | "failed";
+  message?: string;
+  latencyMs?: number;
+}
+
+/** CC Switch 里的一个可导入配置。密钥只以末四位出现，明文不离开主进程与后台进程。 */
+export interface CcSwitchCandidatePayload {
+  key: string;
+  /** CC Switch 中的应用：claude / claude-desktop / codex / dsh 等 */
+  app: string;
+  name: string;
+  baseUrl: string;
+  api: CustomProviderApiPayload;
+  /** 配置里写明的模型，可能为空 */
+  models: string[];
+  keyTail: string;
+  /** CC Switch 中当前启用的配置 */
+  current: boolean;
+  /** 非本机的 http:// 地址，密钥会明文传输 */
+  insecure: boolean;
+  /** 已导入时对应的 WordHub 服务商 ID */
+  importedAs?: string;
 }
 
 /** 自建 Agent 表单（与 runtime 的 AgentFormInput 同形） */
@@ -693,6 +734,7 @@ export interface CommandPayloads {
       baseUrl: string;
       api: "openai-completions" | "openai-responses" | "anthropic-messages";
       models: ProviderModelInputPayload[];
+      origin?: ProviderOriginPayload;
     };
     /** 编辑已有的自定义服务商时为真。 */
     replace?: boolean;
@@ -716,6 +758,14 @@ export interface CommandPayloads {
     provider?: string;
     apiKey?: string;
   };
+  /** 用一个模型分别按三种协议各发一次极小请求（会产生少量费用）。 */
+  "settings.probeEndpoint": { baseUrl: string; model: string; provider?: string; apiKey?: string };
+  "settings.providerBalance": { provider: string };
+  "settings.scanCcSwitch": undefined;
+  /** 用候选自己的密钥向服务商拉取模型列表。 */
+  "settings.ccSwitchModels": { key: string };
+  /** 重新导入已有配置时，models 传空数组表示只更新地址、协议和密钥。 */
+  "settings.importCcSwitch": { items: Array<{ key: string; models: ProviderModelInputPayload[] }> };
   "latex.engineStatus": undefined;
   "latex.installEngine": undefined;
   "latex.cancelInstall": undefined;
@@ -929,6 +979,7 @@ export interface CommandResults {
       visibleModels?: string[];
       pinnedModels?: string[];
       models: ProviderModelEntryPayload[];
+      origin?: ProviderOriginPayload;
       auth: { configured: boolean; source?: string };
     }>;
   };
@@ -976,6 +1027,20 @@ export interface CommandResults {
       cacheReadUsdPerMillion?: number;
       source: "remote" | "catalog" | "unknown";
     }>;
+  };
+  "settings.probeEndpoint": { results: EndpointProbePayload[]; recommended?: CustomProviderApiPayload };
+  /** supported=false 表示该服务商没有已知的余额接口。 */
+  "settings.providerBalance": { supported: boolean; remaining?: number; unit?: string; planName?: string; message?: string };
+  "settings.scanCcSwitch": {
+    found: boolean;
+    path: string;
+    candidates: CcSwitchCandidatePayload[];
+    skipped: Array<{ app: string; name: string; reason: string }>;
+    error?: string;
+  };
+  "settings.ccSwitchModels": CommandResults["settings.fetchModels"];
+  "settings.importCcSwitch": {
+    results: Array<{ key: string; ok: boolean; provider?: string; updated?: boolean; message?: string }>;
   };
   "latex.engineStatus": LatexEngineStatusPayload;
   "latex.installEngine": { canceled: boolean; status: LatexEngineStatusPayload };

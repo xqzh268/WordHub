@@ -73,6 +73,7 @@ import {
   projectFinalized,
   projectKnowledge,
   projectSummaries,
+  type CommandResults,
 } from "@wordhub/contracts";
 import {
   listChapters,
@@ -123,6 +124,12 @@ type DispatcherDeps = {
   fetchModels: (
     request: Extract<RuntimeRequest, { type: "settings.fetchModels" }>,
   ) => Promise<RemoteModel[]>;
+  probeEndpoint: (
+    request: Extract<RuntimeRequest, { type: "settings.probeEndpoint" }>,
+  ) => Promise<CommandResults["settings.probeEndpoint"]>;
+  providerBalance: (
+    request: Extract<RuntimeRequest, { type: "settings.providerBalance" }>,
+  ) => Promise<CommandResults["settings.providerBalance"]>;
   resumePersistedApproval: (runId: string, approved: boolean) => Promise<void>;
   pendingApprovals: Map<string, PendingApproval>;
   runContexts: Map<string, RunContext>;
@@ -201,6 +208,8 @@ export function createRequestHandler(deps: DispatcherDeps) {
     modelSettings,
     testConnection,
     fetchModels,
+    probeEndpoint,
+    providerBalance,
     providerAuth,
     reloadProviders,
     resumePersistedApproval,
@@ -1223,6 +1232,14 @@ export function createRequestHandler(deps: DispatcherDeps) {
         sendResponse(request.requestId, {
           models: await fetchModels(request),
         });
+        return;
+      }
+      if (request.type === "settings.probeEndpoint") {
+        sendResponse(request.requestId, await probeEndpoint(request));
+        return;
+      }
+      if (request.type === "settings.providerBalance") {
+        sendResponse(request.requestId, await providerBalance(request));
         return;
       }
       if (request.type === "settings.testConnection") {
