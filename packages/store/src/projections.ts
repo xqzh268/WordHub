@@ -1,4 +1,5 @@
 import {
+  addRunUsage,
   type ChatAttachment,
   type Event,
   sanitizeChatAttachments,
@@ -649,14 +650,7 @@ export function applyChatEvent(
       payload.usage && typeof payload.usage === "object"
         ? (payload.usage as Record<string, unknown>)
         : payload;
-    const input = Number(usage.input ?? usage.inputTokens ?? 0);
-    const output = Number(usage.output ?? usage.outputTokens ?? 0);
-    const total = Number(usage.totalTokens ?? input + output);
-    const cost =
-      typeof usage.cost === "object" && usage.cost
-        ? Number((usage.cost as Record<string, unknown>).total ?? 0)
-        : Number(usage.costUsd ?? 0);
-    run.usage = { input, output, total, cost };
+    run.usage = addRunUsage(run.usage, usage);
   } else if (event.type === "context.injected") {
     const manifest = Array.isArray(payload.manifest) ? payload.manifest : [];
     const nonNegativeInteger = (raw: unknown): number | undefined =>

@@ -18,6 +18,8 @@ export type RunMessage = {
     input: number;
     output: number;
     totalTokens: number;
+    cacheRead?: number;
+    cacheWrite?: number;
     cost?: { total?: number };
   };
   path?: string;

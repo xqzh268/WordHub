@@ -194,6 +194,27 @@ describe("运行生命周期", () => {
     });
   });
 
+  it("多次请求的用量累加，收尾事件不覆盖累计值", () => {
+    const usage = {
+      input: 2,
+      output: 10,
+      cacheRead: 88,
+      cacheWrite: 10,
+      totalTokens: 110,
+      cost: { total: 0.25 },
+    };
+    emit({ type: "run.started", runId: "r1" });
+    emit({ type: "run.usage", runId: "r1", usage });
+    emit({ type: "run.usage", runId: "r1", usage });
+    emit({ type: "run.finished", runId: "r1", text: "完成", usage });
+    expect(ofKind("agent")[0]?.usage).toEqual({
+      input: 200,
+      output: 20,
+      total: 220,
+      cost: 0.5,
+    });
+  });
+
   it("断流重发会撤回半截正文，与事件回放一致", () => {
     emit({ type: "run.started", runId: "r1" });
     emit({ type: "run.text", runId: "r1", delta: "先查。" });

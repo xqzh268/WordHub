@@ -1,3 +1,4 @@
+import { addRunUsage } from "@wordhub/contracts";
 import type { Ctx } from "./context";
 import { readContextManifest } from "./contextManifest";
 import type { RunMessage } from "./messages";
@@ -96,12 +97,7 @@ export function handleRun(
       if (runId && message.usage)
         patchRun(runId, (item) => ({
           ...item,
-          usage: {
-            input: message.usage!.input,
-            output: message.usage!.output,
-            total: message.usage!.totalTokens,
-            cost: message.usage!.cost?.total,
-          },
+          usage: addRunUsage(item.usage, message.usage!),
         }));
       break;
     case "run.tool_execution_end":
@@ -126,14 +122,10 @@ export function handleRun(
           ...item,
           status: "done",
           text: item.text || message.text || "",
-          usage: message.usage
-            ? {
-                input: message.usage.input,
-                output: message.usage.output,
-                total: message.usage.totalTokens,
-                cost: message.usage.cost?.total,
-              }
-            : item.usage,
+          // 收尾事件只带最后一次请求的用量，已有累计时不能覆盖
+          usage:
+            item.usage ??
+            (message.usage ? addRunUsage(undefined, message.usage) : undefined),
         }));
         if (get().activeRunId === runId)
           set({ activeRunId: message.workflowId ?? null });

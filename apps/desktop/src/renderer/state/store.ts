@@ -148,6 +148,8 @@ export type State = Prefs & {
   composerError?: string;
   /** 各 Agent 当前分配的模型（provider/id），来自 settings.models。 */
   agentModelKeys: Record<string, string>;
+  /** 各角色实际配置的思考强度，与 agentModelKeys 同步。 */
+  agentReasoning: Record<string, string>;
   /** 已登记模型是否支持图片输入；未知能力不出现在表中。 */
   modelImageSupport: Record<string, boolean>;
 
@@ -264,17 +266,24 @@ export const useWorkbench = create<State>((set, get) => {
         const data = await window.wordhub.invoke("settings.models", undefined);
         get().setCustomAgents(customAgentsFromModels(data.agents));
         const agentModelKeys: Record<string, string> = {};
-        for (const agent of data.agents)
+        const agentReasoning: Record<string, string> = {};
+        for (const agent of data.agents) {
           agentModelKeys[agent.id] =
             `${agent.model.provider}/${agent.model.id}`;
+          agentReasoning[agent.id] = agent.model.reasoning;
+        }
         const modelImageSupport: Record<string, boolean> = {};
         for (const provider of data.providers)
           for (const model of provider.models)
             if (typeof model.supportsImages === "boolean")
               modelImageSupport[`${provider.id}/${model.id}`] =
                 model.supportsImages;
-        set({ agentModelKeys, modelImageSupport });
-        get().bumpModels();
+        set((state) => ({
+          agentModelKeys,
+          agentReasoning,
+          modelImageSupport,
+          modelsVersion: state.modelsVersion + 1,
+        }));
       } catch {
         // 读取失败时保持现有登记
       }
@@ -284,6 +293,8 @@ export const useWorkbench = create<State>((set, get) => {
     },
     bumpModels() {
       set((state) => ({ modelsVersion: state.modelsVersion + 1 }));
+      // 输入框下方的模型标签与图片支持判断也要跟着更新
+      void get().refreshAgents();
     },
     facts: [],
     summaries: [],
@@ -296,6 +307,7 @@ export const useWorkbench = create<State>((set, get) => {
     composerUploading: false,
     composerError: undefined,
     agentModelKeys: {},
+    agentReasoning: {},
     modelImageSupport: {},
 
     setTheme(theme) {

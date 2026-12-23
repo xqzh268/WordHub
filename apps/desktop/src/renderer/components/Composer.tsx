@@ -47,6 +47,7 @@ export function Composer() {
   const removeAttachment = useWorkbench((s) => s.removeComposerAttachment);
   const clearError = useWorkbench((s) => s.clearComposerError);
   const agentModelKeys = useWorkbench((s) => s.agentModelKeys);
+  const agentReasoning = useWorkbench((s) => s.agentReasoning);
   const modelImageSupport = useWorkbench((s) => s.modelImageSupport);
   const field = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -357,11 +358,16 @@ export function Composer() {
           </button>
           <span
             className="model-chip"
-            title={`${target.name} 使用的模型与思考强度`}
+            data-testid="composer-model"
+            title={`${target.name} 使用的模型与思考强度${modelKey ? `：${modelKey}` : ""}`}
           >
             <i style={{ background: target.color }} aria-hidden="true" />
-            {target.name} · {target.model.replace("deepseek-", "DeepSeek ")} ·
-            思考 {target.reasoning}
+            {target.name} ·{" "}
+            {(modelKey
+              ? modelKey.slice(modelKey.indexOf("/") + 1)
+              : target.model
+            ).replace(/^deepseek-/u, "DeepSeek ")}{" "}
+            · 思考 {agentReasoning[target.id] ?? target.reasoning}
           </span>
           <span className="composer-spacer" />
           <span className="composer-hint">

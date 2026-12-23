@@ -375,6 +375,26 @@ try {
     { timeout: 5000 },
   );
   check("设置页切换模型后侧栏同步", true);
+  await page.fill('[data-testid="composer-input"]', "@写手 ");
+  const composerShowsModel = await page
+    .waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="composer-model"]')
+          ?.textContent?.includes("writer-1"),
+      null,
+      { timeout: 5000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  check(
+    "输入框下方显示实际配置的模型",
+    composerShowsModel,
+    await page.textContent('[data-testid="composer-model"]'),
+  );
+  await page.fill('[data-testid="composer-input"]', "");
 
   // ── 6. 1080x720 与 1440x940 亮/暗双主题零横向溢出检查 ──────
   await page.click('[data-testid="rail-settings"]');
