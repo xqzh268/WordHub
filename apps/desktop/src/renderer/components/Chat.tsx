@@ -1,7 +1,8 @@
 import { Feather } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useWorkbench } from "../state/store";
+import type { ChatItem } from "../state/types";
 import { Entry } from "./chat/Entry";
 import { Composer } from "./Composer";
 
@@ -11,9 +12,26 @@ const enter = {
   transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] as const },
 };
 
+/**
+ * 思考与正文每来一小段就更新一次列表。只重新渲染内容变了的那条，否则长会话里界面会越落越远。
+ * agents 只用来在自建 Agent 登记后触发重新渲染。
+ */
+const TimelineRow = memo(function TimelineRow({
+  item,
+}: {
+  item: ChatItem;
+  agents: unknown;
+}) {
+  return (
+    <motion.li className={`entry entry-${item.kind}`} {...enter}>
+      <Entry item={item} />
+    </motion.li>
+  );
+});
+
 export function ChatPane() {
   // 自建 Agent 登记后重新渲染，历史消息里的名字和头像才能对上
-  useWorkbench((s) => s.customAgents);
+  const customAgents = useWorkbench((s) => s.customAgents);
   const session = useWorkbench((s) =>
     s.sessions.find((x) => x.id === s.activeSessionId),
   );
@@ -78,13 +96,7 @@ export function ChatPane() {
           <ol className="timeline">
             <AnimatePresence initial={false}>
               {items.map((item) => (
-                <motion.li
-                  key={item.id}
-                  className={`entry entry-${item.kind}`}
-                  {...enter}
-                >
-                  <Entry item={item} />
-                </motion.li>
+                <TimelineRow key={item.id} item={item} agents={customAgents} />
               ))}
             </AnimatePresence>
           </ol>

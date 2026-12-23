@@ -11,6 +11,7 @@ import { Rail } from "./components/Rail";
 import { SessionPanel } from "./components/SessionPanel";
 import { SettingsView } from "./components/Settings";
 import { TitleBar } from "./components/TitleBar";
+import { batchDeltas } from "./state/deltaBatch";
 import { resolveTheme, useWorkbench } from "./state/store";
 
 function useThemeSync() {
@@ -41,7 +42,7 @@ function useBackend() {
   useEffect(() => {
     const api = window.wordhub;
     if (!api) return;
-    const handle = useWorkbench.getState().handleEvent;
+    const handle = batchDeltas(useWorkbench.getState().handleEvent);
     const unsubscribe = api.subscribe(handle);
     void api
       .invoke("workspace.getSnapshot", undefined)
