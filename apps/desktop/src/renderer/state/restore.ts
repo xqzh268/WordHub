@@ -1,4 +1,7 @@
-import { sanitizeChatAttachments } from "@wordhub/contracts";
+import {
+  sanitizeApprovalEdits,
+  sanitizeChatAttachments,
+} from "@wordhub/contracts";
 import { taskLabel, toolLabel } from "../lib/agents";
 import { readContextManifest } from "./contextManifest";
 import type { ChatItem } from "./types";
@@ -54,6 +57,7 @@ export function restoreItems(raw: unknown): ChatItem[] {
                   ),
                 }
               : undefined,
+          edits: sanitizeApprovalEdits(value.edits),
           threadId:
             typeof value.threadId === "string" ? value.threadId : undefined,
           workflowId:

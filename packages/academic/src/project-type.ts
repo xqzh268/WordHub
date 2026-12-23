@@ -30,6 +30,8 @@ export const ACADEMIC_PROJECT_TYPE = {
       "write-section-full": "write-section-full.json",
       "review-section": "review-section.json",
       "finalize-section": "finalize-section.json",
+      "check-layout": "check-layout.json",
+      "sync-ledger": "sync-ledger.json",
     },
     collaboration: "all",
   },

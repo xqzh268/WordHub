@@ -18,6 +18,8 @@ export interface LatexCompileOptions {
   timeoutMs?: number;
   onlyCached?: boolean;
   quick?: boolean;
+  /** 遇错继续，用于一次收集全部错误；此时退出码为 0 不代表没有错误。 */
+  continueOnErrors?: boolean;
   onProgress?: (stage: string) => void;
   signal?: AbortSignal;
   spawnProcess?: typeof spawn;
@@ -239,6 +241,7 @@ export async function compileLatex(
   if (!options.quick) args.push("--synctex", "--keep-intermediates");
   if (options.onlyCached) args.push("--only-cached");
   if (options.quick) args.push("--reruns", "0");
+  if (options.continueOnErrors) args.push("-Z", "continue-on-errors");
   args.push("-o", outputRoot, mainFile);
   const run = options.spawnProcess ?? spawn;
   const child = run(options.tectonicPath, args, {

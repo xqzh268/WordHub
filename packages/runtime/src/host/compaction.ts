@@ -24,8 +24,10 @@ export const SUMMARY_INSTRUCTION = `[系统提示] 上下文即将用满，请�
 const WRITE_TOOLS = new Set([
   "doc.write",
   "latex.write",
+  "latex.edit",
   "doc.propose",
   "bible.propose",
+  "bible.edit",
   "challenge.raise",
   "challenge.reply",
   "fact.propose",

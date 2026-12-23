@@ -330,6 +330,18 @@ describe("产品工作流入口", () => {
       expect(
         f.messages.some((message) => message.type === "escalation.resolved"),
       ).toBe(true);
+      // 结束后再裁决一次：不重复记录，也不重新启动工作流
+      const before = f.messages.length;
+      await f.executor.handle({
+        type: "challenge.decide",
+        workflowId: "challenge-flow",
+        threadId: String(escalation.threadId),
+        decision: "keep",
+        requestId: "decision-again",
+      });
+      expect(f.messages.slice(before).map((message) => message.type)).toEqual([
+        "response",
+      ]);
     } finally {
       f.executor.close();
     }

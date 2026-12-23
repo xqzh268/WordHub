@@ -409,11 +409,25 @@ export function createRunExecutor(options: ExecutorOptions) {
     append: appendRunEvent,
     intake,
     academicIntake,
+    checkLatex: options.checkLatex ?? latex.check,
+    abortRun: (runId) => void handle({ type: "abort", runId }),
   });
   const decideChallenge = async (
     request: Extract<RuntimeRequest, { type: "challenge.decide" }>,
   ) => {
     const located = await workflows.locate(request.workflowId);
+    // 同一条质询重复裁决时忽略，否则会把已经结束的工作流重新跑起来
+    const latest = located.store
+      .listEvents(located.request.projectId!, located.request.sessionId)
+      .reverse()
+      .find(
+        ({ type, runId, payload }) =>
+          (type === "escalation.created" || type === "escalation.resolved") &&
+          payload.threadId === request.threadId &&
+          (runId === request.workflowId ||
+            payload.workflowId === request.workflowId),
+      );
+    if (latest?.type === "escalation.resolved") return;
     appendRunEvent(
       located.store,
       located.request,
@@ -819,6 +833,8 @@ export function createRunExecutor(options: ExecutorOptions) {
         return;
       }
       await credentialsReady;
+      // 工作流没有自己的 Agent 运行，由协调器停止其中的任务
+      if (request.type === "abort" && workflows.stop(request.runId)) return;
       await handle(request);
     },
     close() {

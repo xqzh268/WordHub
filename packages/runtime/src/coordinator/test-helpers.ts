@@ -4,14 +4,25 @@ import path from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { createRunExecutor } from "../runs/executor.js";
+import type { ExecutorOptions } from "../runs/executor-types.js";
 
 export async function fixture(
   response: Parameters<
     ReturnType<typeof fauxProvider>["setResponses"]
   >[0][number],
-  options: { tokensPerSecond?: number } = {},
+  {
+    checkLatex,
+    root: existingRoot,
+    ...options
+  }: {
+    tokensPerSecond?: number;
+    checkLatex?: ExecutorOptions["checkLatex"];
+    /** 沿用已有目录，模拟重启。 */
+    root?: string;
+  } = {},
 ) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-m3-"));
+  const root =
+    existingRoot ?? (await mkdtemp(path.join(os.tmpdir(), "wordhub-m3-")));
   const project = path.join(root, "长安夜");
   await mkdir(path.join(project, ".wordhub/bible"), { recursive: true });
   await mkdir(path.join(project, "chapters"), { recursive: true });
@@ -37,6 +48,7 @@ export async function fixture(
     storageRoot: path.join(root, "store"),
     workspaceRoot: process.cwd(),
     mockModels: models,
+    checkLatex,
     post: (message) => messages.push(message),
   });
   await executor.ready;

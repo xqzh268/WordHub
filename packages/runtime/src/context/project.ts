@@ -47,6 +47,7 @@ import {
   SESSION_HISTORY_MAX_TURNS,
   SESSION_HISTORY_TOKEN_BUDGET,
 } from "./history.js";
+import { listLatexFiles } from "../latex/files.js";
 import { contextLimits, type ModelWindow } from "./window.js";
 import type {
   AgentDefinition,
@@ -306,18 +307,27 @@ async function previousChapter(
   return { path: relativePath, text: await readFile(target, "utf8") };
 }
 
+const hasLatexChapters = (projectPath: string): Promise<boolean> =>
+  listLatexFiles(projectPath).then(
+    ({ files }) => files.some(({ path }) => /^chapters\/.+\.tex$/iu.test(path)),
+    () => false,
+  );
+
 function academicBriefText(
   config: AcademicConfig,
   documentDir: string,
   workspaceSummary?: string,
   templateSummary?: string,
+  latex = false,
 ): string {
   const scenario = academicScenarioById(config.scenario);
   const lines = [
     `当前学术写作场景：${scenario.label}（${scenario.id}）`,
     `场景说明：${scenario.description}`,
     `建议结构参考：${scenario.outlineHint}`,
-    `受控文稿目录：${documentDir}/（正文仅允许写入此目录，禁止修改项目内代码或外部挂载目录）`,
+    latex
+      ? `受控文稿目录：${documentDir}/（Markdown 文稿）。本项目使用 LaTeX，正文是 chapters/ 下的 .tex 文件，经 latex.write 或 latex.edit 修改；除这两处外禁止修改项目内文件、代码或外部挂载目录`
+      : `受控文稿目录：${documentDir}/（正文仅允许写入此目录，禁止修改项目内代码或外部挂载目录）`,
   ];
   if (config.mounts.length) {
     lines.push(
@@ -377,6 +387,7 @@ export async function collectProjectContextLayers(input: {
         documentDir,
         workspaceSummary,
         templateSummary,
+        await hasLatexChapters(input.projectPath),
       ),
     });
   }

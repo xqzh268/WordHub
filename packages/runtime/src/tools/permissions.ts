@@ -12,6 +12,7 @@ export const BUILTIN_TOOLS: ToolDescriptor[] = [
   { name: "doc.propose", kind: "write" },
   { name: "bible.read", kind: "read" },
   { name: "bible.propose", kind: "write" },
+  { name: "bible.edit", kind: "write" },
   { name: "history.search", kind: "read" },
   { name: "history.get", kind: "read" },
   { name: "challenge.raise", kind: "system" },
@@ -24,10 +25,18 @@ export const BUILTIN_TOOLS: ToolDescriptor[] = [
   { name: "workspace.read", kind: "read" },
   { name: "latex.read", kind: "read" },
   { name: "latex.write", kind: "write" },
+  { name: "latex.edit", kind: "write" },
   { name: "question.ask", kind: "system" },
   { name: "fact.propose", kind: "system" },
   { name: "chapter.summarize", kind: "system" },
 ];
+
+/** 局部修改与对应的整篇写入适用同一套规则。 */
+const LATEX_WRITE_TOOLS = new Set(["latex.write", "latex.edit"]);
+export const BIBLE_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  "bible.propose",
+  "bible.edit",
+]);
 
 export class PermissionDeniedError extends Error {
   constructor(
@@ -68,10 +77,12 @@ export class PermissionGuard {
         "Agent没有工作区代码/资料的读取范围",
       );
     if (tool.kind !== "write") return;
+    const latex = LATEX_WRITE_TOOLS.has(toolName);
+    const bible = BIBLE_WRITE_TOOLS.has(toolName);
     const level: WriteLevel = agent.write;
     if (level === "none")
       throw new PermissionDeniedError(toolName, "Agent的写权限为none");
-    if (toolName.endsWith(".write") && level !== "write")
+    if ((latex || toolName.endsWith(".write")) && level !== "write")
       throw new PermissionDeniedError(toolName, "当前只允许提出修改方案");
     if (!agent.writeScopes?.length)
       throw new PermissionDeniedError(toolName, "未声明写入范围，禁止写入");
@@ -79,14 +90,14 @@ export class PermissionGuard {
     if (
       !relativePath ||
       !target ||
-      (toolName === "latex.write" &&
+      (latex &&
         (!/^chapters\/.+\.tex$/u.test(target) ||
           target.split("/").includes(".."))) ||
-      (toolName === "bible.propose" && target.split("/").includes("..")) ||
-      (toolName !== "latex.write" && /\.tex[. ]*$/iu.test(target)) ||
+      (bible && target.split("/").includes("..")) ||
+      (!latex && /\.tex[. ]*$/iu.test(target)) ||
       !agent.writeScopes.some((scope) =>
         // 设定集路径有几种等价写法，与 bible.read 保持一致
-        (toolName === "bible.propose"
+        (bible
           ? [
               target,
               biblePath(target),
@@ -104,9 +115,9 @@ export class PermissionGuard {
     const tool = this.tools.find((item) => item.name === toolName);
     return (
       tool?.kind === "write" &&
-      (toolName === "latex.write" ||
+      (LATEX_WRITE_TOOLS.has(toolName) ||
         // 批准后直接写入设定集，不受 confirmBeforeWrite 影响
-        toolName === "bible.propose" ||
+        BIBLE_WRITE_TOOLS.has(toolName) ||
         ((toolName.endsWith(".write") || toolName.endsWith(".propose")) &&
           agent.confirmBeforeWrite === true))
     );

@@ -1,5 +1,8 @@
 /** 群聊视图模型：由 Agent 运行事件投影而来；事件日志才是事实来源（见 docs/p0-contracts.md）。 */
-import type { ChatAttachment as ContractChatAttachment } from "@wordhub/contracts";
+import type {
+  ApprovalEdit,
+  ChatAttachment as ContractChatAttachment,
+} from "@wordhub/contracts";
 import type { ContextEntry } from "./contextManifest";
 
 export type RenderableAttachment = ContractChatAttachment & {
@@ -80,6 +83,7 @@ export type ChatItem =
       path?: string;
       contentLength?: number;
       diff?: { addedLines: number; removedLines: number };
+      edits?: ApprovalEdit[];
       threadId?: string;
       workflowId?: string;
     }

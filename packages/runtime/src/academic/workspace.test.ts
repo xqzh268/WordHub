@@ -432,6 +432,25 @@ describe("挂载目录引文校验、权限与上下文集成", () => {
       expect(brief?.text).toContain("src/");
       expect(brief?.text).toContain("mount:bench");
       expect(brief?.text).toContain("bench.csv");
+      expect(brief?.text).toContain("正文仅允许写入此目录");
+
+      // LaTeX 项目的正文在 chapters/，不能再说只允许写文稿目录
+      await mkdir(path.join(repo, "chapters"), { recursive: true });
+      await writeFile(path.join(repo, "chapters", "1-intro.tex"), "绪论");
+      const latexBrief = (
+        await collectProjectContextLayers({
+          store,
+          projectId: project.id,
+          projectPath: repo,
+          prompt: "检查排版",
+          agent: researcher,
+          projectKind: "academic",
+          documentDir: "thesis",
+          academicConfig: cfg,
+        })
+      ).find((layer) => layer.id === "academic-brief");
+      expect(latexBrief?.text).toContain("chapters/ 下的 .tex");
+      expect(latexBrief?.text).not.toContain("仅允许写入此目录");
     } finally {
       store.close();
     }

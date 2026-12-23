@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createRunExecutor } from "./executor.js";
-import { projectChat, WordHubStore } from "@wordhub/store";
+import { contentHash, projectChat, WordHubStore } from "@wordhub/store";
 import { createModels } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
@@ -379,6 +379,132 @@ maxTurns: 4
     ).toContain("恢复后的正文");
     second.close();
   });
+
+  it.each([false, true])(
+    "局部修改的审批在重启后恢复，文件期间被改动：%s",
+    async (changed) => {
+      const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-edit-run-"));
+      const project = path.join(root, "project");
+      const agentDir = path.join(project, ".wordhub", "agents", "writer-copy");
+      const bible = path.join(project, ".wordhub", "bible", "bible.md");
+      await mkdir(agentDir, { recursive: true });
+      await mkdir(path.dirname(bible), { recursive: true });
+      await writeFile(
+        path.join(agentDir, "AGENT.md"),
+        approvalAgent
+          .replace("[bible.read, doc.write]", "[bible.read, bible.edit]")
+          .replace("[chapters/**]", "[bible/**]"),
+        "utf8",
+      );
+      await writeFile(bible, "一\n二\n三\n", "utf8");
+      const edits = [
+        { old: "二", new: "2\n2.5" },
+        { old: "三", new: "长".repeat(2001) },
+      ];
+      const call = (list: typeof edits) =>
+        fauxAssistantMessage(
+          fauxToolCall("bible_edit", {
+            path: "bible.md",
+            expectedHash: contentHash("一\n二\n三\n"),
+            edits: list,
+          }),
+          { stopReason: "toolUse" },
+        );
+      const seen: string[] = [];
+      const faux = fauxProvider({
+        provider: "deepseek",
+        models: [{ id: "deepseek-flash", reasoning: true }],
+      });
+      faux.setResponses([
+        // 套用不上的修改直接退回，不请作者审批
+        call([{ old: "四", new: "4" }]),
+        (context) => {
+          seen.push(JSON.stringify(context.messages));
+          return call(edits);
+        },
+        (context) => {
+          seen.push(JSON.stringify(context.messages));
+          return fauxAssistantMessage("完成。", { stopReason: "stop" });
+        },
+      ]);
+      const models = createModels();
+      models.setProvider(faux.provider);
+      const runId = "run_edit";
+      const start = async (messages: Array<Record<string, unknown>>) => {
+        const executor = createRunExecutor({
+          storageRoot: path.join(root, "store"),
+          workspaceRoot: process.cwd(),
+          models,
+          post: (message) => messages.push(message),
+        });
+        await executor.ready;
+        return executor;
+      };
+      const firstMessages: Array<Record<string, unknown>> = [];
+      const first = await start(firstMessages);
+      await first.handle({
+        type: "run",
+        runId,
+        prompt: "改设定",
+        projectPath: project,
+        mode: "live",
+        agentId: "writer-copy",
+      });
+      await waitForMessage(
+        firstMessages,
+        (message) => message.type === "approval.requested",
+      );
+      expect(seen[0]).toContain("第 1 处：没有找到原文");
+      const shown = [
+        { old: "二", new: "2\n2.5" },
+        { old: "三", new: "长".repeat(2000), newOmitted: 1 },
+      ];
+      const requested = firstMessages.filter(
+        (message) => message.type === "approval.requested",
+      );
+      expect(requested).toHaveLength(1);
+      expect(requested[0]).toMatchObject({
+        tool: "bible.edit",
+        path: "bible/bible.md",
+        edits: shown,
+        diff: { addedLines: 1, removedLines: 0 },
+      });
+      first.close();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (changed) await writeFile(bible, "作者改过", "utf8");
+
+      const secondMessages: Array<Record<string, unknown>> = [];
+      const second = await start(secondMessages);
+      await second.handle({
+        type: "run.approve",
+        runId,
+        approved: true,
+        requestId: "edit-approve",
+      });
+      await waitForMessage(
+        secondMessages,
+        (message) => message.type === "run.finished",
+      );
+      second.close();
+      expect(await readFile(bible, "utf8")).toBe(
+        changed ? "作者改过" : `一\n2\n2.5\n${"长".repeat(2001)}\n`,
+      );
+      expect(seen[1]).toContain(changed ? "请重新读取" : "已修改 2 处");
+
+      const [found] = JSON.parse(
+        await readFile(path.join(root, "store", "projects.json"), "utf8"),
+      ) as Array<{ id: string }>;
+      const store = new WordHubStore(
+        path.join(root, "store", "projects", found!.id),
+      );
+      expect(
+        projectChat(store.listEvents(found!.id)).find(
+          (item) => item.kind === "approval",
+        ),
+      ).toMatchObject({ edits: shown, resolved: "批准" });
+      store.close();
+    },
+  );
 
   it("压缩写入事件；压缩后等待审批时重启，批准后继续并收尾", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-compact-"));

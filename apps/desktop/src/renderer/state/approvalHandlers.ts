@@ -1,3 +1,4 @@
+import { sanitizeApprovalEdits } from "@wordhub/contracts";
 import type { Ctx } from "./context";
 import type { RunMessage } from "./messages";
 import type { ChatItem } from "./types";
@@ -41,6 +42,7 @@ export function handleApproval(
                     removedLines: Number(message.diff.removedLines ?? 0),
                   }
                 : undefined,
+            edits: sanitizeApprovalEdits(message.edits),
             options: ["批准", "拒绝"],
             runId,
             threadId:

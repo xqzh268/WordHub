@@ -62,6 +62,7 @@ async function readableSource(
 export async function parseLatexDiagnostics(
   streams: readonly string[],
   projectRoot: string,
+  limit = MAX_DIAGNOSTICS,
 ): Promise<LatexDiagnosticPayload[]> {
   const groups = {
     error: new Map<string, TectonicDiagnostic>(),
@@ -90,7 +91,7 @@ export async function parseLatexDiagnostics(
       // Absolute-read notifications already have a dedicated field in the result.
       if (/^accessing absolute path\b/iu.test(body)) continue;
       const group = level === "error" ? groups.error : groups.warning;
-      if (group.size >= MAX_DIAGNOSTICS) continue;
+      if (group.size >= limit) continue;
       const location = LOCATION.exec(body);
       const line = Number(location?.[2]);
       // Tectonic puts some messages (e.g. invalid UTF-8) on the next line.
@@ -128,7 +129,7 @@ export async function parseLatexDiagnostics(
       if (seen.has(key)) continue;
       seen.add(key);
       results.push({ severity, message, ...(location ? { location } : {}) });
-      if (results.length === MAX_DIAGNOSTICS) return results;
+      if (results.length === limit) return results;
     }
   }
   return results;

@@ -12,6 +12,15 @@ function projectTypeFor(kind: ProjectKind = "novel") {
   return kind === "academic" ? ACADEMIC_PROJECT_TYPE : NOVEL_PROJECT_TYPE;
 }
 
+/** 后面必须是结尾、分隔符或检查范围，避免误收“检查编译原理一章的引用”。 */
+const COMMAND_END =
+  "(?=$|[\\s:：，,。]|第|本章|这章|各章|全部|所有|全文|一下|chapters/)";
+const LAYOUT_CHECK = new RegExp(
+  `^(?:请)?(?:检查排版|排版检查|检查编译)${COMMAND_END}`,
+  "u",
+);
+const LEDGER_SYNC = new RegExp(`^(?:请)?同步台账${COMMAND_END}`, "u");
+
 export function workflowRoute(
   input: Pick<RunRequest, "prompt" | "rawPrompt" | "agentId" | "workflow">,
   kind: ProjectKind = "novel",
@@ -26,7 +35,10 @@ export function workflowRoute(
   )
     return undefined;
   if (kind === "academic") {
-    if (/^定稿/u.test(input.prompt.trim())) return "finalize-section";
+    const prompt = input.prompt.trim();
+    if (/^定稿/u.test(prompt)) return "finalize-section";
+    if (LAYOUT_CHECK.test(prompt)) return "check-layout";
+    if (LEDGER_SYNC.test(prompt)) return "sync-ledger";
     if (/全流程/u.test(input.prompt)) return "write-section-full";
     if (isSectionWritingRequest(input.prompt)) return "write-section";
     if (

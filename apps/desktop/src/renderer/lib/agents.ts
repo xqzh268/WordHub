@@ -169,6 +169,8 @@ const TOOL_LABELS: Record<string, string> = {
   "doc.read": "读取文档",
   "doc.write": "写入文档",
   "bible.read": "读取项目设定",
+  "bible.propose": "提出设定修改",
+  "bible.edit": "修改项目设定",
   "history.search": "检索对话记录",
   "reference.list": "列出参考库",
   "reference.search": "检索参考库",
@@ -178,6 +180,7 @@ const TOOL_LABELS: Record<string, string> = {
   "workspace.read": "只读查看工作区文件",
   "latex.read": "读取 LaTeX 源码",
   "latex.write": "修改 LaTeX 正文（需审批）",
+  "latex.edit": "修改 LaTeX 正文",
 };
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name;
 
@@ -190,6 +193,8 @@ const TASK_KIND_LABELS: Record<string, string> = {
   consult: "征询意见",
   summary: "汇总",
   observe: "定稿整理",
+  layout: "修正排版",
+  ledger: "同步台账",
 };
 /** 任务行的显示名：「写手 · 撰写」。 */
 export const taskLabel = (agentId?: string, kind?: string): string => {

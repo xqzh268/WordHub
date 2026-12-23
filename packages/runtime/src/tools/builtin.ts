@@ -9,6 +9,7 @@ import {
 } from "@wordhub/contracts";
 import { canonicalChapterPath, NOVEL_REVIEW_CHECKLIST } from "@wordhub/novel";
 import { type ChallengeCategory, type Citation } from "./citations.js";
+import type { EditToolInput } from "./edits.js";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { type Static, Type } from "typebox";
 
@@ -41,6 +42,9 @@ export type BuiltinToolRuntime = {
     content: string;
     expectedHash?: string | null;
   }): Promise<{ revisionId: string; contentHash: string }>;
+  editBible?(
+    input: EditToolInput,
+  ): Promise<{ revisionId: string; contentHash: string }>;
   searchHistory(
     query: string,
   ): Promise<Array<{ type: string; seq: number; text?: string }>>;
@@ -122,6 +126,9 @@ export type BuiltinToolRuntime = {
     content: string;
     expectedHash: string | null;
   }): Promise<{ contentHash: string; guardedPlaceholders?: number }>;
+  editLatex?(
+    input: EditToolInput,
+  ): Promise<{ contentHash: string; guardedPlaceholders?: number }>;
   questionAsk?(input: {
     target: string;
     question: string;
@@ -146,6 +153,32 @@ const latexWriteParameters = Type.Object({
     Type.String({ pattern: "^sha256:[a-f0-9]{64}$" }),
     Type.Null(),
   ]),
+});
+const editParameters = Type.Object({
+  path: Type.String({ minLength: 1, maxLength: 500 }),
+  expectedHash: Type.String({
+    pattern: "^sha256:[a-f0-9]{64}$",
+    description: "读取该文件时返回的内容哈希",
+  }),
+  edits: Type.Array(
+    Type.Object({
+      old: Type.String({
+        minLength: 1,
+        maxLength: 2_000_000,
+        description:
+          "要替换的原文，与文件逐字一致，且在文件中只出现一次；不唯一时多带几行上下文",
+      }),
+      new: Type.String({
+        maxLength: 2_000_000,
+        description: "替换后的内容，空字符串表示删除",
+      }),
+    }),
+    {
+      minItems: 1,
+      maxItems: 50,
+      description: "各处都对照修改前的文件，互不重叠；有一处不成立就全部不写入",
+    },
+  ),
 });
 const searchParameters = Type.Object({
   query: Type.String({ minLength: 1, maxLength: 200 }),
@@ -387,6 +420,11 @@ const workspaceReadParameters = Type.Object({
   ),
 });
 
+const guardedNote = (count?: number): string =>
+  count
+    ? `。已把 ${count} 处表格行首的 […] 写成 {[…]}，否则会被 \\\\ 当成长度参数而无法编译`
+    : "";
+
 const textResult = (text: string, details: Record<string, unknown> = {}) => ({
   content: [{ type: "text" as const, text }],
   details,
@@ -485,6 +523,22 @@ export function createBuiltinTools(
       const result = await runtime.proposeBible(params);
       return textResult(
         `作者已批准，设定${params.path}已写入（修订${result.revisionId}）`,
+        result,
+      );
+    },
+  };
+  const bibleEdit: AgentTool<typeof editParameters> = {
+    name: "bible.edit",
+    label: "修改项目设定",
+    description:
+      "局部修改已有的设定集文件，只提交变化的部分，路径写法与 bible.read 相同。须带 bible.read 返回的内容哈希，作者批准后写入。新建或大范围重写用 bible.propose。",
+    parameters: editParameters,
+    execute: async (_id, params) => {
+      if (!runtime.editBible)
+        return textResult("当前运行时未提供设定修改能力", { isError: true });
+      const result = await runtime.editBible(params);
+      return textResult(
+        `作者已批准，设定 ${params.path} 已修改 ${params.edits.length} 处，新内容哈希 ${result.contentHash}`,
         result,
       );
     },
@@ -698,7 +752,23 @@ export function createBuiltinTools(
         expectedHash: params.expectedHash,
       });
       return textResult(
-        `已写入 ${params.path}，新内容哈希 ${result.contentHash}${result.guardedPlaceholders ? `。已把 ${result.guardedPlaceholders} 处表格行首的 […] 写成 {[…]}，否则会被 \\\\ 当成长度参数而无法编译` : ""}`,
+        `已写入 ${params.path}，新内容哈希 ${result.contentHash}${guardedNote(result.guardedPlaceholders)}`,
+        result,
+      );
+    },
+  };
+  const latexEdit: AgentTool<typeof editParameters> = {
+    name: "latex.edit",
+    label: "修改 LaTeX 正文",
+    description:
+      "局部修改已有的 .tex 正文，只提交变化的部分。必须先用 latex.read 获取当前哈希，每次修改都需要用户审批。新建或大范围重写用 latex.write。",
+    parameters: editParameters,
+    execute: async (_id, params) => {
+      if (!runtime.editLatex)
+        return textResult("当前项目未启用 LaTeX 源码写入", { isError: true });
+      const result = await runtime.editLatex(params);
+      return textResult(
+        `已修改 ${params.path} 共 ${params.edits.length} 处，新内容哈希 ${result.contentHash}${guardedNote(result.guardedPlaceholders)}`,
         result,
       );
     },
@@ -709,6 +779,7 @@ export function createBuiltinTools(
     docPropose,
     bibleRead,
     biblePropose,
+    ...(runtime.editBible ? [bibleEdit] : []),
     historySearch,
     historyGet,
     ...(runtime.challengeRaise ? [challengeRaise] : []),
@@ -721,6 +792,7 @@ export function createBuiltinTools(
     ...(runtime.workspaceRead ? [workspaceRead] : []),
     ...(runtime.readLatex ? [latexRead] : []),
     ...(runtime.writeLatex ? [latexWrite] : []),
+    ...(runtime.editLatex ? [latexEdit] : []),
     ...(runtime.questionAsk ? [questionAsk] : []),
     ...(runtime.factPropose ? [factPropose] : []),
     ...(runtime.chapterSummarize ? [chapterSummarize] : []),

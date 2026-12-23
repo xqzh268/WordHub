@@ -309,6 +309,220 @@ describe("latex.compile 并发", () => {
   });
 });
 
+describe("latex.check 后台检查", () => {
+  const chapter = "chapters/5-test.tex";
+  const overfull =
+    "warning: chapters/5-test.tex:2: Overfull \\hbox (50.0pt too wide) in paragraph at lines 2--2";
+  const failed = (stderr: string) =>
+    done({ status: "failed", exitCode: 1, stderr });
+  const trusted = async (
+    compile: (options: LatexCompileOptions) => Promise<LatexCompileResult>,
+  ) => {
+    await mkdir(path.join(project, "chapters"));
+    await writeFile(path.join(project, chapter), "一\n二\n三\n四\n");
+    const service = make(compile);
+    await service.setTrust("p1", true);
+    return service;
+  };
+  const succeed = async (options: LatexCompileOptions, stderr = "") => {
+    const build = path.join(options.projectRoot, ".wordhub/build/latex");
+    await mkdir(build, { recursive: true });
+    const pdfPath = path.join(build, "main.pdf");
+    await writeFile(pdfPath, "%PDF-1.4");
+    expect(options.continueOnErrors).toBeUndefined();
+    return done({ pdfPath, stderr });
+  };
+  /** 挂起到被中止，或由测试放行。 */
+  const hanging = () => {
+    const started = vi.fn();
+    let release: () => void = () => undefined;
+    const compile = (options: LatexCompileOptions) =>
+      new Promise<LatexCompileResult>((resolve) => {
+        release = () => resolve(done());
+        options.signal?.addEventListener("abort", () =>
+          resolve(done({ status: "aborted" })),
+        );
+        started();
+      });
+    return { started, compile, release: () => release() };
+  };
+
+  it("编译成功：没有问题为 clean 并刷新预览，有超宽则列出", async () => {
+    let stderr = "";
+    const service = await trusted((options) => succeed(options, stderr));
+    expect(await service.check("p1")).toEqual({ status: "clean", issues: [] });
+    expect(await service.readPdf("p1")).toMatchObject({
+      status: "ready",
+      stale: false,
+    });
+    // 大量无关警告不能挤掉超宽
+    stderr = [
+      ...Array.from({ length: 150 }, (_, i) => `warning: 无关警告 ${i}`),
+      overfull,
+      overfull,
+    ].join("\n");
+    expect(await service.check("p1")).toMatchObject({
+      status: "issues",
+      issues: [{ file: chapter, line: 2, kind: "overfull", widthPt: 50 }],
+    });
+  });
+
+  it("失败后在临时副本收集全部错误，不影响构建目录与预览，也不算成功", async () => {
+    let copy = "";
+    let fail = false;
+    const service = await trusted(async (options) => {
+      if (!fail) return succeed(options);
+      if (!options.continueOnErrors)
+        return failed(`error: ${chapter}:1: Missing $ inserted`);
+      copy = options.projectRoot;
+      expect(await readFile(path.join(copy, chapter), "utf8")).toContain("二");
+      const pdfPath = path.join(copy, "broken.pdf");
+      await writeFile(pdfPath, "带错误的 PDF");
+      return done({
+        pdfPath,
+        stderr: [
+          `error: ${chapter}:1: Missing $ inserted`,
+          `error: ${chapter}:3: Undefined control sequence`,
+          overfull,
+        ].join("\n"),
+      });
+    });
+    await service.check("p1");
+    const before = await service.readPdf("p1");
+    fail = true;
+    const result = await service.check("p1");
+    expect(result.status).toBe("issues");
+    expect(result.issues.map(({ line, kind }) => [line, kind])).toEqual([
+      [1, "error"],
+      [3, "error"],
+      [2, "overfull"],
+    ]);
+    expect(copy).not.toBe(project);
+    await expect(readFile(path.join(copy, chapter))).rejects.toThrow();
+    const after = await service.readPdf("p1");
+    if (before.status !== "ready" || after.status !== "ready")
+      throw new Error("应保留上次成功的预览");
+    expect(after.revision).toBe(before.revision);
+    expect(after).toMatchObject({ stale: true, lastFailure: "failed" });
+  });
+
+  it("失败但没有错误说明时仍报告失败", async () => {
+    const service = await trusted(async () => failed("异常退出"));
+    expect(await service.check("p1")).toMatchObject({
+      status: "issues",
+      issues: [{ file: "", kind: "error" }],
+    });
+  });
+
+  it("未信任、没有引擎、没有主文件时跳过，不启动编译也不改信任", async () => {
+    const compile = vi.fn(async () => done());
+    const service = make(compile);
+    expect(await service.check("p1")).toMatchObject({
+      status: "skipped",
+      reason: "项目尚未被信任",
+    });
+    expect((await service.trustStatus("p1")).trusted).toBe(false);
+    await service.setTrust("p1", true);
+    await rm(path.join(project, "main.tex"));
+    expect((await service.check("p1")).reason).toContain(
+      "没有找到主文件 main.tex",
+    );
+    const install = vi.fn();
+    const missing = createLatexService({
+      storageRoot: storage,
+      projectFolder: () => project,
+      projectStore: vi.fn(),
+      post: vi.fn(),
+      compile,
+      install,
+      engineStatus: async () => ({ ...ready, state: "missing" }),
+    });
+    expect((await missing.check("p1")).reason).toBe("尚未安装 LaTeX 引擎");
+    expect(compile).not.toHaveBeenCalled();
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [done({ status: "timeout" }), "超时"],
+    [done({ status: "offline-cache-miss" }), "缓存"],
+    [done({ status: "missing-tool", missingTool: "biber" }), "biber"],
+    [failed("error: failed to download bundle: dns error"), "下载失败"],
+  ])("条件不具备时跳过并说明原因（%#）", async (result, reason) => {
+    const service = await trusted(async () => result);
+    expect(await service.check("p1")).toMatchObject({
+      status: "skipped",
+      reason: expect.stringContaining(reason),
+      issues: [],
+    });
+  });
+
+  it("等用户的编译结束后再检查，不打断它", async () => {
+    const user = hanging();
+    let calls = 0;
+    const service = await trusted((options) =>
+      ++calls === 1 ? user.compile(options) : succeed(options),
+    );
+    const compiling = service.compile(request);
+    await vi.waitFor(() => expect(user.started).toHaveBeenCalled());
+    const checking = service.check("p1");
+    await wait(50);
+    expect(calls).toBe(1);
+    user.release();
+    expect((await compiling).status).toBe("succeeded");
+    expect((await checking).status).toBe("clean");
+    expect(calls).toBe(2);
+  });
+
+  it("检查被用户的编译打断时跳过，用户的编译照常完成", async () => {
+    const check = hanging();
+    let calls = 0;
+    const service = await trusted((options) =>
+      ++calls === 1 ? check.compile(options) : succeed(options),
+    );
+    const checking = service.check("p1");
+    await vi.waitFor(() => expect(check.started).toHaveBeenCalled());
+    expect((await service.compile(request)).status).toBe("succeeded");
+    expect(await checking).toMatchObject({
+      status: "skipped",
+      reason: "被你的操作中断",
+    });
+  });
+
+  it("取消会中止编译，也会结束等待", async () => {
+    const running = hanging();
+    const service = await trusted(running.compile);
+    const first = new AbortController();
+    const checking = service.check("p1", { signal: first.signal });
+    await vi.waitFor(() => expect(running.started).toHaveBeenCalled());
+    const second = new AbortController();
+    const waiting = service.check("p1", { signal: second.signal });
+    await wait(20);
+    second.abort();
+    expect((await waiting).reason).toBe("检查已取消");
+    first.abort();
+    expect((await checking).reason).toBe("检查已取消");
+    expect(running.started).toHaveBeenCalledOnce();
+  });
+
+  it("假引擎路径只在模拟模式下生效", async () => {
+    const used: string[] = [];
+    const service = await trusted((options) => {
+      used.push(options.tectonicPath);
+      return succeed(options);
+    });
+    vi.stubEnv("WORDHUB_TECTONIC_PATH", "fake.mjs");
+    try {
+      vi.stubEnv("WORDHUB_MOCK", "");
+      await service.check("p1");
+      vi.stubEnv("WORDHUB_MOCK", "1");
+      await service.check("p1");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(used).toEqual(["tectonic", "fake.mjs"]);
+  });
+});
+
 describe("安装引擎", () => {
   it("转发进度，取消后返回 canceled 且可再次安装", async () => {
     const posted: Array<Record<string, unknown>> = [];

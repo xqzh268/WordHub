@@ -95,6 +95,9 @@ describe("自建 Agent 表单校验", () => {
   it("写权限、工具与范围必须自洽", () => {
     rejects({ tools: [] }, "至少选择一个工具");
     rejects({ tools: ["doc.read", "challenge.raise"] }, "不支持的工具");
+    // 局部修改暂不对自建 Agent 开放
+    for (const tool of ["bible.edit", "latex.edit"])
+      rejects({ tools: ["doc.read", tool] }, "不支持的工具");
     rejects(
       { tools: ["doc.read", "doc.write"], write: "none" },
       "不能勾选写入类工具",

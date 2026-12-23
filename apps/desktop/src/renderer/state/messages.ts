@@ -29,6 +29,7 @@ export type RunMessage = {
   path?: string;
   contentLength?: number;
   diff?: { addedLines?: number; removedLines?: number };
+  edits?: unknown;
   threadId?: string;
   workflowId?: string;
   agentId?: string;

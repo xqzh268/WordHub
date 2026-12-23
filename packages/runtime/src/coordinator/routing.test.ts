@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { NOVEL_PROJECT_TYPE } from "@wordhub/novel";
 import { describe, expect, it } from "vitest";
-import { definitionFor } from "./routing.js";
+import { definitionFor, workflowRoute } from "./routing.js";
 
 describe("小说工作流资源", () => {
   it("从调用方工作区读取声明中的工作流，每次使用独立定义", async () => {
@@ -51,5 +51,40 @@ describe("小说工作流资源", () => {
       "reviewer",
       "observer",
     ]);
+  });
+});
+
+describe("排版检查与台账同步路由", () => {
+  it.each([
+    ["检查排版 chapters/5-implementation.tex", "check-layout"],
+    ["排版检查：第五章", "check-layout"],
+    ["检查编译第5章", "check-layout"],
+    ["请检查排版", "check-layout"],
+    ["同步台账 chapters/4-design.tex", "sync-ledger"],
+    ["同步台账", "sync-ledger"],
+    ["检查第三章引用", "review-section"],
+    ["检查编译原理一章的引用", "review-section"],
+    ["请评审第五章的排版", "review-section"],
+    ["撰写第三章，写完检查排版", "write-section"],
+    ["撰写第三章全流程", "write-section-full"],
+    ["定稿第三章", "finalize-section"],
+    ["怎么同步台账？", undefined],
+  ])("学术项目：%s", (prompt, route) => {
+    expect(workflowRoute({ prompt }, "academic")).toBe(route);
+  });
+
+  it("小说项目不识别；点名 Agent 时不进工作流", () => {
+    expect(workflowRoute({ prompt: "检查排版" }, "novel")).toBeUndefined();
+    expect(workflowRoute({ prompt: "同步台账" }, "novel")).toBeUndefined();
+    expect(
+      workflowRoute({ prompt: "检查排版", agentId: "editor" }, "academic"),
+    ).toBeUndefined();
+  });
+
+  it("单独发起的工作流可以加载，节点由协调器补充", async () => {
+    for (const id of ["check-layout", "sync-ledger"] as const)
+      expect(
+        (await definitionFor(process.cwd(), id, "academic")).nodes,
+      ).toEqual([]);
   });
 });

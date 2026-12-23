@@ -142,6 +142,25 @@ describe("压缩用的纯函数", () => {
     ]);
   });
 
+  it("写入清单包含局部修改及其目标文件", () => {
+    expect(
+      collectWrites(
+        [
+          assistant([
+            fauxToolCall("latex_edit", { path: "chapters/a.tex" }, { id: "a" }),
+            fauxToolCall("bible_edit", { path: "setting.md" }, { id: "b" }),
+          ]),
+          result("a", "latex_edit", "已修改 2 处"),
+          result("b", "bible_edit", "已修改 1 处"),
+        ],
+        logical,
+      ),
+    ).toEqual([
+      "- latex.edit（chapters/a.tex）：已修改 2 处",
+      "- bible.edit（setting.md）：已修改 1 处",
+    ]);
+  });
+
   it("最初的消息不含交接要点及其后的提醒", () => {
     const origin = [user("资料"), user("写第四章")];
     const handoff = buildHandoff("summary", [], "要点");

@@ -270,6 +270,65 @@ describe("运行生命周期", () => {
     },
   );
 
+  it("编译检查与台账说明实时显示与重启回放一致", () => {
+    const chapter = "chapters/5-implementation.tex";
+    const results = [
+      {
+        type: "latex.checked",
+        payload: {
+          chapter,
+          status: "issues",
+          round: 2,
+          issues: [{ file: chapter, line: 3, kind: "error", message: "错" }],
+          otherIssues: [],
+        },
+      },
+      {
+        type: "ledger.checked",
+        payload: { chapter, status: "partial", missing: ["C-28", "C-29"] },
+      },
+    ];
+    for (const { type, payload } of results)
+      emit({ type, runId: "flow", ...payload });
+    const replayed = restoreItems(
+      projectChat(
+        results.map(
+          ({ type, payload }, index) =>
+            ({
+              id: `e${index}`,
+              seq: index + 1,
+              schemaVersion: 1,
+              projectId: "p1",
+              sessionId: "s1",
+              runId: "flow",
+              type,
+              actor: { type: "system", id: "coordinator" },
+              occurredAt: new Date().toISOString(),
+              visibility: "room",
+              payload,
+            }) satisfies Event,
+        ),
+      ),
+    );
+    const shown = (items: ChatItem[]) =>
+      items.map(
+        (item) => item.kind === "notice" && [item.text, item.tone, item.detail],
+      );
+    expect(shown(ofKind("notice"))).toEqual([
+      ["第 5 章修正两轮后仍有 1 处问题", "warn", `${chapter}:3 错`],
+      ["台账仍缺 2 个编号", "warn", `章节：${chapter}\n仍缺：C-28、C-29`],
+    ]);
+    expect(shown(replayed)).toEqual(shown(ofKind("notice")));
+  });
+
+  it("停止工作流后清除当前运行并说明", () => {
+    emit({ type: "workflow.started", runId: "flow", label: "写一节" });
+    expect(state().activeRunId).toBe("flow");
+    emit({ type: "workflow.cancelled", runId: "flow" });
+    expect(state().activeRunId).toBeNull();
+    expect(ofKind("notice").at(-1)?.text).toBe("工作流已停止");
+  });
+
   it("工具开始与结束：同名工具并行时按最后一个运行中的收尾", () => {
     emit({ type: "run.started", runId: "r1" });
     emit({ type: "run.tool_execution_start", runId: "r1", tool: "bible.read" });
@@ -358,6 +417,50 @@ describe("审批与质询", () => {
       diff: { addedLines: 4, removedLines: 1 },
       options: ["批准", "拒绝"],
     });
+  });
+
+  it("局部修改的审批卡：实时显示与事件回放一致，旧事件不带 edits", () => {
+    const payload = {
+      tool: "latex.edit",
+      path: "chapters/a.tex",
+      edits: [
+        { old: "二", new: "" },
+        { old: "长".repeat(2001), new: "短" },
+        { old: 1, new: "格式不对" },
+      ],
+      diff: { addedLines: 0, removedLines: 1 },
+    };
+    emit({ type: "approval.requested", runId: "r1", ...payload });
+    const live = ofKind("approval")[0];
+    const [restored] = restoreItems(
+      JSON.parse(
+        JSON.stringify(
+          projectChat([
+            {
+              id: "e1",
+              seq: 1,
+              schemaVersion: 1,
+              projectId: "p",
+              sessionId: "s1",
+              runId: "r1",
+              type: "approval.requested",
+              actor: { type: "agent", id: "writer" },
+              occurredAt: new Date().toISOString(),
+              visibility: "room",
+              payload,
+            },
+          ]),
+        ),
+      ),
+    );
+    expect(live?.edits).toEqual([
+      { old: "二", new: "" },
+      { old: "长".repeat(2000), new: "短", oldOmitted: 1 },
+    ]);
+    expect(restored).toEqual({ ...live, id: "e1", at: expect.any(Number) });
+
+    emit({ type: "approval.requested", runId: "r2", tool: "doc.write" });
+    expect(ofKind("approval")[1]?.edits).toBeUndefined();
   });
 
   it("批准 / 拒绝 / 过期分别标记同一运行的审批卡", () => {

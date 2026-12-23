@@ -18,6 +18,7 @@ import { createBuiltinTools, type WriteToolInput } from "./builtin.js";
 import type { AgentDefinition } from "../types.js";
 import { guardRowPlaceholders } from "../latex/placeholder.js";
 import { biblePath } from "./bible-path.js";
+import { editFile } from "./edits.js";
 import { verifyCitations } from "./citations.js";
 import type { AcademicMount } from "../academic/config.js";
 import {
@@ -82,14 +83,10 @@ export function projectTools(input: {
       contentHash: contentHash(data),
     };
   };
-  const writeLatex = async (value: {
-    path: string;
-    content: string;
-    expectedHash: string | null;
-  }) => {
+  const writableLatex = (relativePath: string): string => {
     if (projectKind !== "academic")
       throw new Error("LaTeX 源码工具仅适用于学术项目");
-    const normalized = value.path.replaceAll("\\", "/");
+    const normalized = relativePath.replaceAll("\\", "/");
     if (
       !/^chapters\/.+\.tex$/iu.test(normalized) ||
       normalized
@@ -99,6 +96,14 @@ export function projectTools(input: {
         )
     )
       throw new Error("学术 Agent 只能写入项目内的 .tex 正文文件");
+    return normalized;
+  };
+  const writeLatex = async (value: {
+    path: string;
+    content: string;
+    expectedHash: string | null;
+  }) => {
+    const normalized = writableLatex(value.path);
     await safeProjectTarget(input.projectPath, normalized, true);
     const { source, changed } = guardRowPlaceholders(value.content);
     const saved = await writer.writeText({
@@ -124,6 +129,29 @@ export function projectTools(input: {
       contentHash: saved.contentHash,
       path: normalized,
       guardedPlaceholders: changed,
+    };
+  };
+  // 设定修改一律先经作者审批（见 PermissionGuard.requiresApproval），执行到这里即已批准
+  const writeBible = async (value: WriteToolInput) => {
+    const relativePath = biblePath(value.path);
+    const result = await writer.writeText({
+      relativePath,
+      content: value.content,
+      // 没给哈希时只允许新建，避免覆盖没读过的现有设定
+      expectedHash: (value.expectedHash as Hash | undefined) ?? null,
+      sessionId: input.sessionId,
+      runId: input.runId,
+      artifactId: `bible:${relativePath}`,
+      author,
+    });
+    input.event("file.updated", {
+      path: relativePath,
+      revisionId: result.revision.id,
+      text: value.content,
+    });
+    return {
+      revisionId: result.revision.id,
+      contentHash: result.contentHash,
     };
   };
   const author: Actor = {
@@ -249,28 +277,18 @@ export function projectTools(input: {
         }
       },
       proposeDocument: proposal,
-      // 设定修改一律先经作者审批（见 PermissionGuard.requiresApproval），执行到这里即已批准
-      proposeBible: async (value) => {
-        const relativePath = biblePath(value.path);
-        const result = await writer.writeText({
-          relativePath,
-          content: value.content,
-          // 没给哈希时只允许新建，避免覆盖没读过的现有设定
-          expectedHash: (value.expectedHash as Hash | undefined) ?? null,
-          sessionId: input.sessionId,
-          runId: input.runId,
-          artifactId: `bible:${relativePath}`,
-          author,
+      proposeBible: writeBible,
+      editBible: async (value) => {
+        const { content } = await editFile(
+          input.projectPath,
+          biblePath(value.path),
+          value,
+        );
+        return writeBible({
+          path: value.path,
+          content,
+          expectedHash: value.expectedHash,
         });
-        input.event("file.updated", {
-          path: relativePath,
-          revisionId: result.revision.id,
-          text: value.content,
-        });
-        return {
-          revisionId: result.revision.id,
-          contentHash: result.contentHash,
-        };
       },
       referenceList: async (referenceId) => {
         if (referenceId) {
@@ -316,6 +334,18 @@ export function projectTools(input: {
         ? {
             readLatex,
             writeLatex,
+            editLatex: async (value) => {
+              const { content } = await editFile(
+                input.projectPath,
+                writableLatex(value.path),
+                value,
+              );
+              return writeLatex({
+                path: value.path,
+                content,
+                expectedHash: value.expectedHash,
+              });
+            },
             workspaceTree: async (value) =>
               listWorkspaceTree(
                 input.projectPath,

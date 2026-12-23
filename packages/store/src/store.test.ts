@@ -635,6 +635,32 @@ describe("WordHub M1 store", () => {
     });
   });
 
+  it("子任务发出的裁决请求，重开后按工作流的裁决结果显示为已裁决", async () => {
+    const { project, session } = await makeProject();
+    const make = (
+      seq: number,
+      runId: string,
+      type: string,
+      payload: Record<string, unknown>,
+    ) => ({ ...event(project.id, session.id, seq, type, payload), runId });
+    const card = (events: ReturnType<typeof make>[]) =>
+      projectChat(events).find((item) => item.kind === "approval");
+    const created = make(1, "run_child", "escalation.created", {
+      threadId: "t1",
+      workflowId: "run_workflow",
+    });
+    expect(card([created])).not.toHaveProperty("resolved");
+    expect(
+      card([
+        created,
+        make(2, "run_workflow", "escalation.resolved", {
+          threadId: "t1",
+          decision: "accept",
+        }),
+      ]),
+    ).toMatchObject({ resolved: "接受修改" });
+  });
+
   it("断流重发会撤回半截正文，保留之前几轮的正文", async () => {
     const { project, session } = await makeProject();
     const agent = projectChat([

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import {
   realpath,
   copyFile,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -18,7 +19,14 @@ import type {
   LatexInstallProgress,
   LatexTrustPayload,
 } from "@wordhub/contracts";
-import type { WordHubStore } from "@wordhub/store";
+import { safeProjectTarget, type WordHubStore } from "@wordhub/store";
+import {
+  attributeToIncluded,
+  dropCopyOnlyErrors,
+  type LatexCheckResult,
+  mergeLatexIssues,
+  toLatexIssues,
+} from "./check.js";
 import { compileLatex, type LatexCompileResult } from "./compiler.js";
 import { parseLatexDiagnostics } from "./diagnostics.js";
 import {
@@ -32,6 +40,7 @@ import {
   isLatexSourceFile,
   normalizeLatexPath,
   readLatexFile,
+  readLatexMainFile,
   setLatexMainFile,
   writeLatexFile,
 } from "./files.js";
@@ -51,6 +60,11 @@ import { LatexTrustStore, isFreshFolder } from "./trust.js";
 export const LATEX_UI_LOG_LIMIT = 20_000;
 /** 冷启动会下载宏包 bundle，实测首次编译约 4 分钟，超时放宽到 10 分钟。 */
 export const LATEX_COMPILE_TIMEOUT_MS = 600_000;
+/** 检查需要全部诊断：默认上限会被大量无关警告占满，漏掉超宽。 */
+const CHECK_DIAGNOSTIC_LIMIT = 5000;
+/** 联网取宏包失败，与正文无关。 */
+const DOWNLOAD_FAILURE =
+  /error sending request|dns error|failed to (?:download|fetch|connect)|could ?n[o']t (?:connect|resolve)/iu;
 
 export interface LatexServiceDeps {
   storageRoot: string;
@@ -102,6 +116,25 @@ export interface LatexCompileRequest {
   tectonicOverride?: string;
 }
 
+/** 后台检查专用的编译方式，界面发起的编译不使用。 */
+interface LatexCheckOptions {
+  signal?: AbortSignal;
+  /** 在临时副本里遇错继续，收集全部错误；不影响构建结果和预览。 */
+  collectErrors: boolean;
+}
+
+/** 等待编译结束；取消时提前返回。 */
+const untilDone = (done: Promise<void>, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal?.aborted) return resolve();
+    const settle = () => {
+      signal?.removeEventListener("abort", settle);
+      resolve();
+    };
+    signal?.addEventListener("abort", settle, { once: true });
+    void done.then(settle);
+  });
+
 const tail = (text: string, limit: number): string =>
   text.length > limit ? text.slice(text.length - limit) : text;
 
@@ -152,6 +185,7 @@ export function createLatexService(deps: LatexServiceDeps) {
   const toCompilePayload = async (
     result: LatexCompileResult,
     projectRoot: string,
+    diagnosticLimit?: number,
   ): Promise<LatexCompileResultPayload> => {
     const streams = [result.stdout, result.stderr].filter(Boolean);
     const combined = streams.join("\n");
@@ -163,13 +197,17 @@ export function createLatexService(deps: LatexServiceDeps) {
       durationMs: result.durationMs,
       truncated: result.truncated,
       log: tail(combined, LATEX_UI_LOG_LIMIT),
-      diagnostics: await parseLatexDiagnostics(streams, projectRoot),
+      diagnostics: await parseLatexDiagnostics(
+        streams,
+        projectRoot,
+        diagnosticLimit,
+      ),
       readOutsideProject: outsidePaths.length > 0,
       outsidePaths,
     };
   };
 
-  return {
+  const service = {
     engineRoot,
     trust,
     async engineStatus(): Promise<LatexEngineStatusPayload> {
@@ -320,6 +358,7 @@ export function createLatexService(deps: LatexServiceDeps) {
     isFreshFolder,
     async compile(
       request: LatexCompileRequest,
+      check?: LatexCheckOptions,
     ): Promise<LatexCompileResultPayload> {
       const folder = deps.projectFolder(request.projectId);
       const state = await trust.status(request.projectId, folder);
@@ -351,9 +390,23 @@ export function createLatexService(deps: LatexServiceDeps) {
       }
       const projectRoot = await realpath(folder);
 
+      // 后台检查等进行中的编译结束，不打断它；等待期间信任可能被撤销
+      for (
+        let running = inflight.get(request.projectId);
+        check && running;
+        running = inflight.get(request.projectId)
+      ) {
+        await untilDone(running.done, check.signal);
+        if (check.signal?.aborted) return emptyResult("aborted", "检查已取消");
+        if (!(await trust.status(request.projectId, folder)).trusted)
+          return emptyResult("untrusted", "此项目尚未被信任。");
+      }
       const previous = inflight.get(request.projectId);
       previous?.controller.abort();
       const controller = new AbortController();
+      const cancel = () => controller.abort();
+      check?.signal?.addEventListener("abort", cancel, { once: true });
+      if (check?.signal?.aborted) cancel();
       let release: () => void = () => undefined;
       const entry = {
         draft: !!request.drafts,
@@ -363,6 +416,7 @@ export function createLatexService(deps: LatexServiceDeps) {
         }),
       };
       inflight.set(request.projectId, entry);
+      const isolated = !!request.drafts || !!check?.collectErrors;
       let temp: string | undefined;
       try {
         await previous?.done;
@@ -386,15 +440,18 @@ export function createLatexService(deps: LatexServiceDeps) {
             projectId: request.projectId,
             stage,
           });
-        const inputs = request.drafts
+        const inputs = isolated
           ? undefined
           : await latexInputFingerprint(folder);
-        if (request.drafts) {
-          progress("准备草稿");
+        if (isolated) {
+          progress(request.drafts ? "准备草稿" : "准备检查");
           temp = await mkdtemp(path.join(tmpdir(), "wordhub-preview-"));
           const { files } = await listLatexFiles(projectRoot);
           const edits = new Map(
-            request.drafts.map((d) => [normalizeLatexPath(d.path), d.content]),
+            (request.drafts ?? []).map((d) => [
+              normalizeLatexPath(d.path),
+              d.content,
+            ]),
           );
           let bytes = 0;
           const copies: Array<() => Promise<void>> = [];
@@ -468,16 +525,22 @@ export function createLatexService(deps: LatexServiceDeps) {
           quick: !!temp,
           onProgress: progress,
           mainFile: request.mainFile,
-          ...(request.onlyCached || temp ? { onlyCached: true } : {}),
+          ...(request.onlyCached || request.drafts ? { onlyCached: true } : {}),
+          ...(check?.collectErrors ? { continueOnErrors: true } : {}),
           tectonicPath,
           cacheRoot: path.join(engineRoot, "tectonic-cache"),
           timeoutMs: LATEX_COMPILE_TIMEOUT_MS,
           signal: controller.signal,
           ...(spawnProcess ? { spawnProcess } : {}),
         });
-        const payload = await toCompilePayload(result, temp ?? projectRoot);
+        const payload = await toCompilePayload(
+          result,
+          temp ?? projectRoot,
+          check ? CHECK_DIAGNOSTIC_LIMIT : undefined,
+        );
         if (temp) {
           if (
+            request.drafts &&
             result.status === "succeeded" &&
             result.pdfPath &&
             !controller.signal.aborted
@@ -511,7 +574,7 @@ export function createLatexService(deps: LatexServiceDeps) {
         );
         return payload;
       } catch (error) {
-        if (request.drafts) throw error;
+        if (isolated) throw error;
         await pdfPreviews.markStale(
           request.projectId,
           folder,
@@ -519,6 +582,7 @@ export function createLatexService(deps: LatexServiceDeps) {
         );
         throw error;
       } finally {
+        check?.signal?.removeEventListener("abort", cancel);
         if (temp)
           await rm(temp, { recursive: true, force: true, maxRetries: 2 }).catch(
             () => undefined,
@@ -534,7 +598,110 @@ export function createLatexService(deps: LatexServiceDeps) {
       entry.controller.abort();
       return { aborted: true };
     },
+    /** 后台检查主文件：不打断用户的编译，条件不具备时只说明原因。 */
+    async check(
+      projectId: string,
+      options: { signal?: AbortSignal } = {},
+    ): Promise<LatexCheckResult> {
+      const { signal } = options;
+      const skipped = (reason: string): LatexCheckResult => ({
+        status: "skipped",
+        reason,
+        issues: [],
+      });
+      const folder = deps.projectFolder(projectId);
+      if (!(await trust.status(projectId, folder)).trusted)
+        return skipped("项目尚未被信任");
+      // 假引擎只在模拟模式下生效，条件与主进程一致
+      const tectonicOverride =
+        (process.env.WORDHUB_MOCK === "1" &&
+          process.env.WORDHUB_TECTONIC_PATH) ||
+        undefined;
+      if (!tectonicOverride) {
+        const engine = await statusOf(engineRoot);
+        if (engine.state !== "ready" || !engine.executablePath)
+          return skipped(
+            engine.state === "corrupt"
+              ? "LaTeX 引擎已损坏，请在设置中重新安装"
+              : "尚未安装 LaTeX 引擎",
+          );
+      }
+      const mainFile = await readLatexMainFile(folder).catch(() => undefined);
+      const hasMainFile =
+        mainFile !== undefined &&
+        (await safeProjectTarget(folder, mainFile)
+          .then(lstat)
+          .then(
+            (info) => info.isFile(),
+            () => false,
+          ));
+      if (!hasMainFile)
+        return skipped(`没有找到主文件${mainFile ? ` ${mainFile}` : ""}`);
+
+      const request = { projectId, mainFile, tectonicOverride };
+      const unfinished = (result: LatexCompileResultPayload) => {
+        switch (result.status) {
+          case "succeeded":
+          case "failed":
+            return undefined;
+          case "aborted":
+            return signal?.aborted ? "检查已取消" : "被你的操作中断";
+          case "timeout":
+            return "编译超时";
+          case "offline-cache-miss":
+            return "缺少宏包缓存，请先联网编译一次";
+          case "missing-tool":
+            return `缺少外部工具 ${result.missingTool ?? ""}`.trim();
+          case "untrusted":
+            return "项目尚未被信任";
+        }
+      };
+      const root = await realpath(folder);
+      const issuesOf = async (result: LatexCompileResultPayload) =>
+        attributeToIncluded(toLatexIssues(result.diagnostics), root);
+      try {
+        const full = await service.compile(request, {
+          signal,
+          collectErrors: false,
+        });
+        const reason = unfinished(full);
+        if (reason) return skipped(reason);
+        const issues = await issuesOf(full);
+        if (full.status === "succeeded") {
+          const merged = mergeLatexIssues(issues);
+          return { status: merged.length ? "issues" : "clean", issues: merged };
+        }
+        if (
+          DOWNLOAD_FAILURE.test(full.log) &&
+          !issues.some((issue) => issue.kind === "error" && issue.file)
+        )
+          return skipped("宏包下载失败，请检查网络后重试");
+
+        // 引擎默认停在第一个错误。第二次编译没跑完时，仍用第一次的结果。
+        const all = await service
+          .compile(request, { signal, collectErrors: true })
+          .catch(() => undefined);
+        if (all?.status === "aborted") return skipped(unfinished(all)!);
+        const collected = all
+          ? await dropCopyOnlyErrors(await issuesOf(all), root)
+          : [];
+        const merged = mergeLatexIssues([...issues, ...collected]);
+        // 没有任何错误说明时也不能当作通过
+        if (!merged.some((issue) => issue.kind === "error"))
+          merged.push({
+            file: "",
+            kind: "error",
+            message: "编译失败，引擎没有给出错误说明",
+          });
+        return { status: "issues", issues: merged };
+      } catch (error) {
+        return skipped(
+          `编译没有完成：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    },
   };
+  return service;
 }
 
 export type LatexService = ReturnType<typeof createLatexService>;

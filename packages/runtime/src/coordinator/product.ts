@@ -4,6 +4,7 @@ import { createId, type WordHubStore } from "@wordhub/store";
 import { attachmentEventPayload } from "../attachments.js";
 import { loadAcademicConfig } from "../academic/config.js";
 import { listLatexFiles, readLatexFile } from "../latex/files.js";
+import type { LatexService } from "../latex/service.js";
 import { isAcademicIntakePrompt } from "../academic/intake.js";
 import type { RunRequest, AppendRunEvent } from "../runs/run-types.js";
 import type { ProjectService } from "../projects/service.js";
@@ -11,6 +12,11 @@ import type { ModelSettings } from "../models/settings.js";
 import { estimateRun } from "../budget/estimate.js";
 import { configureRunBudget } from "../budget/hard-limit.js";
 import { decideNext } from "./graph.js";
+import {
+  createQualityGate,
+  isFollowUpTask,
+  type QualityContext,
+} from "./quality.js";
 import { definitionFor, workflowRoute } from "./routing.js";
 import { describeThreads, describeUpstream } from "./upstream.js";
 import type { WorkflowDefinition } from "./workflow.js";
@@ -37,8 +43,15 @@ export function createWorkflowService(deps: {
   append: AppendRunEvent;
   intake?: { start(request: RunRequest): Promise<void> };
   academicIntake?: { start(request: RunRequest): Promise<void> };
+  checkLatex: LatexService["check"];
+  /** 中止工作流正在执行的 Agent 运行。 */
+  abortRun: (runId: string) => void;
 }) {
-  const driving = new Set<string>();
+  const quality = createQualityGate(deps);
+  const driving = new Map<
+    string,
+    { controller: AbortController; children: Set<string> }
+  >();
   const stopped = new Set<string>();
   const challengeEvents = (store: WordHubStore, request: RunRequest) =>
     store.listEvents(request.projectId!, request.sessionId).filter((event) => {
@@ -79,6 +92,7 @@ export function createWorkflowService(deps: {
     request: RunRequest,
     definition: WorkflowDefinition,
     node: WorkflowDefinition["nodes"][number],
+    details: Record<string, unknown> = {},
   ) => {
     if (definition.nodes.some((candidate) => candidate.id === node.id)) return;
     definition.nodes.push(node);
@@ -101,7 +115,7 @@ export function createWorkflowService(deps: {
       request,
       "task.created",
       { type: "system", id: "coordinator" },
-      { taskId: id, kind: node.kind, assignedAgent: node.agent },
+      { ...details, taskId: id, kind: node.kind, assignedAgent: node.agent },
     );
   };
   const appendTaskSucceeded = (
@@ -480,6 +494,38 @@ export function createWorkflowService(deps: {
       label: definition?.label ?? "Agent运行",
     };
   }
+  /** 检查本身出错也不能让已写好的章节失败。 */
+  const followUp = async (context: QualityContext): Promise<boolean> => {
+    try {
+      return await quality.next(context);
+    } catch (error) {
+      console.error("[wordhub-worker] 章节收尾检查失败", error);
+      return false;
+    }
+  };
+  const cancel = (store: WordHubStore, request: RunRequest) => {
+    const reason = "工作流已停止";
+    for (const task of store.listTasks(request.runId)) {
+      if (["succeeded", "failed", "cancelled", "blocked"].includes(task.status))
+        continue;
+      store.updateTask(task.id, { status: "cancelled" });
+      deps.append(
+        store,
+        request,
+        "task.blocked",
+        { type: "system", id: "coordinator" },
+        { taskId: task.id, reason },
+      );
+    }
+    store.finishRun(request.runId, "cancelled");
+    deps.append(
+      store,
+      request,
+      "workflow.cancelled",
+      { type: "system", id: "coordinator" },
+      { reason },
+    );
+  };
   async function drive(
     store: WordHubStore,
     request: RunRequest,
@@ -487,7 +533,19 @@ export function createWorkflowService(deps: {
     kind: ProjectKind = "novel",
   ) {
     if (driving.has(request.runId)) return;
-    driving.add(request.runId);
+    const active = {
+      controller: new AbortController(),
+      children: new Set<string>(),
+    };
+    driving.set(request.runId, active);
+    const qualityContext: QualityContext = {
+      store,
+      request,
+      kind,
+      signal: active.controller.signal,
+      addTask: (node, details) =>
+        addTask(store, request, definition, node, details),
+    };
     const isAcademic = kind === "academic";
     const documentDir = request.projectPath
       ? await resolveDocumentDir(request.projectPath, kind)
@@ -546,7 +604,9 @@ export function createWorkflowService(deps: {
             task.status === "running" || task.status === "waiting_approval",
         );
         const finish = (current: typeof tasks) => {
-          const success = current.every((task) => task.status === "succeeded");
+          const success = current.every(
+            (task) => task.status === "succeeded" || isFollowUpTask(task.kind),
+          );
           store.finishRun(request.runId, success ? "succeeded" : "failed");
           deps.append(
             store,
@@ -563,7 +623,14 @@ export function createWorkflowService(deps: {
         };
         if (!ready.length) {
           if (next.blocked.length) continue;
-          if (next.terminal) {
+          // 单独发起的检查没有预设节点，任务列表一开始是空的
+          if (next.terminal || !tasks.length) {
+            const written = tasks.every(
+              (task) =>
+                task.status === "succeeded" || isFollowUpTask(task.kind),
+            );
+            if (written && (await followUp(qualityContext))) continue;
+            if (stopped.has(request.runId)) break;
             finish(tasks);
           } else if (!hasRunningTask && !pendingEscalation) {
             // 兜底收口：没有任何执行中的任务，也没有待决裁决时，不能让父运行永久 running。
@@ -590,6 +657,7 @@ export function createWorkflowService(deps: {
               (n) => `${request.runId}:${n.id}` === task.id,
             )!;
             const runId = createId("run");
+            active.children.add(runId);
             store.updateTask(task.id, {
               status: "running",
               attempt: (task.attempt ?? 0) + 1,
@@ -644,8 +712,12 @@ export function createWorkflowService(deps: {
             const latexInstructions = latexProject
               ? "本学术项目使用 LaTeX：用 workspace.tree 定位章节文件，用 latex.read 获取当前正文和哈希；只允许修改 chapters/ 下的 .tex 正文，使用 latex.write 提交且等待用户审批。不得修改 main.tex、ustcsetup.tex、.bib、.cls、.sty 或其他文件。"
               : "";
-            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${latexInstructions}${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。代码/实验依据要注明版本、环境、命令、输入与结果，缺项标为未知。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write或latex.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再使用匹配格式的受控写入工具写回同一路径并等待审批。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物（只给引用，不含正文；需要正文时用 doc.read 或 latex.read 读取该路径的最新文件）：${JSON.stringify(describeUpstream(upstreamEvents))}\n文稿路径以doc.read读取${documentDir}目录清单为准；LaTeX 章节路径以 workspace.tree 和 latex.read 返回为准。沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
+            const nodePrompt = () =>
+              `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${latexInstructions}${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。代码/实验依据要注明版本、环境、命令、输入与结果，缺项标为未知。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write或latex.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再使用匹配格式的受控写入工具写回同一路径并等待审批。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物（只给引用，不含正文；需要正文时用 doc.read 或 latex.read 读取该路径的最新文件）：${JSON.stringify(describeUpstream(upstreamEvents))}\n文稿路径以doc.read读取${documentDir}目录清单为准；LaTeX 章节路径以 workspace.tree 和 latex.read 返回为准。沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
             try {
+              const prompt = isFollowUpTask(node.kind)
+                ? await quality.prompt(qualityContext, node)
+                : nodePrompt();
               await deps.run({
                 ...request,
                 runId,
@@ -659,8 +731,21 @@ export function createWorkflowService(deps: {
                 rawPrompt: undefined,
                 internal: true,
               });
-            } catch {
-              /* Agent运行已持久化错误与任务失败。 */
+            } catch (error) {
+              // Agent运行通常已持久化错误与任务失败；修正任务在启动前出错时在这里补记。
+              if (
+                isFollowUpTask(node.kind) &&
+                store.getTask(task.id)?.status === "running"
+              )
+                store.updateTask(task.id, {
+                  status: "failed",
+                  checkpoint: {
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  },
+                });
+            } finally {
+              active.children.delete(runId);
             }
             if (
               !isAcademic &&
@@ -694,8 +779,10 @@ export function createWorkflowService(deps: {
           }),
         );
       }
+      if (stopped.has(request.runId)) cancel(store, request);
     } finally {
       driving.delete(request.runId);
+      stopped.delete(request.runId);
     }
   }
   async function start(request: RunRequest) {
@@ -833,8 +920,14 @@ export function createWorkflowService(deps: {
       located.kind,
     );
   }
-  function stop(id: string) {
+  /** 停止正在推进的工作流，连同其中的编译和 Agent 运行；不在推进时返回 false。 */
+  function stop(id: string): boolean {
+    const active = driving.get(id);
+    if (!active) return false;
     stopped.add(id);
+    active.controller.abort();
+    for (const runId of active.children) deps.abortRun(runId);
+    return true;
   }
   return { start, estimate, continueWorkflow, locate, stop };
 }

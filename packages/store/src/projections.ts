@@ -1,8 +1,12 @@
 import {
   addRunUsage,
+  type ApprovalEdit,
   type ChatAttachment,
   contextCompactedNotice,
   type Event,
+  latexCheckedNotice,
+  ledgerCheckedNotice,
+  sanitizeApprovalEdits,
   sanitizeChatAttachments,
 } from "@wordhub/contracts";
 
@@ -67,6 +71,7 @@ export type ProjectedChatItem =
       path?: string;
       contentLength?: number;
       diff?: { addedLines: number; removedLines: number };
+      edits?: ApprovalEdit[];
       threadId?: string;
       workflowId?: string;
       eventId: string;
@@ -209,6 +214,7 @@ export function applyChatEvent(
               ),
             }
           : undefined,
+      edits: sanitizeApprovalEdits(payload.edits),
       options: ["批准", "拒绝"],
       runId: event.runId,
       eventId: event.id,
@@ -235,6 +241,18 @@ export function applyChatEvent(
       id: event.id,
       at: timestamp(event.occurredAt),
       ...contextCompactedNotice(payload),
+      eventId: event.id,
+    });
+    return state;
+  }
+  if (event.type === "latex.checked" || event.type === "ledger.checked") {
+    state.items.push({
+      kind: "notice",
+      id: event.id,
+      at: timestamp(event.occurredAt),
+      ...(event.type === "latex.checked"
+        ? latexCheckedNotice(payload)
+        : ledgerCheckedNotice(payload)),
       eventId: event.id,
     });
     return state;
@@ -577,14 +595,13 @@ export function applyChatEvent(
     return state;
   }
   if (event.type === "escalation.resolved") {
-    const approval = [...state.items]
-      .reverse()
-      .find(
-        (item): item is Extract<ProjectedChatItem, { kind: "approval" }> =>
-          item.kind === "approval" &&
-          item.runId === event.runId &&
-          item.threadId === payload.threadId,
-      );
+    const approval = [...state.items].reverse().find(
+      (item): item is Extract<ProjectedChatItem, { kind: "approval" }> =>
+        item.kind === "approval" &&
+        // 裁决请求可能由子任务发出，裁决结果总是记在工作流名下
+        (item.runId === event.runId || item.workflowId === event.runId) &&
+        item.threadId === payload.threadId,
+    );
     if (approval)
       approval.resolved =
         payload.decision === "accept" ? "接受修改" : "保留原文";

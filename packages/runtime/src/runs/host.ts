@@ -1,12 +1,17 @@
 import { readFile } from "node:fs/promises";
 import type { Model } from "@earendil-works/pi-ai";
 import type { Api } from "@earendil-works/pi-ai";
+import { sanitizeApprovalEdits } from "@wordhub/contracts";
 import { safeProjectTarget, timestamp } from "@wordhub/store";
 import type { ModelRef } from "../types.js";
 import { sliceHead } from "../context/builder.js";
 import { contextLimits } from "../context/window.js";
 import { biblePath } from "../tools/bible-path.js";
-import { PermissionDeniedError } from "../tools/permissions.js";
+import { editFile, type EditToolInput } from "../tools/edits.js";
+import {
+  BIBLE_WRITE_TOOLS,
+  PermissionDeniedError,
+} from "../tools/permissions.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import type { HostState, RunHostDeps } from "./run-types.js";
 
@@ -112,14 +117,30 @@ export function createRunHost(
         args && typeof args === "object"
           ? (args as Record<string, unknown>)
           : {};
-      const body = typeof preview.content === "string" ? preview.content : "";
       const targetPath =
-        toolCall.name === "bible.propose" && relativePath
+        BIBLE_WRITE_TOOLS.has(toolCall.name) && relativePath
           ? biblePath(relativePath)
           : relativePath?.replace(/^\.wordhub[\\/]/u, "");
       const displayPath = targetPath?.replace(/^\.wordhub\//u, "");
+      let edited: string | undefined;
+      if (toolCall.name.endsWith(".edit") && targetPath) {
+        try {
+          const input = args as EditToolInput;
+          edited = (
+            await editFile(deps.request.projectPath!, targetPath, input)
+          ).content;
+        } catch (error) {
+          // 套用不上的修改直接退回给模型，不拿注定失败的写入去打扰作者
+          return {
+            block: true,
+            reason: error instanceof Error ? error.message : String(error),
+          };
+        }
+      }
+      const body =
+        edited ?? (typeof preview.content === "string" ? preview.content : "");
       let diff: { addedLines: number; removedLines: number } | undefined;
-      if (targetPath && body) {
+      if (targetPath && (body || edited !== undefined)) {
         try {
           const target = await safeProjectTarget(
             deps.request.projectPath!,
@@ -128,7 +149,7 @@ export function createRunHost(
           );
           const previous = await readFile(target, "utf8").catch(() => "");
           const oldLines = previous ? previous.split(/\r?\n/u).length : 0;
-          const newLines = body.split(/\r?\n/u).length;
+          const newLines = body ? body.split(/\r?\n/u).length : 0;
           diff = {
             addedLines: Math.max(0, newLines - oldLines),
             removedLines: Math.max(0, oldLines - newLines),
@@ -160,8 +181,12 @@ export function createRunHost(
         {
           tool: toolCall.name,
           path: displayPath,
-          contentPreview: body.slice(0, 1000),
-          contentLength: body.length,
+          ...(edited === undefined
+            ? {
+                contentPreview: body.slice(0, 1000),
+                contentLength: body.length,
+              }
+            : { edits: sanitizeApprovalEdits(preview.edits) }),
           diff,
           argsSummary: Object.keys(preview),
         },
@@ -283,7 +308,8 @@ export function createRunHost(
       if (event.type === "tool_finished") {
         if (
           (event.toolName === "doc.write" ||
-            event.toolName === "latex.write") &&
+            event.toolName === "latex.write" ||
+            event.toolName === "latex.edit") &&
           event.ok
         )
           state.hasCommittedWrite = true;

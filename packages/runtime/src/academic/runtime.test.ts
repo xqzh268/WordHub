@@ -259,8 +259,10 @@ describe("ModelSettings 与学术角色/目录隔离", () => {
       if (!definition) throw new Error("缺少学术角色");
       const guard = new PermissionGuard();
       expect(guard.requiresApproval(definition, "latex.write")).toBe(true);
+      expect(guard.requiresApproval(definition, "latex.edit")).toBe(true);
       for (const file of ["chapters/demo.tex", "chapters/附录/一.tex"]) {
         guard.assert(definition, "latex.write", file);
+        guard.assert(definition, "latex.edit", file);
         expect(() => guard.assert(definition, "doc.write", file)).toThrow();
       }
       for (const file of [

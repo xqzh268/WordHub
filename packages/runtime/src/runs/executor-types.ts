@@ -23,6 +23,7 @@ import type {
   SimulationSaveRequest,
   SimulationStepRequest,
 } from "../graph/service.js";
+import type { LatexService } from "../latex/service.js";
 import type { RunRequest } from "./run-types.js";
 
 export type RuntimeRequest =
@@ -568,5 +569,7 @@ export type ExecutorOptions = {
   models?: Models;
   mockModels?: Models;
   post: (message: Record<string, unknown>) => void;
+  /** 仅供测试注入：替换工作流里的编译检查。 */
+  checkLatex?: LatexService["check"];
 };
 /** 独立于Electron的运行编排模块；产品与faux测试跨同一个接口。 */

@@ -1,3 +1,4 @@
+import { latexCheckedNotice, ledgerCheckedNotice } from "@wordhub/contracts";
 import type { Ctx } from "./context";
 import type { RunMessage } from "./messages";
 import type { ChatItem } from "./types";
@@ -58,6 +59,30 @@ export function handleWorkflow(
         },
       ]);
       break;
+    case "workflow.cancelled":
+      if (runId && get().activeRunId === runId) set({ activeRunId: null });
+      patchItems((items) => [
+        ...items,
+        {
+          kind: "notice",
+          id: uid("workflow-cancelled"),
+          at: Date.now(),
+          text: "工作流已停止",
+        },
+      ]);
+      break;
+    case "latex.checked":
+    case "ledger.checked": {
+      const shown =
+        message.type === "latex.checked"
+          ? latexCheckedNotice(message)
+          : ledgerCheckedNotice(message);
+      patchItems((items) => [
+        ...items,
+        { kind: "notice", id: uid("quality"), at: Date.now(), ...shown },
+      ]);
+      break;
+    }
     case "task.created":
     case "task.ready":
     case "task.started":

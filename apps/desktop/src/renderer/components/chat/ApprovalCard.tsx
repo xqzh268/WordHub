@@ -4,8 +4,35 @@ import type { ChatItem } from "../../state/types";
 
 type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
+function EditSide({
+  label,
+  text,
+  omitted,
+  kind,
+}: {
+  label: string;
+  text: string;
+  omitted?: number;
+  kind: "old" | "new";
+}) {
+  return (
+    <div className={`approval-edit-side ${kind}`}>
+      <span className="approval-edit-label">{label}</span>
+      <pre>{text || <em>（删除）</em>}</pre>
+      {omitted ? (
+        <span className="approval-edit-omitted">
+          后面还有 {omitted} 字未显示
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function ApprovalCard({ item }: { item: ApprovalItem }) {
   const resolve = useWorkbench((s) => s.resolveApproval);
+  const title = item.edits
+    ? `${item.title} · 共修改 ${item.edits.length} 处`
+    : item.title;
   return (
     <>
       <span className="approval-mark" aria-hidden="true">
@@ -14,9 +41,9 @@ export function ApprovalCard({ item }: { item: ApprovalItem }) {
       <div
         className={`approval ${item.resolved ? "resolved" : ""}`}
         role="group"
-        aria-label={item.title}
+        aria-label={title}
       >
-        <h3>{item.title}</h3>
+        <h3>{title}</h3>
         <p>{item.body}</p>
         {item.path && (
           <p className="approval-path">
@@ -28,6 +55,27 @@ export function ApprovalCard({ item }: { item: ApprovalItem }) {
           </p>
         )}
         {item.preview && <pre className="approval-preview">{item.preview}</pre>}
+        {item.edits && (
+          <ol className="approval-edits" aria-label="逐处改动">
+            {item.edits.map((edit, index) => (
+              <li key={index}>
+                <span className="approval-edit-no">第 {index + 1} 处</span>
+                <EditSide
+                  kind="old"
+                  label="改前"
+                  text={edit.old}
+                  omitted={edit.oldOmitted}
+                />
+                <EditSide
+                  kind="new"
+                  label="改后"
+                  text={edit.new}
+                  omitted={edit.newOmitted}
+                />
+              </li>
+            ))}
+          </ol>
+        )}
         {item.resolved?.includes("过期") ? (
           <div className="approval-actions">
             <span className="approval-done">审批已过期</span>
