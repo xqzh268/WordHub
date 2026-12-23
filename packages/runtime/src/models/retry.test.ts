@@ -9,7 +9,11 @@ import { budgetedStream, type RunBudget } from "../budget/hard-limit.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import { generateDraft } from "../novel/draft.js";
 import { createRunExecutor } from "../runs/executor.js";
-import type { ModelConfig, ReasoningLevel } from "../types.js";
+import type {
+  ModelConfig,
+  ReasoningLevel,
+  RuntimeStreamEvent,
+} from "../types.js";
 import { customConfig, customPiProvider } from "./providers.js";
 
 type Handler = (
@@ -217,6 +221,109 @@ describe("限流重试", () => {
       delete process.env.RELAY_API_KEY;
     }
     expect(requests).toHaveLength(2);
+  });
+});
+
+/** 开始回答、输出一段正文后直接断开连接。 */
+const breakMidStream = (response: http.ServerResponse, text: string) => {
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  const events = [
+    {
+      type: "message_start",
+      message: {
+        id: "msg_broken",
+        type: "message",
+        role: "assistant",
+        model: "claude-haiku-5-5",
+        content: [],
+        usage: { input_tokens: 3, output_tokens: 1 },
+      },
+    },
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "text", text: "" },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text },
+    },
+  ];
+  for (const event of events)
+    response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  setTimeout(() => response.destroy(), 30);
+};
+
+describe("回答中途断流", () => {
+  /** 按事件还原界面上看到的正文。 */
+  const watch = () => {
+    const seen = { text: "", retries: [] as RuntimeStreamEvent[] };
+    const emit = (event: RuntimeStreamEvent) => {
+      if (event.type === "text_delta") seen.text += event.delta;
+      if (event.type === "stream_retry") {
+        seen.retries.push(event);
+        if (event.discardedText > 0)
+          seen.text = seen.text.slice(0, -event.discardedText);
+      }
+    };
+    return { seen, emit };
+  };
+
+  it.each(["普通", "预算"])(
+    "%s调用丢弃半截回答后重发，正文与历史都不重复",
+    async (kind) => {
+      handler = (attempt, response) =>
+        attempt < 3 ? breakMidStream(response, "半截") : succeed(response);
+      const { seen, emit } = watch();
+      const { host, budgeted } = fixture();
+      const agent = host({
+        emit,
+        streamRetryDelayMs: 1,
+        ...(kind === "预算" ? { streamFn: budgeted } : {}),
+      });
+      await agent.prompt("你好");
+      expect(requests).toHaveLength(3);
+      expect(seen.text).toBe("完成");
+      expect(seen.retries).toMatchObject([
+        { attempt: 1, discardedText: 2 },
+        { attempt: 2, discardedText: 2 },
+      ]);
+      // 重发的请求与第一次相同，不夹带断掉的那半截
+      expect(requests[2]?.body.messages).toEqual(requests[0]?.body.messages);
+    },
+  );
+
+  it("一直断流时重发 3 次后报错", async () => {
+    handler = (_attempt, response) => breakMidStream(response, "半截");
+    const { seen, emit } = watch();
+    await expect(
+      fixture().host({ emit, streamRetryDelayMs: 1 }).prompt("你好"),
+    ).rejects.toThrow();
+    expect(requests).toHaveLength(4);
+    expect(seen.retries).toHaveLength(3);
+  });
+
+  it("重试次数为 0 时不重发", async () => {
+    handler = (_attempt, response) => breakMidStream(response, "半截");
+    await expect(
+      fixture().host({ maxRetries: 0 }).prompt("你好"),
+    ).rejects.toThrow();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("等待重发时可以立即取消", async () => {
+    handler = (_attempt, response) => breakMidStream(response, "半截");
+    const agent: PiAgentHost = fixture().host({
+      streamRetryDelayMs: 30_000,
+      emit: (event) => {
+        if (event.type === "stream_retry") setTimeout(() => agent.abort(), 20);
+      },
+    });
+    const startedAt = Date.now();
+    await expect(agent.prompt("你好")).rejects.toMatchObject({ aborted: true });
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(requests).toHaveLength(1);
   });
 });
 

@@ -203,6 +203,21 @@ export function createRunHost(
           { delta: event.delta },
         );
       }
+      if (event.type === "stream_retry") {
+        if (event.discardedText > 0)
+          state.text = state.text.slice(0, -event.discardedText);
+        deps.appendRunEvent(
+          deps.store,
+          deps.request,
+          "run.stream_retry",
+          { type: "system", id: "worker" },
+          {
+            attempt: event.attempt,
+            reason: event.reason,
+            discardedText: event.discardedText,
+          },
+        );
+      }
       if (event.type === "reasoning_delta")
         deps.post({
           type: "run.reasoning_delta",

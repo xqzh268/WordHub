@@ -371,5 +371,17 @@ fs.writeFileSync(
 console.log(
   `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,
 );
+if (failed.length) {
+  // 临时目录随后会删除，先留下排查所需的事件（地址与密钥已打码）
+  const useful =
+    /^run\.(error|stream_retry|tool_|finished|interrupted)|^(workflow|approval|escalation|challenge|chapter)\./u;
+  console.log("\n失败现场：");
+  for (const event of events().filter((e) => useful.test(e.type)))
+    console.log(
+      redact(
+        `${event.seq} ${event.occurred_at.slice(11, 19)} ${event.type} ${event.actor_id} ${event.payload_json}`,
+      ).slice(0, 400),
+    );
+}
 await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
 process.exit(failed.length ? 1 : 0);

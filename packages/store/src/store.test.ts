@@ -589,6 +589,22 @@ describe("WordHub M1 store", () => {
     expect(agent?.status).not.toBe("streaming");
   });
 
+  it("断流重发会撤回半截正文，保留之前几轮的正文", async () => {
+    const { project, session } = await makeProject();
+    const agent = projectChat([
+      event(project.id, session.id, 1, "run.started", {}),
+      event(project.id, session.id, 2, "run.text_delta", { delta: "先查。" }),
+      event(project.id, session.id, 3, "run.text_delta", { delta: "半截" }),
+      event(project.id, session.id, 4, "run.stream_retry", {
+        attempt: 1,
+        reason: "terminated",
+        discardedText: 2,
+      }),
+      event(project.id, session.id, 5, "run.text_delta", { delta: "完成。" }),
+    ]).find((item) => item.kind === "agent");
+    expect(agent).toMatchObject({ text: "先查。完成。" });
+  });
+
   it("纲领草稿：开始→失败→就绪合并成同一张草稿卡，重新生成会清空旧文档", () => {
     const make = (
       seq: number,

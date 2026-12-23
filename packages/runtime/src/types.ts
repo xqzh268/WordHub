@@ -141,6 +141,13 @@ export type RuntimeStreamEvent =
     }
   | { type: "tool_finished"; toolName: string; toolCallId: string; ok: boolean }
   | { type: "usage"; usage: Usage }
+  /** 回答中途断流、即将重发这一轮；discardedText 是这一轮已输出、需要撤回的正文长度。 */
+  | {
+      type: "stream_retry";
+      attempt: number;
+      reason: string;
+      discardedText: number;
+    }
   | { type: "agent_event"; event: AgentEvent };
 
 export type PiRuntimeModel = Model<

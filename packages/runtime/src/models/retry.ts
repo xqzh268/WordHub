@@ -6,6 +6,12 @@ import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry
  */
 export const MODEL_MAX_RETRIES = 10;
 
+/**
+ * 回答到一半断流时，重发这一轮的次数。长时间思考期间连接最容易被中途重置；
+ * 工具要等整条回答收完才执行，所以重发不会造成重复写入，但已产生的输出仍会计费。
+ */
+export const STREAM_MAX_RETRIES = 3;
+
 class RateLimitedError extends Error {
   readonly status = 429;
   readonly headers: Headers;

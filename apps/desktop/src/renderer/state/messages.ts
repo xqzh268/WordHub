@@ -7,6 +7,7 @@ export type RunMessage = {
   sessionId?: string;
   runId?: string;
   delta?: string;
+  discardedText?: number;
   tool?: string;
   error?: string;
   reason?: string;

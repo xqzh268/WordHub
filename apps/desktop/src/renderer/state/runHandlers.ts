@@ -58,6 +58,16 @@ export function handleRun(
           text: item.text + message.delta,
         }));
       break;
+    case "run.stream_retry": {
+      // 断流后重发这一轮，撤回已显示的半截文字
+      const discarded = Number(message.discardedText);
+      if (runId && Number.isSafeInteger(discarded) && discarded > 0)
+        patchRun(runId, (item) => ({
+          ...item,
+          text: item.text.slice(0, -discarded),
+        }));
+      break;
+    }
     case "run.tool_execution_start":
       if (runId) {
         patchRun(runId, (item) => ({

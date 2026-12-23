@@ -579,6 +579,7 @@ export function applyChatEvent(
   if (!event.runId) return state;
   const projectsRun = new Set([
     "run.text_delta",
+    "run.stream_retry",
     "run.tool_started",
     "run.tool_finished",
     "run.finished",
@@ -612,6 +613,11 @@ export function applyChatEvent(
   if (event.type === "run.text_delta") {
     run.status = "streaming";
     if (typeof payload.delta === "string") run.text += payload.delta;
+  } else if (event.type === "run.stream_retry") {
+    // 断流后重发这一轮，撤回已显示的半截文字
+    const discarded = Number(payload.discardedText);
+    if (Number.isSafeInteger(discarded) && discarded > 0)
+      run.text = run.text.slice(0, -discarded);
   } else if (event.type === "run.tool_started") {
     run.tools.push({
       id:

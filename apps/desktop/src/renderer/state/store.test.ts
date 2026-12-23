@@ -194,6 +194,15 @@ describe("运行生命周期", () => {
     });
   });
 
+  it("断流重发会撤回半截正文，与事件回放一致", () => {
+    emit({ type: "run.started", runId: "r1" });
+    emit({ type: "run.text", runId: "r1", delta: "先查。" });
+    emit({ type: "run.text", runId: "r1", delta: "半截" });
+    emit({ type: "run.stream_retry", runId: "r1", discardedText: 2 });
+    emit({ type: "run.text", runId: "r1", delta: "完成。" });
+    expect(ofKind("agent")[0]?.text).toBe("先查。完成。");
+  });
+
   it("工具开始与结束：同名工具并行时按最后一个运行中的收尾", () => {
     emit({ type: "run.started", runId: "r1" });
     emit({ type: "run.tool_execution_start", runId: "r1", tool: "bible.read" });
