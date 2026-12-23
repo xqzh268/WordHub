@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createRunExecutor } from "./executor.js";
-import { WordHubStore } from "@wordhub/store";
+import { projectChat, WordHubStore } from "@wordhub/store";
 import { createModels } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
@@ -378,6 +378,189 @@ maxTurns: 4
       await readFile(path.join(project, "chapters", "第一章.md"), "utf8"),
     ).toContain("恢复后的正文");
     second.close();
+  });
+
+  it("压缩写入事件；压缩后等待审批时重启，批准后继续并收尾", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-compact-"));
+    const project = path.join(root, "project");
+    const agentDir = path.join(project, ".wordhub", "agents", "writer-copy");
+    await mkdir(agentDir, { recursive: true });
+    await writeFile(path.join(agentDir, "AGENT.md"), approvalAgent, "utf8");
+    await mkdir(path.join(project, ".wordhub", "bible"), { recursive: true });
+    await writeFile(
+      path.join(project, ".wordhub", "bible", "bible.md"),
+      "旧设定".repeat(3000),
+      "utf8",
+    );
+    const secret = "unit-secret-value-123";
+    const faux = fauxProvider({
+      provider: "deepseek",
+      models: [
+        { id: "deepseek-flash", reasoning: true, contextWindow: 16_000 },
+      ],
+    });
+    const seen: string[] = [];
+    const reply =
+      (message: ReturnType<typeof fauxAssistantMessage>) =>
+      (context: { messages: unknown[] }) => {
+        seen.push(JSON.stringify(context.messages));
+        return message;
+      };
+    faux.setResponses([
+      reply(
+        fauxAssistantMessage(fauxToolCall("bible_read", { path: "bible.md" }), {
+          stopReason: "toolUse",
+        }),
+      ),
+      reply(fauxAssistantMessage(`要点 ${secret} ${"长".repeat(21_000)}`)),
+      reply(
+        fauxAssistantMessage(
+          fauxToolCall("doc_write", {
+            path: "chapters/第一章.md",
+            content: "压缩后的正文。",
+          }),
+          { stopReason: "toolUse" },
+        ),
+      ),
+      reply(fauxAssistantMessage("已写完。")),
+    ]);
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const runId = "run_compact";
+    const start = async (messages: Array<Record<string, unknown>>) => {
+      const executor = createRunExecutor({
+        storageRoot: path.join(root, "store"),
+        workspaceRoot: process.cwd(),
+        models,
+        post: (message) => messages.push(message),
+      });
+      await executor.ready;
+      await executor.handle({
+        type: "credentials.sync",
+        keys: { deepseek: secret },
+      });
+      return executor;
+    };
+    const firstMessages: Array<Record<string, unknown>> = [];
+    const first = await start(firstMessages);
+    await first.handle({
+      type: "run",
+      runId,
+      prompt: "写第一章",
+      projectPath: project,
+      mode: "live",
+      agentId: "writer-copy",
+    });
+    await waitForMessage(
+      firstMessages,
+      (message) => message.type === "approval.requested",
+    );
+    first.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const secondMessages: Array<Record<string, unknown>> = [];
+    const second = await start(secondMessages);
+    await second.handle({
+      type: "run.approve",
+      runId,
+      approved: true,
+      requestId: "compact-approve",
+    });
+    await waitForMessage(
+      secondMessages,
+      (message) => message.type === "run.finished",
+    );
+    second.close();
+    expect(seen).toHaveLength(4);
+    expect(seen[1]).toContain("旧设定");
+    expect(seen[2]).not.toContain("旧设定");
+    expect(seen[3]).not.toContain("旧设定");
+    expect(seen[3]).toContain("【文枢交接要点】");
+
+    const [found] = JSON.parse(
+      await readFile(path.join(root, "store", "projects.json"), "utf8"),
+    ) as Array<{ id: string }>;
+    const store = new WordHubStore(
+      path.join(root, "store", "projects", found!.id),
+    );
+    const events = store.listEvents(found!.id);
+    store.close();
+    const compacted = events.filter(
+      (event) => event.type === "run.context_compacted",
+    );
+    expect(compacted).toHaveLength(1);
+    expect(compacted[0]!.payload).toMatchObject({
+      reason: "threshold",
+      method: "summary",
+    });
+    const summary = String(compacted[0]!.payload.summary);
+    expect(summary).toHaveLength(20_000);
+    expect(summary).not.toContain(secret);
+    expect(
+      events.find((event) => event.type === "run.finished")?.payload.text,
+    ).toBe("已写完。");
+    // 要点请求也计入用量
+    expect(events.filter((event) => event.type === "run.usage")).toHaveLength(
+      4,
+    );
+    expect(
+      projectChat(events).filter((item) => item.kind === "notice"),
+    ).toMatchObject([{ detail: summary }]);
+  });
+
+  it("备用模型窗口更小时，按它的窗口重新分配首次输入", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-fallback-"));
+    const project = path.join(root, "project");
+    const bible = path.join(project, ".wordhub", "bible");
+    await mkdir(bible, { recursive: true });
+    for (const name of ["setting", "characters", "style"])
+      await writeFile(path.join(bible, `${name}.md`), "资".repeat(20_000));
+    const provider = fauxProvider({
+      provider: "deepseek",
+      models: [
+        { id: "deepseek-v4-pro", reasoning: true, contextWindow: 1_000_000 },
+        { id: "deepseek-flash", reasoning: true, contextWindow: 16_000 },
+      ],
+    });
+    const sizes: number[] = [];
+    const size = (context: { messages: unknown[] }) =>
+      sizes.push((JSON.stringify(context.messages).match(/资/gu) ?? []).length);
+    provider.setResponses([
+      (context) => {
+        size(context);
+        throw new Error("注入主模型故障");
+      },
+      (context) => {
+        size(context);
+        return fauxAssistantMessage("完成");
+      },
+    ]);
+    const models = createModels();
+    models.setProvider(provider.provider);
+    const messages: Array<Record<string, unknown>> = [];
+    const executor = createRunExecutor({
+      storageRoot: path.join(root, "store"),
+      workspaceRoot: process.cwd(),
+      mockModels: models,
+      post: (message) => messages.push(message),
+    });
+    await executor.ready;
+    await executor.handle({
+      type: "run",
+      runId: "run_small_fallback",
+      prompt: "请评审",
+      projectPath: project,
+      mode: "mock",
+      agentId: "reviewer",
+    });
+    await waitForMessage(
+      messages,
+      (message) => message.type === "run.finished",
+    );
+    executor.close();
+    expect(sizes[0]).toBeGreaterThan(12_000);
+    expect(sizes[1]).toBeGreaterThan(0);
+    expect(sizes[1]).toBeLessThanOrEqual(6400);
   });
 
   it("同步的密钥按Provider由Pi解析，删除后回到未配置", async () => {

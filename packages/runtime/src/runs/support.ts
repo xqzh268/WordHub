@@ -13,6 +13,7 @@ import type { RuntimeRequest } from "./executor-types.js";
 import type { ModelSettings } from "../models/settings.js";
 import { projectContext } from "../context/project.js";
 import { estimateTokens } from "../context/builder.js";
+import type { ModelWindow } from "../context/window.js";
 import { projectTools } from "../tools/project.js";
 import type { AgentDefinition } from "../types.js";
 
@@ -74,7 +75,7 @@ export function createRunSupport(deps: SupportDeps) {
     request: Extract<RuntimeRequest, { type: "run" }>,
     store: WordHubStore,
     definition: AgentDefinition,
-    options: { supportsImages?: boolean } = {},
+    options: { supportsImages?: boolean; window?: ModelWindow } = {},
   ) {
     const { projectKind, academicConfig, documentDir } =
       await resolveProjectRuntime(request.projectPath);
@@ -92,6 +93,7 @@ export function createRunSupport(deps: SupportDeps) {
       academicConfig,
       attachments: request.attachments,
       supportsImages: options.supportsImages,
+      window: options.window,
     });
     const manifest = context.manifest.map((item) => ({
       id: item.id,

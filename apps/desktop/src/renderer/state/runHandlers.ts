@@ -1,4 +1,4 @@
-import { addRunUsage } from "@wordhub/contracts";
+import { addRunUsage, contextCompactedNotice } from "@wordhub/contracts";
 import type { Ctx } from "./context";
 import { readContextManifest } from "./contextManifest";
 import type { RunMessage } from "./messages";
@@ -69,6 +69,17 @@ export function handleRun(
         }));
       break;
     }
+    case "run.context_compacted":
+      patchItems((items) => [
+        ...items,
+        {
+          kind: "notice",
+          id: uid("compacted"),
+          at: Date.now(),
+          ...contextCompactedNotice(message),
+        },
+      ]);
+      break;
     case "run.tool_execution_start":
       if (runId) {
         patchRun(runId, (item) => ({

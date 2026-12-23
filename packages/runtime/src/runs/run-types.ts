@@ -12,6 +12,7 @@ import type {
 } from "@earendil-works/pi-agent-core";
 import type { Models } from "@earendil-works/pi-ai";
 import type { ModelRef, AgentDefinition, ModelConfig } from "../types.js";
+import type { ModelWindow } from "../context/window.js";
 import type { PermissionGuard } from "../tools/permissions.js";
 
 export type RunRequest = {
@@ -115,7 +116,7 @@ export type RunLoopDeps = {
     request: RunRequest,
     store: WordHubStore,
     definition: AgentDefinition,
-    options?: { supportsImages?: boolean },
+    options?: { supportsImages?: boolean; window?: ModelWindow },
   ) => Promise<{ messages: AgentMessage[] }>;
   createAgentTools: (
     request: RunRequest,

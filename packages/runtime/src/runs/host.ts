@@ -3,10 +3,15 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { Api } from "@earendil-works/pi-ai";
 import { safeProjectTarget, timestamp } from "@wordhub/store";
 import type { ModelRef } from "../types.js";
+import { sliceHead } from "../context/builder.js";
+import { contextLimits } from "../context/window.js";
 import { biblePath } from "../tools/bible-path.js";
 import { PermissionDeniedError } from "../tools/permissions.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import type { HostState, RunHostDeps } from "./run-types.js";
+
+/** 写入事件的要点长度上限。 */
+const SUMMARY_MAX_CHARS = 20_000;
 
 export function createRunHost(
   deps: RunHostDeps,
@@ -26,6 +31,17 @@ export function createRunHost(
       ...(deps.request.toolRoundTrip ? [deps.echoTool] : []),
     ],
     maxTurns: deps.definition?.maxTurns ?? 20,
+    ...(activeModel.contextWindow > 0
+      ? {
+          compaction: {
+            contextWindow: activeModel.contextWindow,
+            compactAt: contextLimits({
+              contextWindow: activeModel.contextWindow,
+              maxOutputTokens: activeModel.maxTokens,
+            }).compactAt,
+          },
+        }
+      : {}),
     onCheckpoint: async (messages) => {
       state.activeModelForSnapshot = {
         provider: activeModel.provider,
@@ -223,6 +239,23 @@ export function createRunHost(
           },
         );
       }
+      if (event.type === "context_compacted")
+        deps.appendRunEvent(
+          deps.store,
+          deps.request,
+          "run.context_compacted",
+          { type: "system", id: "worker" },
+          {
+            reason: event.reason,
+            method: event.method,
+            beforeTokens: event.beforeTokens,
+            afterTokens: event.afterTokens,
+            summary: sliceHead(
+              deps.redactError(event.summary),
+              SUMMARY_MAX_CHARS,
+            ),
+          },
+        );
       if (event.type === "reasoning_delta")
         deps.post({
           type: "run.reasoning_delta",

@@ -163,6 +163,15 @@ export type RuntimeStreamEvent =
       reason: string;
       discardedText: number;
     }
+  /** 前面的消息已换成交接要点；summary 是要点全文（含写入清单）。 */
+  | {
+      type: "context_compacted";
+      reason: "threshold" | "overflow";
+      method: "summary" | "fallback";
+      beforeTokens: number;
+      afterTokens: number;
+      summary: string;
+    }
   | { type: "agent_event"; event: AgentEvent };
 
 export type PiRuntimeModel = Model<

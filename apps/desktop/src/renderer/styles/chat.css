@@ -66,6 +66,13 @@
 .msg-error svg { flex: none; margin-top: 4px; }
 .notice { font-size: 12px; color: var(--ink-4); }
 .notice.warn { color: var(--danger); }
+.notice-more { min-width: 0; }
+.notice-more summary { width: fit-content; max-width: 100%; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.notice-more summary::-webkit-details-marker { display: none; }
+.notice-more summary svg { margin-left: 3px; vertical-align: -2px; }
+.notice-more[open] summary svg { transform: rotate(90deg); }
+.notice-more summary:hover { color: var(--ink-1); }
+.notice-detail { max-height: 320px; margin: 4px 0 0; padding: 8px 12px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: var(--ink-2); background: var(--bg-sunken); border-radius: var(--r-sm); }
 .session-loading { padding: 24px 0; font-size: 13px; color: var(--ink-3); text-align: center; }
 .session-loading button { margin-left: 8px; background: transparent; color: var(--accent); border: 0; cursor: pointer; text-decoration: underline; }
 .usage-summary { flex: none; max-width: 680px; margin: 0 auto; padding: 5px 24px 0; text-align: right; font-size: 11px; color: var(--ink-4); }

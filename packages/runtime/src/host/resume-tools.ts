@@ -3,6 +3,7 @@ import {
   type Agent,
   type AgentMessage,
 } from "@earendil-works/pi-agent-core";
+import { isHandoff } from "./compaction.js";
 import type { PiAgentHostOptions } from "./pi-agent-host.js";
 
 /** 重放尚未得到结果的原工具调用，经同一套参数校验、权限与审批钩子。 */
@@ -17,6 +18,8 @@ export async function resumeTools(
   const assistant = [...messages]
     .reverse()
     .find((message) => message.role === "assistant");
+  // 刚压缩完就中断：没有待重放的工具，直接继续
+  if (!assistant && messages.some(isHandoff)) return;
   if (!assistant) throw new Error("运行快照缺少模型的工具调用消息");
   const completed = new Set(
     messages

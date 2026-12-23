@@ -83,7 +83,15 @@ export type ChatItem =
       threadId?: string;
       workflowId?: string;
     }
-  | { kind: "notice"; id: string; at: number; text: string; tone?: "warn" }
+  | {
+      kind: "notice";
+      id: string;
+      at: number;
+      text: string;
+      tone?: "warn";
+      /** 可展开查看的纯文本。 */
+      detail?: string;
+    }
   | {
       kind: "question";
       id: string;

@@ -434,6 +434,7 @@ describe("历史、附件与项目资料的预算分配", () => {
     const build = (
       prompt: string,
       attachments?: Awaited<ReturnType<typeof attach>>[],
+      window?: Parameters<typeof projectContext>[0]["window"],
     ) =>
       projectContext({
         store,
@@ -445,6 +446,7 @@ describe("历史、附件与项目资料的预算分配", () => {
         agent,
         projectKind: "academic",
         attachments,
+        window,
       });
     return { store, addTurn, attach, build };
   };
@@ -491,6 +493,46 @@ describe("历史、附件与项目资料的预算分配", () => {
       tokenBudget: 1666,
     });
     expect(excerpted.estimatedTokens).toBeLessThanOrEqual(12_000);
+    store.close();
+  });
+
+  it("传入模型窗口时，总量、各资料层与历史按同一比例缩放", async () => {
+    const { store, addTurn, attach, build } = await setup(20_000);
+    addTurn("run_long", "请列几种改法", "改".repeat(40_000));
+    const budgets = (built: Awaited<ReturnType<typeof build>>) =>
+      Object.fromEntries(
+        built.manifest.map((item) => [item.id, item.tokenBudget]),
+      );
+    const fixed = budgets(await build("按第二种改"));
+    const same = await build("按第二种改", undefined, {
+      contextWindow: 100_000,
+      maxOutputTokens: 8192,
+    });
+    expect(budgets(same)).toEqual(fixed);
+
+    // 窗口 40 万对应 40,000，是固定预算的 10/3
+    const large = await build("按第二种改", undefined, {
+      contextWindow: 400_000,
+      maxOutputTokens: 8192,
+    });
+    expect(budgets(large)).toMatchObject({
+      setting: Math.round((fixed.setting! * 10) / 3),
+      style: Math.round((fixed.style! * 10) / 3),
+      "session-history": 20_000,
+    });
+    expect(large.estimatedTokens).toBeGreaterThan(30_000);
+    expect(large.estimatedTokens).toBeLessThanOrEqual(40_000);
+
+    const small = { contextWindow: 16_000, maxOutputTokens: 8192 };
+    const attached = await build(
+      "按第二种改",
+      [await attach(1, "附".repeat(30_000))],
+      small,
+    );
+    expect(attached.estimatedTokens).toBeLessThanOrEqual(3200);
+    await expect(build("令".repeat(7000), undefined, small)).rejects.toThrow(
+      "上限 3200 token",
+    );
     store.close();
   });
 

@@ -108,15 +108,16 @@ export function selectSessionHistory(
     maxTurns?: number;
     /** 历史可用的 token 上限，最近一轮与更早轮次的固定上限仍然生效。 */
     tokenBudget?: number;
+    /** 按模型窗口放大或缩小各项 token 上限，默认 1。 */
+    scale?: number;
   },
 ): SelectedSessionHistory {
   const maxTurns = Math.max(0, options.maxTurns ?? SESSION_HISTORY_MAX_TURNS);
+  const scale = options.scale ?? 1;
+  const latestBudget = Math.round(SESSION_HISTORY_LATEST_TOKEN_BUDGET * scale);
   const tokenBudget = Math.min(
-    SESSION_HISTORY_LATEST_TOKEN_BUDGET,
-    Math.max(
-      0,
-      Math.floor(options.tokenBudget ?? SESSION_HISTORY_LATEST_TOKEN_BUDGET),
-    ),
+    latestBudget,
+    Math.max(0, Math.floor(options.tokenBudget ?? latestBudget)),
   );
   const sessionEvents = events
     .filter((event) => event.sessionId === options.sessionId)
@@ -203,13 +204,16 @@ export function selectSessionHistory(
   let text = compose(turns);
   let excerptedTurns: 0 | 1 = 0;
   if (estimateTokens(text) > tokenBudget) {
-    if (tokenBudget < MIN_EXCERPT_TOKEN_BUDGET) return none;
+    if (tokenBudget < Math.round(MIN_EXCERPT_TOKEN_BUDGET * scale)) return none;
     turns = [excerptTurn(latest, candidates.length - 1, tokenBudget)];
     text = compose(turns);
     excerptedTurns = 1;
   }
 
-  const olderBudget = Math.min(tokenBudget, SESSION_HISTORY_TOKEN_BUDGET);
+  const olderBudget = Math.min(
+    tokenBudget,
+    Math.round(SESSION_HISTORY_TOKEN_BUDGET * scale),
+  );
   while (
     excerptedTurns === 0 &&
     turns.length < Math.min(maxTurns, candidates.length)

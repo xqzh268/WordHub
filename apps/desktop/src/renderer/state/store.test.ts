@@ -1,5 +1,7 @@
-import type { AppEvent, ChapterInfo } from "@wordhub/contracts";
+import type { AppEvent, ChapterInfo, Event } from "@wordhub/contracts";
+import { projectChat } from "@wordhub/store";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { restoreItems } from "./restore";
 import type { ChatItem } from "./types";
 
 // store 在加载时读取 window / localStorage，所以先安装桩再动态导入。
@@ -223,6 +225,50 @@ describe("运行生命周期", () => {
     emit({ type: "run.text", runId: "r1", delta: "完成。" });
     expect(ofKind("agent")[0]?.text).toBe("先查。完成。");
   });
+
+  it.each(["summary", "fallback"])(
+    "压缩说明（%s）实时显示与重启回放一致",
+    (method) => {
+      const payload = {
+        reason: "threshold",
+        method,
+        beforeTokens: 96_000,
+        afterTokens: 18_000,
+        summary: "## 任务进展\n<b>按原样显示</b>",
+      };
+      emit({ type: "run.started", runId: "r1" });
+      emit({ type: "run.context_compacted", runId: "r1", ...payload });
+      const replayed = restoreItems(
+        projectChat([
+          {
+            id: "e1",
+            seq: 1,
+            schemaVersion: 1,
+            projectId: "p1",
+            sessionId: "s1",
+            runId: "r1",
+            type: "run.context_compacted",
+            actor: { type: "system", id: "worker" },
+            occurredAt: new Date().toISOString(),
+            visibility: "room",
+            payload,
+          } satisfies Event,
+        ]),
+      );
+      const shown = (item?: ChatItem) =>
+        item?.kind === "notice" && {
+          text: item.text,
+          tone: item.tone,
+          detail: item.detail,
+        };
+      expect(shown(ofKind("notice")[0])).toEqual({
+        text: expect.stringContaining("（约 9.6 万 → 1.8 万 token）"),
+        tone: undefined,
+        detail: payload.summary,
+      });
+      expect(shown(replayed[0])).toEqual(shown(ofKind("notice")[0]));
+    },
+  );
 
   it("工具开始与结束：同名工具并行时按最后一个运行中的收尾", () => {
     emit({ type: "run.started", runId: "r1" });

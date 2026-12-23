@@ -47,6 +47,7 @@ import {
   SESSION_HISTORY_MAX_TURNS,
   SESSION_HISTORY_TOKEN_BUDGET,
 } from "./history.js";
+import { contextLimits, type ModelWindow } from "./window.js";
 import type {
   AgentDefinition,
   ContextLayer,
@@ -545,21 +546,33 @@ export async function projectContext(input: {
   academicConfig?: AcademicConfig;
   attachments?: readonly ChatAttachment[];
   supportsImages?: boolean;
+  /** 实际使用的模型的窗口；不传时按固定预算。 */
+  window?: ModelWindow;
 }) {
-  const layers = await collectProjectContextLayers(input);
+  const maxTokens = input.window
+    ? contextLimits(input.window).initialTokens
+    : DEFAULT_CONTEXT_MAX_TOKENS;
+  const scale = maxTokens / DEFAULT_CONTEXT_MAX_TOKENS;
+  const scaled = (tokens: number) => Math.round(tokens * scale);
+  const layers = (await collectProjectContextLayers(input)).map((layer) =>
+    layer.tokenBudget === undefined
+      ? layer
+      : { ...layer, tokenBudget: scaled(layer.tokenBudget) },
+  );
   const injection = await prepareUserAttachmentInjection(
     input.projectPath,
     input.attachments,
     {
       supportsImages: input.supportsImages,
       maxBlockTokens:
-        DEFAULT_CONTEXT_MAX_TOKENS -
+        maxTokens -
         estimateTokens(input.prompt) -
-        ATTACHMENT_RESERVED_TOKENS,
+        scaled(ATTACHMENT_RESERVED_TOKENS),
     },
   );
   const budget = reserveContextBudget(input.prompt, {
     attachmentText: injection.block,
+    maxTokens,
   });
   const promptTokens = budget.promptTokens;
   const attachmentTokens = budget.attachmentTokens;
@@ -567,10 +580,10 @@ export async function projectContext(input: {
   const unshared = fitContextLayers(layers, available);
   // 资料用不完的空间都可给历史；资料占满时也为历史保底，避免最近一轮被挤掉。
   const historyBudget = Math.min(
-    SESSION_HISTORY_LATEST_TOKEN_BUDGET,
+    scaled(SESSION_HISTORY_LATEST_TOKEN_BUDGET),
     Math.max(
       unshared.remainingTokens,
-      Math.min(SESSION_HISTORY_TOKEN_BUDGET, Math.floor(available / 3)),
+      Math.min(scaled(SESSION_HISTORY_TOKEN_BUDGET), Math.floor(available / 3)),
     ),
   );
   const history = selectSessionHistory(
@@ -581,6 +594,7 @@ export async function projectContext(input: {
       currentWorkflowId: input.workflowId,
       maxTurns: SESSION_HISTORY_MAX_TURNS,
       tokenBudget: historyBudget,
+      scale,
     },
   );
   const fitted = history.estimatedTokens

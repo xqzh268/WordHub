@@ -9,4 +9,5 @@ export * from "./knowledge.js";
 export * from "./projects.js";
 export * from "./update.js";
 export * from "./usage.js";
+export * from "./compaction.js";
 

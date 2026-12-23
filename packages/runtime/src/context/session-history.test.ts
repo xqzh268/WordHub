@@ -92,7 +92,12 @@ function makeFauxModels(
   const provider = fauxProvider({
     provider: "deepseek",
     models: [
-      { id: "deepseek-flash", reasoning: true, input: ["text", "image"] },
+      {
+        id: "deepseek-flash",
+        reasoning: true,
+        input: ["text", "image"],
+        contextWindow: 100_000,
+      },
     ],
   });
   provider.setResponses(
@@ -649,7 +654,12 @@ describe("M8.0会话历史真实上下文注入", () => {
     const provider = fauxProvider({
       provider: "deepseek",
       models: [
-        { id: "deepseek-flash", reasoning: true, input: ["text", "image"] },
+        {
+          id: "deepseek-flash",
+          reasoning: true,
+          input: ["text", "image"],
+          contextWindow: 100_000,
+        },
       ],
     });
     let calls = 0;

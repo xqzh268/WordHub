@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import type { ChatItem } from "../../state/types";
 import { ApprovalCard } from "./ApprovalCard";
 import { AgentMessage, UserMessage } from "./Messages";
@@ -19,6 +20,16 @@ export function Entry({ item }: { item: ChatItem }) {
     case "draft":
       return <DraftCard item={item} />;
     case "notice":
+      if (item.detail)
+        return (
+          <details className={`notice notice-more ${item.tone ?? ""}`}>
+            <summary>
+              <span>{item.text}</span>
+              <ChevronRight size={13} strokeWidth={1.6} aria-hidden />
+            </summary>
+            <p className="notice-detail">{item.detail}</p>
+          </details>
+        );
       return <p className={`notice ${item.tone ?? ""}`}>{item.text}</p>;
     case "task":
       return (

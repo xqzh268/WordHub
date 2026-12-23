@@ -8,6 +8,10 @@ export type RunMessage = {
   runId?: string;
   delta?: string;
   discardedText?: number;
+  method?: string;
+  beforeTokens?: number;
+  afterTokens?: number;
+  summary?: string;
   tool?: string;
   error?: string;
   reason?: string;

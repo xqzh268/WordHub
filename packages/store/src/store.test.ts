@@ -381,6 +381,29 @@ describe("WordHub M1 store", () => {
     ]);
   });
 
+  it("压缩事件投影为可展开的提示，不改动答复", () => {
+    const items = projectChat([
+      event("p1", "s1", 1, "run.started", {}),
+      event("p1", "s1", 2, "run.text_delta", { delta: "先查。" }),
+      event("p1", "s1", 3, "run.context_compacted", {
+        reason: "threshold",
+        method: "summary",
+        beforeTokens: 96_000,
+        afterTokens: 18_000,
+        summary: "## 任务进展",
+      }),
+      event("p1", "s1", 4, "run.text_delta", { delta: "写完。" }),
+    ]);
+    expect(items).toMatchObject([
+      { kind: "agent", text: "先查。写完。" },
+      {
+        kind: "notice",
+        text: "上下文较长，已把前面的查阅整理成要点继续（约 9.6 万 → 1.8 万 token）",
+        detail: "## 任务进展",
+      },
+    ]);
+  });
+
   it("受控写盘使用原子替换，撤销会产生新的修订", async () => {
     const { store, project, session, folder } = await makeProject();
     const writer = new ControlledFileWriter(store, project.id, folder);

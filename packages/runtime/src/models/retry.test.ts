@@ -224,6 +224,27 @@ describe("限流重试", () => {
   });
 });
 
+it("上下文超限不按限流或断流重试", async () => {
+  handler = (_attempt, response) => {
+    response.writeHead(400, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          message: "prompt is too long: 70000 tokens > 64000 maximum",
+        },
+      }),
+    );
+  };
+  await expect(
+    fixture()
+      .host({ compaction: { compactAt: 38_400, contextWindow: 64_000 } })
+      .prompt("你好"),
+  ).rejects.toThrow("装不下这次任务");
+  expect(requests).toHaveLength(1);
+});
+
 /** 开始回答、输出一段正文后直接断开连接。 */
 const breakMidStream = (response: http.ServerResponse, text: string) => {
   response.writeHead(200, { "content-type": "text/event-stream" });

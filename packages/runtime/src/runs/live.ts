@@ -4,6 +4,9 @@ import { PermissionGuard } from "../tools/permissions.js";
 import { PiRunError } from "../host/pi-agent-host.js";
 import type { ModelRef } from "../types.js";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import { DEFAULT_CONTEXT_MAX_TOKENS } from "../context/builder.js";
+import { contextLimits, type ModelWindow } from "../context/window.js";
 import { createRunHost } from "./host.js";
 import type {
   RunRequest,
@@ -18,6 +21,19 @@ import {
   budgetForRun,
   configureRunBudget,
 } from "../budget/hard-limit.js";
+
+/** 窗口未知（为 0）时沿用固定预算。 */
+const modelWindow = (model: Model<Api>): ModelWindow | undefined =>
+  model.contextWindow > 0
+    ? { contextWindow: model.contextWindow, maxOutputTokens: model.maxTokens }
+    : undefined;
+const initialTokens = (model: Model<Api>): number => {
+  const window = modelWindow(model);
+  return window
+    ? contextLimits(window).initialTokens
+    : DEFAULT_CONTEXT_MAX_TOKENS;
+};
+
 export function createRunLoop(deps: RunLoopDeps) {
   async function runLive(request: RunRequest): Promise<void> {
     const store = await deps.ensureRunContext(request);
@@ -211,13 +227,16 @@ export function createRunLoop(deps: RunLoopDeps) {
           reasoning: runtime.modelRef.reasoning,
           resumed: true,
         });
+      const buildPrompt = async (target: typeof model) =>
+        (
+          await deps.buildRunContext(request, store, runtime.definition, {
+            supportsImages: target.input.includes("image"),
+            window: modelWindow(target),
+          })
+        ).messages;
       const promptMessages = snapshot
         ? (snapshot.messages as AgentMessage[])
-        : (
-            await deps.buildRunContext(request, store, runtime.definition, {
-              supportsImages: model.input.includes("image"),
-            })
-          ).messages;
+        : await buildPrompt(model);
       if (!snapshot) saveSnapshot(promptMessages);
       try {
         if (snapshot) await host.resume(promptMessages);
@@ -260,7 +279,11 @@ export function createRunLoop(deps: RunLoopDeps) {
         usedRef = fallbackRef;
         host = createHost(fallbackModel, fallbackRef);
         deps.active.set(request.runId, host);
-        await host.prompt(promptMessages);
+        // 备用模型窗口更小时，按它的窗口重新分配资料
+        const smaller = initialTokens(fallbackModel) < initialTokens(model);
+        await host.prompt(
+          smaller ? await buildPrompt(fallbackModel) : promptMessages,
+        );
       }
       const context = deps.runContexts.get(request.runId);
       if (!context || context.cancelled) return;

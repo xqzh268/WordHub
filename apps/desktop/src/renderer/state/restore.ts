@@ -68,6 +68,9 @@ export function restoreItems(raw: unknown): ChatItem[] {
           at: Number(value.at),
           text: value.text,
           tone: value.tone === "warn" ? "warn" : undefined,
+          ...(typeof value.detail === "string" && value.detail
+            ? { detail: value.detail }
+            : {}),
         } satisfies ChatItem,
       ];
     if (value.kind === "question" && typeof value.prompt === "string")

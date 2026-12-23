@@ -1,6 +1,7 @@
 import {
   addRunUsage,
   type ChatAttachment,
+  contextCompactedNotice,
   type Event,
   sanitizeChatAttachments,
 } from "@wordhub/contracts";
@@ -103,6 +104,8 @@ export type ProjectedChatItem =
       at: number;
       text: string;
       tone?: "warn";
+      /** 可展开查看的纯文本。 */
+      detail?: string;
       eventId: string;
     }
   | {
@@ -222,6 +225,16 @@ export function applyChatEvent(
           ? `权限被拒：${payload.reason}`
           : "权限被拒：该工具或路径不在Agent授权范围内。",
       tone: "warn",
+      eventId: event.id,
+    });
+    return state;
+  }
+  if (event.type === "run.context_compacted") {
+    state.items.push({
+      kind: "notice",
+      id: event.id,
+      at: timestamp(event.occurredAt),
+      ...contextCompactedNotice(payload),
       eventId: event.id,
     });
     return state;
