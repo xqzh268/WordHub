@@ -357,6 +357,12 @@ try {
       last?.type === "run.finished",
       last?.type === "run.error" ? JSON.stringify(last.payload) : last?.type,
     );
+    const setting = fs.readFileSync(path.join(bible, "setting.md"), "utf8");
+    check(
+      "批准后设定文件确实更新，原有内容保留",
+      setting.includes("以三更鼓为界") && setting.includes("唐代长安"),
+      setting.replace(/\s+/gu, " ").slice(0, 120),
+    );
   }
 } catch (error) {
   check("脚本异常", false, String(error?.stack ?? error));

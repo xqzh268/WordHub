@@ -3,6 +3,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { Api } from "@earendil-works/pi-ai";
 import { safeProjectTarget, timestamp } from "@wordhub/store";
 import type { ModelRef } from "../types.js";
+import { biblePath } from "../tools/bible-path.js";
 import { PermissionDeniedError } from "../tools/permissions.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import type { HostState, RunHostDeps } from "./run-types.js";
@@ -96,13 +97,17 @@ export function createRunHost(
           ? (args as Record<string, unknown>)
           : {};
       const body = typeof preview.content === "string" ? preview.content : "";
-      const displayPath = relativePath?.replace(/^\.wordhub[\\/]/u, "");
+      const targetPath =
+        toolCall.name === "bible.propose" && relativePath
+          ? biblePath(relativePath)
+          : relativePath?.replace(/^\.wordhub[\\/]/u, "");
+      const displayPath = targetPath?.replace(/^\.wordhub\//u, "");
       let diff: { addedLines: number; removedLines: number } | undefined;
-      if (displayPath && body) {
+      if (targetPath && body) {
         try {
           const target = await safeProjectTarget(
             deps.request.projectPath!,
-            displayPath,
+            targetPath,
             true,
           );
           const previous = await readFile(target, "utf8").catch(() => "");

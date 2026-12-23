@@ -16,6 +16,7 @@ import {
 } from "@wordhub/store";
 import { createBuiltinTools, type WriteToolInput } from "./builtin.js";
 import type { AgentDefinition } from "../types.js";
+import { biblePath } from "./bible-path.js";
 import { verifyCitations } from "./citations.js";
 import type { AcademicMount } from "../academic/config.js";
 import {
@@ -30,11 +31,6 @@ import {
   searchReferences,
 } from "../references/library.js";
 
-export const bibleRelative = (input: string): string =>
-  input
-    .replaceAll("\\", "/")
-    .replace(/^\.wordhub\/bible\//u, "")
-    .replace(/^bible\//u, "");
 export function projectTools(input: {
   store: WordHubStore;
   projectId: string;
@@ -207,11 +203,7 @@ export function projectTools(input: {
       documentDirectory: documentPrefix,
       readDocument: read,
       readBible: (name) =>
-        read(
-          name === "."
-            ? ".wordhub/bible"
-            : `.wordhub/bible/${bibleRelative(name)}`,
-        ),
+        read(name === "." ? ".wordhub/bible" : biblePath(name)),
       writeDocument: async (value) => {
         try {
           const normalizedPath = normalizeChapterPath(value.path);
@@ -251,8 +243,29 @@ export function projectTools(input: {
         }
       },
       proposeDocument: proposal,
-      proposeBible: (value) =>
-        proposal(value, `.wordhub/bible/${bibleRelative(value.path)}`),
+      // 设定修改一律先经作者审批（见 PermissionGuard.requiresApproval），执行到这里即已批准
+      proposeBible: async (value) => {
+        const relativePath = biblePath(value.path);
+        const result = await writer.writeText({
+          relativePath,
+          content: value.content,
+          // 没给哈希时只允许新建，避免覆盖没读过的现有设定
+          expectedHash: (value.expectedHash as Hash | undefined) ?? null,
+          sessionId: input.sessionId,
+          runId: input.runId,
+          artifactId: `bible:${relativePath}`,
+          author,
+        });
+        input.event("file.updated", {
+          path: relativePath,
+          revisionId: result.revision.id,
+          text: value.content,
+        });
+        return {
+          revisionId: result.revision.id,
+          contentHash: result.contentHash,
+        };
+      },
       referenceList: async (referenceId) => {
         if (referenceId) {
           const meta = await getReference(input.projectPath, referenceId);
