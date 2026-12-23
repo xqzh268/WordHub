@@ -1,6 +1,6 @@
-// 同一会话接续的真实模型验证（真实 Electron + deepseek-flash）：
+// 同一会话接续的真实模型验证（真实 Electron + 测试渠道）：
 // 评审给出三种改法 → 编辑只凭“第二种”改写并落盘 → 重启后仍能追问 → 新会话不带历史。
-// 用法：DEEPSEEK_API_KEY=... node scripts/m8-continuity-live-e2e.mjs（使用现有 out/ 构建）
+// 用法：node scripts/m8-continuity-live-e2e.mjs（使用现有 out/ 构建）
 // .gitignore 放行了 artifacts/*-result.json，写在那里会被误提交，因此报告与截图写到系统临时目录。
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -11,20 +11,20 @@ import { fileURLToPath } from "node:url";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
 import { electronBinary, mainArgs } from "./lib/electron-target.mjs";
+import {
+  cleanAppEnv,
+  isTestModel,
+  prepareChannel,
+  redact as redactChannel,
+  requireTestChannel,
+  safeScreenshot,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：真实验证要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("同一会话接续真实验证");
 
 const STEP_TIMEOUT = 180000;
-const { ELECTRON_RUN_AS_NODE, WORDHUB_MOCK, ...baseEnv } = process.env;
+const { WORDHUB_MOCK, ...baseEnv } = cleanAppEnv();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-m8-live-"));
 const outDir = path.join(os.tmpdir(), "wordhub-m8-continuity-live");
@@ -36,11 +36,14 @@ const bible = path.join(folder, ".wordhub", "bible");
 fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(path.dirname(chapterFile), { recursive: true });
 fs.mkdirSync(bible, { recursive: true });
-if (!writeTestModelOverrides(folder)) {
-  console.error("失败：本脚本只允许 flash，请取消 WORDHUB_TEST_FULL_MODELS。");
+if (!writeTestModelOverrides(folder, channel)) {
+  console.error(
+    "失败：本脚本只允许测试模型，请取消 WORDHUB_TEST_FULL_MODELS。",
+  );
   await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
   process.exit(2);
 }
+const channelEnv = prepareChannel(userData);
 for (const [name, text] of Object.entries({
   "outline.md":
     "## 第一章\n- 目标：裴照雨夜查访崇仁坊质库，发现掌柜失踪，结尾留下悬念\n",
@@ -72,9 +75,7 @@ const report = {
   turns: [],
 };
 const redact = (text) =>
-  String(text)
-    .replaceAll(KEY, "[密钥]")
-    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "[密钥]");
+  redactChannel(text).replace(/sk-[A-Za-z0-9_-]{8,}/g, "[密钥]");
 const check = (name, passed, detail = "") => {
   const item = { name, passed: Boolean(passed), detail: redact(detail) };
   report.checks.push(item);
@@ -114,7 +115,7 @@ async function launch() {
     executablePath: electronBinary,
     args: [...mainArgs(root), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...baseEnv, WORDHUB_WORKSPACE_ROOT: root },
+    env: { ...baseEnv, ...channelEnv, WORDHUB_WORKSPACE_ROOT: root },
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
@@ -204,10 +205,10 @@ const carried = (turn) => {
 };
 const checkRun = (turn) =>
   check(
-    `${turn.label}：运行没有错误且全部使用 flash`,
+    `${turn.label}：运行没有错误且全部使用测试模型`,
     turn.errors.length === 0 &&
       turn.models.length > 0 &&
-      turn.models.every((model) => JSON.stringify(model).includes("flash")),
+      turn.models.every((model) => isTestModel(model, channel)),
     `错误 ${JSON.stringify(turn.errors)}；模型 ${JSON.stringify(turn.models)}`,
   );
 
@@ -224,9 +225,8 @@ function parseObjects(reply) {
 async function shot(name) {
   if (!page || page.isClosed()) return;
   const file = path.join(outDir, name);
-  await page
-    .screenshot({ path: file, timeout: 10000 })
-    .then(() => console.log(`截图：${file}`))
+  await safeScreenshot(page, { path: file, timeout: 10000 })
+    .then((image) => image && console.log(`截图：${file}`))
     .catch(() => undefined);
 }
 

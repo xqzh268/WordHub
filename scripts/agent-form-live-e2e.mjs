@@ -1,9 +1,9 @@
-// 自建 Agent 的真实模型验证（deepseek-flash）：
+// 自建 Agent 的真实模型验证（测试渠道）：
 // 1) 表单创建只读“校对”：提示词生效（回答以【校对员】开头）、读到章节并指出错别字、绝不改文件；
 // 2) 表单创建可写“润色”（写范围仅章节、写前确认）：改章节要经审批、写入后文件更新，
 //    让它写设定集（范围外）会被权限拒绝、文件不被创建；
 // 3) 重启后两个 Agent 仍在。
-// 用法：DEEPSEEK_API_KEY=... node scripts/agent-form-live-e2e.mjs
+// 用法：node scripts/agent-form-live-e2e.mjs
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -12,19 +12,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 import { closeApp } from "./lib/close-app.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：真实验证要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
-const { ELECTRON_RUN_AS_NODE, ...baseEnv } = process.env;
+const channel = requireTestChannel("自建 Agent 真实验证");
+const baseEnv = cleanAppEnv();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electronBinary = createRequire(import.meta.url)("electron");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-agent-live-"));
@@ -34,7 +32,8 @@ const chapterFile = path.join(folder, "chapters", "第一章.md");
 const settingFile = path.join(folder, ".wordhub", "bible", "setting.md");
 fs.mkdirSync(path.dirname(chapterFile), { recursive: true });
 fs.mkdirSync(path.dirname(settingFile), { recursive: true });
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
+const channelEnv = prepareChannel(userData);
 fs.writeFileSync(settingFile, "# 设定\n- 唐代长安，夜禁。\n");
 const ORIGINAL =
   "# 第一章 夜巡\n\n三更鼓响过，裴照提着灯笼走进崇仁坊，长案城里静得出奇。\n";
@@ -73,7 +72,7 @@ async function launch() {
     executablePath: electronBinary,
     args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...baseEnv, WORDHUB_WORKSPACE_ROOT: root },
+    env: { ...baseEnv, ...channelEnv, WORDHUB_WORKSPACE_ROOT: root },
   });
   const page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -125,7 +124,7 @@ async function createAgent(page, fields) {
   await page.fill('textarea[aria-label="系统提示词"]', fields.prompt);
   await page.selectOption(
     'select[aria-label="模型"]',
-    "deepseek/deepseek-flash",
+    `${channel.id}/${channel.model}`,
   );
   if (fields.write) {
     await page.check(`input[aria-label="写权限：${fields.write}"]`);
@@ -302,7 +301,7 @@ const failed = report.checks.filter((c) => !c.passed);
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "agent-form-live-result.json"),
-  JSON.stringify(report, null, 2),
+  redact(JSON.stringify(report, null, 2)),
 );
 console.log(
   `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,

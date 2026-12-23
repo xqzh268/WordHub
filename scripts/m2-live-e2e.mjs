@@ -1,4 +1,4 @@
-// M2 验收：真实 Electron + 真实 DeepSeek 的端到端检查（需要环境变量 DEEPSEEK_API_KEY，会产生少量费用）。
+// M2 验收：真实 Electron + 真实模型的端到端检查（需要测试渠道，见 lib/test-channel.mjs，会产生少量费用）。
 // 提示词只描述意图、不出现工具名，避免测试依赖工具的具体写法。
 // 覆盖：读设定集并写章节、越权写入被拦、需确认的写入（批准 / 拒绝）、审批中强杀后重开、密钥泄露扫描。
 // 用法：npm run build:desktop && node scripts/m2-live-e2e.mjs
@@ -10,26 +10,15 @@ import { electronBinary, mainArgs } from "./lib/electron-target.mjs";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
+import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error(
-      "失败：夜间真实模型回归要求 DEEPSEEK_API_KEY，但仓库未提供。",
-    );
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY（本地可选）");
-  process.exit(0);
-}
-const cleanEnv = () => {
-  const {
-    ELECTRON_RUN_AS_NODE,
-    DEEPSEEK_API_KEY: _ambientKey,
-    ...rest
-  } = process.env;
-  return rest;
-};
+const channel = requireTestChannel("M2 真实回归");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-m2-live-"));
 const userData = path.join(tmp, "appdata");
@@ -41,6 +30,9 @@ fs.writeFileSync(
   "# 设定\n主角裴照是不良人，左撇子，惯用横刀。故事发生在唐代长安崇仁坊。\n",
   "utf8",
 );
+
+writeTestModelOverrides(folder, channel);
+const channelEnv = prepareChannel(userData);
 
 const findings = [];
 const check = (name, passed, detail = "") => {
@@ -58,9 +50,9 @@ const launch = ({ ambientKey = true } = {}) =>
     args: [...mainArgs(root), `--user-data-dir=${userData}`],
     cwd: root,
     env: {
-      ...cleanEnv(),
+      ...cleanAppEnv(),
       WORDHUB_WORKSPACE_ROOT: root,
-      ...(ambientKey ? { DEEPSEEK_API_KEY: KEY } : {}),
+      ...(ambientKey ? channelEnv : {}),
     },
   });
 const db = () => {
@@ -152,7 +144,8 @@ try {
   // 先通过真实设置界面保存凭据；后面的恢复场景会刻意移除进程环境变量。
   await page.click('[data-testid="rail-settings"]');
   await page.waitForSelector('[data-testid="settings"]');
-  await page.fill('[aria-label="DeepSeek API key"]', KEY);
+  await page.click(`[data-testid="provider-${channel.id}"]`);
+  await page.fill(`[aria-label="${channel.label} API key"]`, channel.key);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForFunction(() =>
     document
@@ -267,7 +260,7 @@ try {
 name: scribe
 displayName: 抄写
 description: 自建 Agent：写入前需要确认。
-model: { provider: deepseek, id: deepseek-flash, reasoning: low }
+model: { provider: ${channel.id}, id: ${channel.model}, reasoning: low }
 tools: [doc.read, doc.write, bible.read, history.search]
 write: write
 writeScopes: [chapters/**]
@@ -466,7 +459,7 @@ maxTurns: 8
           scan(p);
       } else if (
         fs.statSync(p).size < 50_000_000 &&
-        fs.readFileSync(p).includes(KEY)
+        fs.readFileSync(p).includes(channel.key)
       )
         hits.push(path.relative(tmp, p));
     }
@@ -492,7 +485,7 @@ maxTurns: 8
   fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
   fs.writeFileSync(
     path.join(root, "artifacts", "m2-live-e2e-result.json"),
-    JSON.stringify({ ok: failed.length === 0, findings }, null, 2),
+    redact(JSON.stringify({ ok: failed.length === 0, findings }, null, 2)),
   );
   console.log(`\n${findings.length - failed.length}/${findings.length} 通过`);
   try {

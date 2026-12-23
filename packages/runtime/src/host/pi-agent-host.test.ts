@@ -75,3 +75,22 @@ it("provider的错误终态必须抛出而不能算成功", async () => {
   });
   await expect(host.prompt("写正文")).rejects.toThrow("400 invalid tool name");
 });
+
+it("服务商错误文本里的密钥在抛出前被抹掉", async () => {
+  const { faux, models } = fixture();
+  faux.setResponses([
+    fauxAssistantMessage("", {
+      stopReason: "error",
+      errorMessage: "invalid key secret-value-123",
+    }),
+  ]);
+  const host = new PiAgentHost({
+    models,
+    model: faux.getModel(),
+    reasoning: "off",
+    systemPrompt: "测试",
+    redactError: (text) => text.replaceAll("secret-value-123", "[已隐藏]"),
+    emit: () => undefined,
+  });
+  await expect(host.prompt("你好")).rejects.toThrow("invalid key [已隐藏]");
+});

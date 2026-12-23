@@ -8,6 +8,7 @@ import {
   budgetedStream,
   configureRunBudget,
 } from "../budget/hard-limit.js";
+import { MODEL_MAX_RETRIES } from "../models/retry.js";
 import type { DraftUsage } from "../novel/draft.js";
 import type { ProjectService } from "../projects/service.js";
 import type { AppendRunEvent, RunRequest } from "../runs/run-types.js";
@@ -457,6 +458,7 @@ export async function generateAcademicDraft(options: {
       {
         reasoning: options.reasoning === "off" ? undefined : options.reasoning,
         signal: options.signal,
+        maxRetries: MODEL_MAX_RETRIES,
       },
     ).result();
 

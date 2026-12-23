@@ -1,4 +1,4 @@
-// 评审质量评测（真实 DeepSeek）：设定集只写事实、提示词只说“请评审第N章”，不暗示要找什么，也不规定调用哪个工具。
+// 评审质量评测（真实模型，测试渠道）：设定集只写事实、提示词只说“请评审第N章”，不暗示要找什么，也不规定调用哪个工具。
 // 度量两件事：有预埋矛盾的章节能否被指出（检出率），无矛盾的章节是否被误报（误报率）。
 // 用法：node scripts/m3-live-neutral.mjs [重复次数，默认 5]
 // 通过线：检出率 ≥ 2/3 且 误报率 ≤ 1/3，分母是全部重复次数——运行出错的那次算“没检出”，不会被悄悄丢掉。
@@ -12,30 +12,25 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+  safeScreenshot,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：M3中立评测要求DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("M3 中立评测");
 const RUNS = Number(process.argv[2] ?? 5);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
-const cleanEnv = () => {
-  const { ELECTRON_RUN_AS_NODE, ...rest } = process.env;
-  return rest;
-};
 
 async function oneRun(index) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-neutral-"));
   const userData = path.join(tmp, "appdata");
   const folder = path.join(tmp, "项目");
-  writeTestModelOverrides(folder);
+  writeTestModelOverrides(folder, channel);
   fs.mkdirSync(path.join(folder, ".wordhub", "bible"), { recursive: true });
   fs.mkdirSync(path.join(folder, "chapters"), { recursive: true });
   // 设定集只陈述事实，不提示评审该找什么。
@@ -86,8 +81,8 @@ async function oneRun(index) {
       ],
       cwd: root,
       env: {
-        ...cleanEnv(),
-        DEEPSEEK_API_KEY: KEY,
+        ...cleanAppEnv(),
+        ...prepareChannel(userData),
         WORDHUB_WORKSPACE_ROOT: root,
       },
     });
@@ -243,22 +238,23 @@ async function oneRun(index) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(
         path.join(dir, `run-${index}-events.json`),
-        JSON.stringify(
-          events().map((e) => ({
-            seq: e.seq,
-            type: e.type,
-            run: e.run_id,
-            payload: JSON.stringify(e.payload ?? {}).slice(0, 300),
-          })),
-          null,
-          1,
+        redact(
+          JSON.stringify(
+            events().map((e) => ({
+              seq: e.seq,
+              type: e.type,
+              run: e.run_id,
+              payload: JSON.stringify(e.payload ?? {}).slice(0, 300),
+            })),
+            null,
+            1,
+          ),
         ),
         "utf8",
       );
-      const shot = await app
-        ?.windows()[0]
-        ?.screenshot({ path: path.join(dir, `run-${index}.png`) })
-        .catch(() => undefined);
+      const shot = await safeScreenshot(app?.windows()[0], {
+        path: path.join(dir, `run-${index}.png`),
+      }).catch(() => undefined);
       void shot;
     } catch {
       /* 取证失败不影响主流程 */
@@ -308,7 +304,7 @@ const summary = {
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "m3-neutral-result.json"),
-  JSON.stringify(summary, null, 2),
+  redact(JSON.stringify(summary, null, 2)),
   "utf8",
 );
 console.log(

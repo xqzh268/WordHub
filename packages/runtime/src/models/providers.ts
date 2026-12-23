@@ -2,9 +2,11 @@ import {
   createProvider,
   envApiKeyAuth,
   getSupportedThinkingLevels,
+  type AnthropicMessagesCompat,
   type Api,
   type CreateModelsOptions,
   type Model,
+  type ModelCost,
   type MutableModels,
   type Provider,
 } from "@earendil-works/pi-ai";
@@ -16,6 +18,7 @@ import {
   builtinProviders,
 } from "@earendil-works/pi-ai/providers/all";
 import type {
+  ContextWindowSource,
   CustomProviderApi,
   ModelCatalogEntry,
   ModelConfig,
@@ -50,10 +53,14 @@ export type CustomProviderInput = {
   label: string;
   baseUrl: string;
   api: CustomProviderApi;
+  /** 从其他工具导入时的来源；编辑时不传则保留原值。 */
+  origin?: ProviderConfig["origin"];
   models: Array<{
     id: string;
     label?: string;
     contextWindow?: number;
+    /** contextWindow的来源；填了数值却没有说明来源时视为用户填写。 */
+    contextWindowSource?: ContextWindowSource;
     maxOutputTokens?: number;
     reasoning?: boolean;
     /** 是否支持图片输入；不填时沿用Pi目录同名模型的能力，匹配不到则为未知。 */
@@ -72,6 +79,12 @@ const API_FACTORIES = {
   "openai-responses": openAIResponsesApi,
   "anthropic-messages": anthropicMessagesApi,
 } as const;
+
+export const isCustomApi = (api: string): api is CustomProviderApi =>
+  Object.hasOwn(API_FACTORIES, api);
+
+/** 没有填写、目录也认不出时采用的上下文长度。 */
+const DEFAULT_CONTEXT_WINDOW = 128_000;
 
 export const PROVIDER_ID = /^[a-z][a-z0-9-]{1,63}$/u;
 
@@ -98,6 +111,25 @@ export function defaultApiForPreset(id: string): Api | undefined {
 /** 返回Pi内置预设的官方Base URL。 */
 export function defaultBaseUrlForPreset(id: string): string | undefined {
   return builtinProviders().find((item) => item.id === id)?.baseUrl;
+}
+
+/** 预设里某个模型实际使用的协议与官方地址；同一预设的模型可能分属不同协议。 */
+export function presetEndpoint(
+  id: string,
+  modelId: string,
+): { api?: Api; baseUrl?: string } {
+  const models =
+    builtinProviders()
+      .find((item) => item.id === id)
+      ?.getModels() ?? [];
+  const api = defaultApiForPreset(id);
+  const model =
+    models.find((item) => item.id === modelId) ??
+    models.find((item) => item.api === api);
+  return {
+    api: model?.api ?? api,
+    baseUrl: model?.baseUrl || defaultBaseUrlForPreset(id),
+  };
 }
 
 /** Pi内置目录中可直接使用的Provider预设。 */
@@ -155,14 +187,193 @@ export function presetConfig(id: string): ProviderConfig {
   };
 }
 
-/** 按模型ID在Pi内置目录里找同名模型（网关常转发官方模型），用其价格和能力作参考。 */
-export function catalogMatch(id: string): ModelCatalogEntry | undefined {
-  const bare = id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id;
-  for (const provider of builtinProviders())
-    for (const model of provider.getModels())
-      if (model.id === id || model.id === bare) return catalogEntry(model);
-  return undefined;
+/** 按模型ID前缀判断原厂在Pi目录里的Provider ID。 */
+const NATIVE_PROVIDERS: Array<[RegExp, string]> = [
+  [/^claude-/iu, "anthropic"],
+  [/^(?:gpt-|chatgpt-|o\d)/iu, "openai"],
+  [/^deepseek-/iu, "deepseek"],
+  [/^gemini-/iu, "google"],
+  [/^grok-/iu, "xai"],
+  [/^kimi-/iu, "moonshotai"],
+  [/^glm-/iu, "zai"],
+  [/^minimax-/iu, "minimax"],
+  [/^mimo-/iu, "xiaomi"],
+  [/^(?:mistral|ministral|magistral|codestral|devstral)-/iu, "mistral"],
+];
+
+const bareModelId = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
+
+const nativeProvider = (id: string): string | undefined =>
+  NATIVE_PROVIDERS.find(([pattern]) => pattern.test(bareModelId(id)))?.[1];
+
+/** Pi内置目录随程序发布、运行中不变，展开一次即可。 */
+let catalogCache: Model<Api>[] | undefined;
+const catalogModels = (): Model<Api>[] =>
+  (catalogCache ??= builtinProviders().flatMap((provider) => [
+    ...provider.getModels(),
+  ]));
+
+/**
+ * 在Pi目录里找同名模型：先看指定的provider，再看原厂，最后取遍历到的第一个。
+ * 传api时后两步只考虑同一协议的条目。
+ */
+function catalogModel(
+  id: string,
+  options: { api?: Api; provider?: string } = {},
+): Model<Api> | undefined {
+  const bare = bareModelId(id);
+  const named = catalogModels().filter(
+    (model) => model.id === id || model.id === bare,
+  );
+  const own = options.provider
+    ? named.find((model) => model.provider === options.provider)
+    : undefined;
+  if (own) return own;
+  const candidates = options.api
+    ? named.filter((model) => model.api === options.api)
+    : named;
+  const native = nativeProvider(id);
+  return candidates.find((model) => model.provider === native) ?? candidates[0];
 }
+
+/** 按模型ID在Pi内置目录里找同名模型（网关常转发官方模型），用其价格和能力作参考；优先指定的provider，其次原厂条目。 */
+export function catalogMatch(
+  id: string,
+  provider?: string,
+): ModelCatalogEntry | undefined {
+  const model = catalogModel(id, { provider });
+  return model && catalogEntry(model);
+}
+
+/** 模型原厂使用的协议；目录未收录该模型时取原厂的首个模型，认不出原厂则为undefined。 */
+export function nativeApi(id: string): Api | undefined {
+  const native = nativeProvider(id);
+  if (!native) return undefined;
+  const own = catalogModel(id, { provider: native });
+  return own?.provider === native
+    ? own.api
+    : catalogModels().find((model) => model.provider === native)?.api;
+}
+
+/** 目录给出的思考档位；wanted为用户手填档位，与目录取交集，交集为空则用目录档位。 */
+function catalogLevels(
+  id: string,
+  options: { api?: Api; provider?: string },
+  wanted?: ReasoningLevel[],
+): ReasoningLevel[] | undefined {
+  const model = [catalogModel(id, options), catalogModel(id)].find(
+    (item) => item?.reasoning,
+  );
+  if (!model) return undefined;
+  const supported = getSupportedThinkingLevels(model) as ReasoningLevel[];
+  return supported.some((level) => wanted?.includes(level))
+    ? supported.filter((level) => level === "off" || wanted?.includes(level))
+    : supported;
+}
+
+/** 没有用户、接口或探测的数值时采用的上下文：目录值，否则默认值。 */
+export function automaticContext(
+  id: string,
+): Required<Pick<ModelCatalogEntry, "contextWindow" | "contextWindowSource">> {
+  const matched = catalogMatch(id);
+  return matched
+    ? {
+        contextWindow: matched.contextWindow,
+        contextWindowSource: "catalog",
+      }
+    : {
+        contextWindow: DEFAULT_CONTEXT_WINDOW,
+        contextWindowSource: "default",
+      };
+}
+
+/** 给旧配置推断上下文来源；当时只能用默认值的模型，目录后来收录则改用目录值。 */
+export function healContextSource(entry: ModelCatalogEntry): ModelCatalogEntry {
+  if (entry.contextWindowSource && entry.contextWindowSource !== "default")
+    return entry;
+  const automatic = automaticContext(entry.id);
+  if (entry.contextWindowSource === "default")
+    return automatic.contextWindowSource === "catalog"
+      ? { ...entry, ...automatic }
+      : entry;
+  return {
+    ...entry,
+    contextWindowSource:
+      entry.contextWindow === automatic.contextWindow
+        ? automatic.contextWindowSource
+        : "user",
+  };
+}
+
+/** 早先保存时目录还没有的模型，现在已收录则补上价格与档位。 */
+export function healCatalogEntry(
+  entry: ModelCatalogEntry,
+  api?: Api,
+): ModelCatalogEntry {
+  if (entry.pricingSource !== "unknown") return entry;
+  const matched = catalogMatch(entry.id);
+  if (!matched) return entry;
+  const levels = entry.supportsReasoning
+    ? catalogLevels(entry.id, { api })
+    : undefined;
+  return {
+    ...entry,
+    pricing: matched.pricing,
+    pricingSource: "catalog",
+    ...(levels ? { supportedReasoning: levels } : {}),
+  };
+}
+
+/**
+ * 从目录继承运行所需的元数据。只取描述模型本身的字段：
+ * - Anthropic协议：是否必须用自适应思考、是否接受temperature；
+ * - OpenAI协议的compat描述的都是某家接口（字段名、角色、缓存、严格模式等），由Pi按地址判断，不继承。
+ */
+function inheritedMetadata(
+  id: string,
+  api: Api,
+  provider?: string,
+): Pick<Model<Api>, "thinkingLevelMap" | "compat"> {
+  const source = catalogModel(id, { api, provider });
+  if (!source) return {};
+  const compat: AnthropicMessagesCompat = {};
+  if (api === "anthropic-messages") {
+    const { forceAdaptiveThinking, supportsTemperature } = (source.compat ??
+      {}) as AnthropicMessagesCompat;
+    if (forceAdaptiveThinking !== undefined)
+      compat.forceAdaptiveThinking = forceAdaptiveThinking;
+    if (supportsTemperature !== undefined)
+      compat.supportsTemperature = supportsTemperature;
+  }
+  return {
+    ...(source.thinkingLevelMap
+      ? { thinkingLevelMap: source.thinkingLevelMap }
+      : {}),
+    ...(Object.keys(compat).length > 0 ? { compat } : {}),
+  };
+}
+
+/** 价格来自目录时用目录的完整价格（含缓存写入与分段价格）；用户填写的原样使用。 */
+function runtimeCost(entry: ModelCatalogEntry): ModelCost {
+  const catalog =
+    entry.pricingSource === "catalog" ? catalogModel(entry.id) : undefined;
+  return (
+    catalog?.cost ?? {
+      input: entry.pricing.inputUsdPerMillion,
+      output: entry.pricing.outputUsdPerMillion,
+      cacheRead: entry.pricing.cacheReadUsdPerMillion,
+      cacheWrite: 0,
+    }
+  );
+}
+
+export const CONTEXT_WINDOW_SOURCES: ContextWindowSource[] = [
+  "user",
+  "remote",
+  "catalog",
+  "probe",
+  "default",
+];
 
 export const REASONING_LEVELS: ReasoningLevel[] = [
   "off",
@@ -191,6 +402,8 @@ const finiteNonNegative = (value: number | undefined, name: string) => {
 /** 将模型输入清单校验并补全为目录条目（自定义服务商与预设追加模型共用）。 */
 export function buildCatalogModels(
   models: CustomProviderInput["models"],
+  /** 所属服务商的协议；预设服务商另传其ID，档位以它自己的目录条目为先。 */
+  target: { api?: Api; provider?: string } = {},
 ): ModelCatalogEntry[] {
   const seen = new Set<string>();
   return models.map((model) => {
@@ -198,7 +411,9 @@ export function buildCatalogModels(
     if (!id) throw new Error("模型ID不能为空");
     if (seen.has(id)) throw new Error(`模型ID重复：${id}`);
     seen.add(id);
-    const reasoning = model.reasoning ?? false;
+    // 没有说明时以目录为准，认不出的模型按不支持思考处理。
+    const reasoning =
+      model.reasoning ?? catalogMatch(id)?.supportsReasoning ?? false;
     if (
       model.reasoningLevels?.some((level) => !REASONING_LEVELS.includes(level))
     )
@@ -225,28 +440,34 @@ export function buildCatalogModels(
         ? "user"
         : "unknown";
     const matched = found ?? catalogMatch(id);
-    const contextWindow =
-      model.contextWindow ?? matched?.contextWindow ?? 128000;
+    const context =
+      model.contextWindow === undefined
+        ? automaticContext(id)
+        : {
+            contextWindow: model.contextWindow,
+            contextWindowSource: model.contextWindowSource ?? ("user" as const),
+          };
     const maxOutputTokens =
       model.maxOutputTokens ?? matched?.maxOutputTokens ?? 8192;
     if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1)
       throw new Error(`${id}的最大输出必须是正整数`);
     const levels: ReasoningLevel[] = !reasoning
       ? ["off"]
-      : model.reasoningLevels?.length
-        ? REASONING_LEVELS.filter(
-            (level) =>
-              level === "off" || model.reasoningLevels?.includes(level),
-          )
-        : matched?.supportsReasoning && matched.supportedReasoning?.length
-          ? matched.supportedReasoning
-          : DEFAULT_REASONING;
-    if (!Number.isInteger(contextWindow) || contextWindow < 1)
+      : (catalogLevels(id, target, model.reasoningLevels) ??
+        (model.reasoningLevels?.length
+          ? REASONING_LEVELS.filter(
+              (level) =>
+                level === "off" || model.reasoningLevels?.includes(level),
+            )
+          : DEFAULT_REASONING));
+    if (!Number.isInteger(context.contextWindow) || context.contextWindow < 1)
       throw new Error(`${id}的上下文长度必须是正整数`);
+    if (!CONTEXT_WINDOW_SOURCES.includes(context.contextWindowSource))
+      throw new Error(`${id}的上下文来源无效`);
     return {
       id,
       label: model.label?.trim() || id,
-      contextWindow,
+      ...context,
       maxOutputTokens,
       supportsReasoning: reasoning,
       supportedReasoning: levels,
@@ -273,6 +494,11 @@ export function normalizeHttpBaseUrl(rawUrl: string): string {
   return rawUrl.trim().replace(/\/+$/u, "");
 }
 
+/** Anthropic SDK会自己拼 /v1/messages，交给它的地址不能再带 /v1。 */
+export function anthropicBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/u, "").replace(/\/v1$/u, "");
+}
+
 /** 构造自定义Provider的配置并校验输入。 */
 export function customConfig(input: CustomProviderInput): ProviderConfig {
   if (!PROVIDER_ID.test(input.id))
@@ -289,7 +515,10 @@ export function customConfig(input: CustomProviderInput): ProviderConfig {
     enabled: true,
     baseUrl,
     api: input.api,
-    models: buildCatalogModels(input.models),
+    ...(input.origin
+      ? { origin: { source: input.origin.source, key: input.origin.key } }
+      : {}),
+    models: buildCatalogModels(input.models, { api: input.api }),
   };
 }
 
@@ -312,7 +541,10 @@ export function customPiProvider(config: ProviderConfig): Provider {
   if (!config.api || !config.baseUrl)
     throw new Error(`自定义Provider ${config.id} 缺少api或baseUrl`);
   const api = config.api;
-  const baseUrl = config.baseUrl;
+  const baseUrl =
+    api === "anthropic-messages"
+      ? anthropicBaseUrl(config.baseUrl)
+      : config.baseUrl;
   return createProvider({
     id: config.id,
     name: config.label,
@@ -328,12 +560,8 @@ export function customPiProvider(config: ProviderConfig): Provider {
       baseUrl,
       input: inputForModel(entry.supportsImages),
       reasoning: entry.supportsReasoning,
-      cost: {
-        input: entry.pricing.inputUsdPerMillion,
-        output: entry.pricing.outputUsdPerMillion,
-        cacheRead: entry.pricing.cacheReadUsdPerMillion,
-        cacheWrite: 0,
-      },
+      ...inheritedMetadata(entry.id, api),
+      cost: runtimeCost(entry),
       contextWindow: entry.contextWindow,
       maxTokens: entry.maxOutputTokens ?? 8192,
     })),
@@ -351,10 +579,11 @@ function hasCustomPresetOverrides(
     configuredBase && configuredBase !== defaultBase,
   );
   const hasExtra = (config.extraModels?.length ?? 0) > 0;
-  return hasCustomUrl || hasExtra;
+  const hasContext = Object.keys(config.contextOverrides ?? {}).length > 0;
+  return hasCustomUrl || hasExtra || hasContext;
 }
 
-/** 为设置了代理 Base URL 或额外追加模型的内置预设 Provider 生成运行时包装器。 */
+/** 为设置了代理 Base URL、额外追加模型或上下文覆盖的内置预设 Provider 生成运行时包装器。 */
 export function wrapBuiltinProvider(
   base: Provider,
   config: ProviderConfig,
@@ -365,6 +594,8 @@ export function wrapBuiltinProvider(
     configuredBase && configuredBase !== defaultBase,
   );
   const effectiveBaseUrl = hasCustomUrl ? configuredBase! : base.baseUrl;
+  const baseUrlFor = (api: Api | undefined, url: string): string =>
+    api === "anthropic-messages" ? anthropicBaseUrl(url) : url;
   const baseModels = base.getModels();
   const fallbackApi: Api =
     baseModels.find((model) => model.api === "openai-completions")?.api ??
@@ -372,13 +603,16 @@ export function wrapBuiltinProvider(
     "openai-completions";
 
   const mergedChatModels = (): Model<Api>[] => {
-    const updatedBase = base
-      .getModels()
-      .map((model) =>
-        hasCustomUrl && configuredBase
-          ? { ...model, baseUrl: configuredBase }
-          : model,
-      );
+    const updatedBase = base.getModels().map((model) => {
+      const contextWindow = config.contextOverrides?.[model.id]?.value;
+      return {
+        ...model,
+        ...(hasCustomUrl && configuredBase
+          ? { baseUrl: baseUrlFor(model.api, configuredBase) }
+          : {}),
+        ...(contextWindow ? { contextWindow } : {}),
+      };
+    });
     const extras = config.extraModels ?? [];
     if (extras.length === 0) return updatedBase;
     const merged = [...updatedBase];
@@ -392,20 +626,17 @@ export function wrapBuiltinProvider(
       const existingIndex = indexById.get(entry.id);
       const existing =
         existingIndex !== undefined ? merged[existingIndex] : undefined;
+      const api = existing?.api ?? fallbackApi;
       const converted: Model<Api> = {
         id: entry.id,
         name: entry.label,
-        api: existing?.api ?? fallbackApi,
+        api,
         provider: base.id,
-        baseUrl: existing?.baseUrl ?? fallbackBaseUrl,
+        baseUrl: baseUrlFor(api, existing?.baseUrl ?? fallbackBaseUrl),
         input: inputForModel(entry.supportsImages, existing?.input),
         reasoning: entry.supportsReasoning,
-        cost: {
-          input: entry.pricing.inputUsdPerMillion,
-          output: entry.pricing.outputUsdPerMillion,
-          cacheRead: entry.pricing.cacheReadUsdPerMillion,
-          cacheWrite: 0,
-        },
+        ...inheritedMetadata(entry.id, api, existing && base.id),
+        cost: runtimeCost(entry),
         contextWindow: entry.contextWindow,
         maxTokens: entry.maxOutputTokens ?? 8192,
       };

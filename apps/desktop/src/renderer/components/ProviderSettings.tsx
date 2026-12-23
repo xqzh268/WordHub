@@ -117,6 +117,11 @@ export function ProviderSettings({
                 setMode({ kind: "detail" });
                 await changed();
               }}
+              onImported={async (providerId) => {
+                // 停留在导入面板显示逐项结果，关闭后即是这个服务商的详情。
+                setSelectedId(providerId);
+                await changed();
+              }}
               onClose={() => setMode({ kind: "detail" })}
             />
           ) : mode.kind === "edit" && editingProvider ? (

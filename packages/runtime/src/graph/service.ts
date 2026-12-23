@@ -9,6 +9,7 @@ import {
   projectSummaries,
 } from "@wordhub/contracts";
 import type { Models } from "@earendil-works/pi-ai";
+import { MODEL_MAX_RETRIES } from "../models/retry.js";
 import type { ModelSettings } from "../models/settings.js";
 import type { ProjectService } from "../projects/service.js";
 import {
@@ -151,6 +152,7 @@ export function createGraphService(deps: Deps) {
         reasoning:
           resolved.ref.reasoning === "off" ? undefined : resolved.ref.reasoning,
         signal: input.signal,
+        maxRetries: MODEL_MAX_RETRIES,
       },
     );
     if (reply.stopReason === "error" || reply.stopReason === "aborted")

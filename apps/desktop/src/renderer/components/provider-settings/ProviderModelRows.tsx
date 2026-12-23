@@ -1,11 +1,15 @@
 import { Plus, Trash2 } from "lucide-react";
+import { ContextWindowField, useContextDetection } from "./ContextWindowField";
 import {
   EMPTY_ROW,
   type ModelRow,
   type ThinkSetting,
   VISION_LABELS,
   type VisionSetting,
+  withRowContext,
+  withRowId,
 } from "./model-draft";
+import type { DetectTarget } from "./types";
 
 export const THINK_LABELS: Record<ThinkSetting, string> = {
   none: "不支持思考",
@@ -20,15 +24,21 @@ export const THINK_LABELS: Record<ThinkSetting, string> = {
 
 export function ProviderModelRows({
   rows,
+  target,
   onChange,
 }: {
   rows: ModelRow[];
+  /** 检测上下文时使用的地址、协议与密钥。 */
+  target: DetectTarget;
   onChange: (update: (rows: ModelRow[]) => ModelRow[]) => void;
 }) {
-  const patchRow = (index: number, patch: Partial<ModelRow>) =>
+  const detection = useContextDetection(target, onChange);
+  const updateRow = (index: number, update: (row: ModelRow) => ModelRow) =>
     onChange((current) =>
-      current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+      current.map((row, i) => (i === index ? update(row) : row)),
     );
+  const patchRow = (index: number, patch: Partial<ModelRow>) =>
+    updateRow(index, (row) => ({ ...row, ...patch }));
 
   return (
     <div className="model-rows-stack">
@@ -61,8 +71,11 @@ export function ProviderModelRows({
                 className="text-input mono"
                 value={row.id}
                 onChange={(event) =>
-                  patchRow(index, { id: event.target.value })
+                  updateRow(index, (current) =>
+                    withRowId(current, event.target.value),
+                  )
                 }
+                onBlur={() => detection.auto(index, row)}
                 placeholder="如 gpt-4o-mini"
                 aria-label={`模型ID-${index}`}
               />
@@ -119,18 +132,16 @@ export function ProviderModelRows({
                 )}
               </select>
             </label>
-            <label className="form-field">
-              <span>上下文长度</span>
-              <input
-                className="text-input mono"
-                value={row.contextWindow}
-                onChange={(event) =>
-                  patchRow(index, { contextWindow: event.target.value })
-                }
-                placeholder="默认 128000"
-                aria-label={`上下文长度-${index}`}
-              />
-            </label>
+            <ContextWindowField
+              row={row}
+              testId={`row-${index}`}
+              ariaLabel={`上下文长度-${index}`}
+              canDetect={detection.ready}
+              onChange={(text) =>
+                updateRow(index, (current) => withRowContext(current, text))
+              }
+              onDetect={() => detection.again(index, row)}
+            />
             <label className="form-field">
               <span>最大输出</span>
               <input

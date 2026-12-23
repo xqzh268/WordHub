@@ -1,5 +1,5 @@
 // M4.7 第四章评审间歇性收尾评测：固定跨章矛盾，独立项目重复评审。
-// 用法：DEEPSEEK_API_KEY=... WORDHUB_REQUIRE_LIVE=1 node scripts/m4-fourth-review-eval.mjs
+// 用法：WORDHUB_REQUIRE_LIVE=1 node scripts/m4-fourth-review-eval.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -10,22 +10,20 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
 import { WordHubStore, createId, timestamp } from "@wordhub/store";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 import { summarizeRunEvents } from "./lib/m4-diagnostics.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
+const channel = requireTestChannel("第四章评审评测");
 const trials = Math.max(
   1,
   Number(process.env.WORDHUB_FOURTH_REVIEW_TRIALS ?? 3),
 );
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：第四章评审评测要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
@@ -76,7 +74,7 @@ function writeFixture(folder, projectId) {
     "# 第四章 旧案回响\n\n翌日清晨，老周仍站在质库柜台后，笑着招呼裴照。\n",
     "utf8",
   );
-  writeTestModelOverrides(folder);
+  writeTestModelOverrides(folder, channel);
 }
 
 function seedProject(storageRoot, projectId, folder) {
@@ -139,12 +137,10 @@ async function runTrial(index) {
   writeFixture(folder, projectId);
   seedProject(userData, projectId, folder);
   const env = {
-    ...process.env,
-    DEEPSEEK_API_KEY: KEY,
+    ...cleanAppEnv(),
+    ...prepareChannel(userData),
     WORDHUB_WORKSPACE_ROOT: root,
   };
-  delete env.ELECTRON_RUN_AS_NODE;
-  delete env.WORDHUB_TEST_FULL_MODELS;
   let app;
   const startedAt = Date.now();
   try {
@@ -239,7 +235,7 @@ async function runTrial(index) {
   }
 }
 
-const report = { model: "deepseek-flash", trials, results: [] };
+const report = { model: channel.model, trials, results: [] };
 for (let index = 1; index <= trials; index += 1) {
   const result = await runTrial(index);
   report.results.push(result);
@@ -256,7 +252,7 @@ report.summary = {
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "m4-fourth-review-eval-result.json"),
-  JSON.stringify(report, null, 2),
+  redact(JSON.stringify(report, null, 2)),
   "utf8",
 );
 console.log(

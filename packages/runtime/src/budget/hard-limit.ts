@@ -7,6 +7,7 @@ import {
   type Usage,
 } from "@earendil-works/pi-ai";
 import { createId, timestamp, type WordHubStore } from "@wordhub/store";
+import { rateLimitRetryFetch } from "../models/retry.js";
 import { loadProjectPrefs } from "../projects/prefs.js";
 import type { RunRequest } from "../runs/run-types.js";
 import type { ModelConfig } from "../types.js";
@@ -291,11 +292,15 @@ export function budgetedStream(
     );
     const { maxTokens } = reservation;
     // 关闭 SDK 重试。失败、取消或失联没有可靠账单，保守保留本次预留到运行结束。
+    // 429 未被服务商受理、不会计费，只对它在同一笔预留内按调用方的次数重发。
     // 推理适配器可能以模型配置为基准上调 maxTokens，因此同时收紧模型配置和请求参数。
     const stream = models.streamSimple({ ...model, maxTokens }, context, {
       ...options,
       maxTokens,
       maxRetries: 0,
+      ...(options?.maxRetries
+        ? { fetch: rateLimitRetryFetch(options.fetch, options.maxRetries) }
+        : {}),
       async onPayload(payload, sentModel) {
         const prepared =
           (await options?.onPayload?.(payload, sentModel)) ?? payload;

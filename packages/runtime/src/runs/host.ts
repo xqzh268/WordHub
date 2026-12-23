@@ -3,6 +3,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { Api } from "@earendil-works/pi-ai";
 import { safeProjectTarget, timestamp } from "@wordhub/store";
 import type { ModelRef } from "../types.js";
+import { biblePath } from "../tools/bible-path.js";
 import { PermissionDeniedError } from "../tools/permissions.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import type { HostState, RunHostDeps } from "./run-types.js";
@@ -14,6 +15,7 @@ export function createRunHost(
   activeRef: ModelRef,
 ) {
   return new PiAgentHost({
+    redactError: deps.redactError,
     models: deps.runtimeModels,
     streamFn: deps.streamFn,
     model: activeModel,
@@ -95,13 +97,17 @@ export function createRunHost(
           ? (args as Record<string, unknown>)
           : {};
       const body = typeof preview.content === "string" ? preview.content : "";
-      const displayPath = relativePath?.replace(/^\.wordhub[\\/]/u, "");
+      const targetPath =
+        toolCall.name === "bible.propose" && relativePath
+          ? biblePath(relativePath)
+          : relativePath?.replace(/^\.wordhub[\\/]/u, "");
+      const displayPath = targetPath?.replace(/^\.wordhub\//u, "");
       let diff: { addedLines: number; removedLines: number } | undefined;
-      if (displayPath && body) {
+      if (targetPath && body) {
         try {
           const target = await safeProjectTarget(
             deps.request.projectPath!,
-            displayPath,
+            targetPath,
             true,
           );
           const previous = await readFile(target, "utf8").catch(() => "");
@@ -200,6 +206,21 @@ export function createRunHost(
             agentVersion: deps.definition?.version,
           },
           { delta: event.delta },
+        );
+      }
+      if (event.type === "stream_retry") {
+        if (event.discardedText > 0)
+          state.text = state.text.slice(0, -event.discardedText);
+        deps.appendRunEvent(
+          deps.store,
+          deps.request,
+          "run.stream_retry",
+          { type: "system", id: "worker" },
+          {
+            attempt: event.attempt,
+            reason: event.reason,
+            discardedText: event.discardedText,
+          },
         );
       }
       if (event.type === "reasoning_delta")

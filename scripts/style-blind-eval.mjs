@@ -1,4 +1,4 @@
-// “AI 味”盲评素材生成（真实 DeepSeek）。三个版本写同一套章节，打乱编号后交给人盲评：
+// “AI 味”盲评素材生成（真实模型，测试渠道）。三个版本写同一套章节，打乱编号后交给人盲评：
 //   A 现状：旧写手 / 旧编辑提示词，旧纲领生成的文风基准（短句为主、按刀数鼓）；
 //   B 改提示词：新写手提示词 + 用新纲领提示词重新生成的文风基准；
 //   C B + 编辑改写：再加上新编辑提示词，并把静态“机器味”检查标出的句子交给编辑改写。
@@ -14,18 +14,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
-import { flashOnly, writeTestModelOverrides } from "./lib/test-models.mjs";
+import {
+  channelModelConfig,
+  cleanAppEnv,
+  prepareChannel,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
+import { usesTestModel, writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("文风盲评");
 const REPEATS = Number(process.argv[2] ?? 2);
 const CHAPTERS = Number(process.argv[3] ?? 2);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
-const { ELECTRON_RUN_AS_NODE, ...cleanEnv } = process.env;
+const cleanEnv = cleanAppEnv();
 const baseBible = path.join(root, "artifacts", "m4-regression-output");
 const outDir = path.join(root, "artifacts", "style-eval");
 fs.mkdirSync(outDir, { recursive: true });
@@ -39,26 +41,35 @@ const { analyzeStyle } = await import(
 
 // ── 用当前纲领提示词重新生成整套设定（变体 D 用）──────────────────────
 async function newBible() {
-  const { createModels } = await import("@earendil-works/pi-ai");
-  const { deepseekProvider } = await import(
-    "@earendil-works/pi-ai/providers/deepseek"
+  const { InMemoryCredentialStore } = await import("@earendil-works/pi-ai");
+  const { createRuntimeModels, registerCustomProviders } = await import(
+    new URL("../packages/runtime/dist/models/providers.js", import.meta.url)
+      .href
   );
   const { generateDraft } = await import(
     new URL("../packages/runtime/dist/novel/draft.js", import.meta.url).href
   );
-  const models = createModels();
-  models.setProvider(deepseekProvider());
+  // 直接调用 runtime、不经过应用：渠道配置与密钥都只放在内存里。
+  const credentials = new InMemoryCredentialStore();
+  const models = createRuntimeModels({ credentials });
+  const useTest = usesTestModel();
+  if (useTest) {
+    if (channel.id !== "deepseek")
+      registerCustomProviders(models, channelModelConfig(channel));
+    await credentials.modify(channel.id, async () => ({
+      type: "api_key",
+      key: channel.key,
+    }));
+  }
   const plan = JSON.parse(
     fs.readFileSync(path.join(baseBible, "writing-plan.json"), "utf8"),
   );
   const { documents } = await generateDraft({
     models,
-    model: models.getModel(
-      "deepseek",
-      flashOnly() ? "deepseek-flash" : "deepseek-v4-pro",
-    ),
+    model: useTest
+      ? models.getModel(channel.id, channel.model)
+      : models.getModel("deepseek", "deepseek-v4-pro"),
     reasoning: "high",
-    apiKey: KEY,
     answers: plan.answers,
   });
   return documents;
@@ -188,7 +199,7 @@ async function oneSession(variant, repeat) {
   );
   const userData = path.join(tmp, "appdata");
   const folder = path.join(tmp, "项目", "长安夜");
-  writeTestModelOverrides(folder);
+  writeTestModelOverrides(folder, channel);
   const bible = path.join(folder, ".wordhub", "bible");
   fs.mkdirSync(bible, { recursive: true });
   fs.mkdirSync(path.join(folder, "chapters"), { recursive: true });
@@ -215,7 +226,7 @@ async function oneSession(variant, repeat) {
     cwd: root,
     env: {
       ...cleanEnv,
-      DEEPSEEK_API_KEY: KEY,
+      ...prepareChannel(userData),
       WORDHUB_WORKSPACE_ROOT: workspace,
       ...(variant.hint ? {} : { WORDHUB_DISABLE_STYLE_HINT: "1" }),
     },

@@ -1,3 +1,4 @@
+import path from "node:path";
 import { readdir, readFile, stat } from "node:fs/promises";
 import {
   type Actor,
@@ -15,6 +16,7 @@ import {
 } from "@wordhub/store";
 import { createBuiltinTools, type WriteToolInput } from "./builtin.js";
 import type { AgentDefinition } from "../types.js";
+import { biblePath } from "./bible-path.js";
 import { verifyCitations } from "./citations.js";
 import type { AcademicMount } from "../academic/config.js";
 import {
@@ -29,11 +31,6 @@ import {
   searchReferences,
 } from "../references/library.js";
 
-export const bibleRelative = (input: string): string =>
-  input
-    .replaceAll("\\", "/")
-    .replace(/^\.wordhub\/bible\//u, "")
-    .replace(/^bible\//u, "");
 export function projectTools(input: {
   store: WordHubStore;
   projectId: string;
@@ -128,27 +125,53 @@ export function projectTools(input: {
     id: input.agent.name,
     agentVersion: input.agent.version,
   };
-  const read = async (relativePath: string) => {
-    const target = await safeProjectTarget(
-      input.projectPath,
-      relativePath,
-      true,
-    );
-    const info = await stat(target);
-    if (info.isDirectory()) {
-      const entries = await readdir(target, { withFileTypes: true });
-      const listing = entries
+  const listDirectory = async (target: string) => {
+    const entries = await readdir(target, { withFileTypes: true });
+    return (
+      entries
+        .filter((entry) => entry.name !== ".wordhub")
         .sort((left, right) => left.name.localeCompare(right.name, "zh-CN"))
         .map(
           (entry) =>
             `${entry.isDirectory() ? "[目录]" : "[文件]"} ${entry.name}`,
         )
-        .join("\n");
-      return {
-        text: listing || "（目录为空）",
-        contentHash: null,
-      };
-    }
+        .join("\n") || "（目录为空）"
+    );
+  };
+  /** 接受 "."、"./x" 和结尾带斜杠的写法；越界、绝对路径与 .wordhub 仍由受控检查拒绝。 */
+  const readTarget = async (relativePath: string): Promise<string> => {
+    const normalized = relativePath
+      .trim()
+      .replaceAll("\\", "/")
+      .replace(/^(?:\.\/+)+/u, "")
+      .replace(/(?<=[^/])\/+$/u, "");
+    return normalized === "." || normalized === ""
+      ? input.projectPath
+      : safeProjectTarget(input.projectPath, normalized, true);
+  };
+  /** 路径猜错时列出最近的现有目录，让模型一步改正，而不是继续猜文件名。 */
+  const missingHint = async (relativePath: string): Promise<string> => {
+    let directory = path.posix.normalize(relativePath.replaceAll("\\", "/"));
+    do {
+      directory = path.posix.dirname(directory);
+      const listing = await readTarget(directory)
+        .then(listDirectory)
+        .catch(() => undefined);
+      if (listing)
+        return `文件不存在：${relativePath}。${directory === "." ? "项目根目录" : `${directory}/`} 下现有：\n${listing.slice(0, 2000)}\n正文在 ${documentPrefix} 目录，请使用清单里的实际文件名。`;
+    } while (directory !== "." && directory !== "/");
+    return `文件不存在：${relativePath}。正文在 ${documentPrefix} 目录，可先读取该目录查看清单。`;
+  };
+  const read = async (relativePath: string) => {
+    const target = await readTarget(relativePath);
+    const info = await stat(target).catch(
+      async (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        throw new Error(await missingHint(relativePath));
+      },
+    );
+    if (info.isDirectory())
+      return { text: await listDirectory(target), contentHash: null };
     const data = await readFile(target);
     return { text: data.toString("utf8"), contentHash: contentHash(data) };
   };
@@ -177,13 +200,10 @@ export function projectTools(input: {
   });
   const tools = createBuiltinTools(
     {
+      documentDirectory: documentPrefix,
       readDocument: read,
       readBible: (name) =>
-        read(
-          name === "."
-            ? ".wordhub/bible"
-            : `.wordhub/bible/${bibleRelative(name)}`,
-        ),
+        read(name === "." ? ".wordhub/bible" : biblePath(name)),
       writeDocument: async (value) => {
         try {
           const normalizedPath = normalizeChapterPath(value.path);
@@ -223,8 +243,29 @@ export function projectTools(input: {
         }
       },
       proposeDocument: proposal,
-      proposeBible: (value) =>
-        proposal(value, `.wordhub/bible/${bibleRelative(value.path)}`),
+      // 设定修改一律先经作者审批（见 PermissionGuard.requiresApproval），执行到这里即已批准
+      proposeBible: async (value) => {
+        const relativePath = biblePath(value.path);
+        const result = await writer.writeText({
+          relativePath,
+          content: value.content,
+          // 没给哈希时只允许新建，避免覆盖没读过的现有设定
+          expectedHash: (value.expectedHash as Hash | undefined) ?? null,
+          sessionId: input.sessionId,
+          runId: input.runId,
+          artifactId: `bible:${relativePath}`,
+          author,
+        });
+        input.event("file.updated", {
+          path: relativePath,
+          revisionId: result.revision.id,
+          text: value.content,
+        });
+        return {
+          revisionId: result.revision.id,
+          contentHash: result.contentHash,
+        };
+      },
       referenceList: async (referenceId) => {
         if (referenceId) {
           const meta = await getReference(input.projectPath, referenceId);

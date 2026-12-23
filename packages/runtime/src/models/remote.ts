@@ -1,4 +1,4 @@
-import type { ReasoningLevel } from "../types.js";
+import type { ContextWindowSource, ReasoningLevel } from "../types.js";
 import { catalogMatch } from "./providers.js";
 
 /** 从服务商 /models 接口拿到的模型，已尽量用接口数据或Pi目录同名模型补全能力与价格。 */
@@ -6,6 +6,8 @@ export type RemoteModel = {
   id: string;
   label: string;
   contextWindow?: number;
+  /** 上下文单独记来源：接口给出 / 目录同名模型回填。 */
+  contextWindowSource?: Extract<ContextWindowSource, "remote" | "catalog">;
   maxOutputTokens?: number;
   reasoning: boolean;
   supportedReasoning?: ReasoningLevel[];
@@ -70,6 +72,8 @@ export function parseRemoteModels(body: unknown): RemoteModel[] {
     const contextWindow =
       positiveInt(raw.context_length) ??
       positiveInt(raw.context_window) ??
+      positiveInt(raw.max_model_len) ??
+      positiveInt(raw.max_context_length) ??
       positiveInt(raw.max_input_tokens) ??
       positiveInt(raw.inputTokenLimit);
     const maxOutputTokens =
@@ -98,6 +102,11 @@ export function parseRemoteModels(body: unknown): RemoteModel[] {
       id,
       label,
       contextWindow: contextWindow ?? matched?.contextWindow,
+      contextWindowSource: contextWindow
+        ? "remote"
+        : matched
+          ? "catalog"
+          : undefined,
       maxOutputTokens: maxOutputTokens ?? matched?.maxOutputTokens,
       reasoning,
       supportedReasoning:

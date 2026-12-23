@@ -1,4 +1,5 @@
 import {
+  addRunUsage,
   type ChatAttachment,
   type Event,
   sanitizeChatAttachments,
@@ -579,6 +580,7 @@ export function applyChatEvent(
   if (!event.runId) return state;
   const projectsRun = new Set([
     "run.text_delta",
+    "run.stream_retry",
     "run.tool_started",
     "run.tool_finished",
     "run.finished",
@@ -612,6 +614,11 @@ export function applyChatEvent(
   if (event.type === "run.text_delta") {
     run.status = "streaming";
     if (typeof payload.delta === "string") run.text += payload.delta;
+  } else if (event.type === "run.stream_retry") {
+    // 断流后重发这一轮，撤回已显示的半截文字
+    const discarded = Number(payload.discardedText);
+    if (Number.isSafeInteger(discarded) && discarded > 0)
+      run.text = run.text.slice(0, -discarded);
   } else if (event.type === "run.tool_started") {
     run.tools.push({
       id:
@@ -643,14 +650,7 @@ export function applyChatEvent(
       payload.usage && typeof payload.usage === "object"
         ? (payload.usage as Record<string, unknown>)
         : payload;
-    const input = Number(usage.input ?? usage.inputTokens ?? 0);
-    const output = Number(usage.output ?? usage.outputTokens ?? 0);
-    const total = Number(usage.totalTokens ?? input + output);
-    const cost =
-      typeof usage.cost === "object" && usage.cost
-        ? Number((usage.cost as Record<string, unknown>).total ?? 0)
-        : Number(usage.costUsd ?? 0);
-    run.usage = { input, output, total, cost };
+    run.usage = addRunUsage(run.usage, usage);
   } else if (event.type === "context.injected") {
     const manifest = Array.isArray(payload.manifest) ? payload.manifest : [];
     const nonNegativeInteger = (raw: unknown): number | undefined =>

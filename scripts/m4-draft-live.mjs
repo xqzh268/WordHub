@@ -1,6 +1,6 @@
-// 纲领草稿真实验收（真实 DeepSeek）：回答完问题后由模型生成大纲/人物档案/设定词典/文风基准，
+// 纲领草稿真实验收（真实模型，测试渠道）：回答完问题后由模型生成大纲/人物档案/设定词典/文风基准，
 // 用户确认前不写文件，确认后写入。用法：node scripts/m4-draft-live.mjs
-// 需要 DEEPSEEK_API_KEY；存储与项目目录都在临时目录。
+// 需要测试渠道（见 lib/test-channel.mjs）；存储与项目目录都在临时目录。
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -8,22 +8,21 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+  safeScreenshot,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：纲领草稿验收要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("纲领草稿验收");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-draft-live-"));
 const folder = path.join(tmp, "项目", "长安夜");
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
 fs.mkdirSync(folder, { recursive: true });
 const bibleDir = path.join(folder, ".wordhub", "bible");
 
@@ -51,7 +50,7 @@ const answers = {
 };
 
 let app;
-const { ELECTRON_RUN_AS_NODE, ...cleanEnv } = process.env;
+const cleanEnv = cleanAppEnv();
 try {
   app = await _electron.launch({
     executablePath: electron,
@@ -60,7 +59,11 @@ try {
       `--user-data-dir=${path.join(tmp, "appdata")}`,
     ],
     cwd: root,
-    env: { ...cleanEnv, DEEPSEEK_API_KEY: KEY, WORDHUB_WORKSPACE_ROOT: root },
+    env: {
+      ...cleanEnv,
+      ...prepareChannel(path.join(tmp, "appdata")),
+      WORDHUB_WORKSPACE_ROOT: root,
+    },
   });
   const page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -229,7 +232,7 @@ try {
   check("验收脚本未异常", false, String(error?.message ?? error).slice(0, 300));
   try {
     fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
-    await (await app?.firstWindow())?.screenshot({
+    await safeScreenshot(await app?.firstWindow(), {
       path: path.join(root, "artifacts", "m4-draft-live-failure.png"),
     });
   } catch {
@@ -241,7 +244,7 @@ try {
   fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
   fs.writeFileSync(
     path.join(root, "artifacts", "m4-draft-live-result.json"),
-    JSON.stringify({ ok: failed.length === 0, findings }, null, 2),
+    redact(JSON.stringify({ ok: failed.length === 0, findings }, null, 2)),
   );
   console.log(`\n${findings.length - failed.length}/${findings.length} 通过`);
   await fsp

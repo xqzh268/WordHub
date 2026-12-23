@@ -1,4 +1,4 @@
-// M4.4 评审清单评测（真实 DeepSeek）：设定集与文风基准只陈述事实，提示词只说“请评审第三章”。
+// M4.4 评审清单评测（真实模型，测试渠道）：设定集与文风基准只陈述事实，提示词只说“请评审第三章”。
 // 五类预埋矛盾（时间线 / 人物塑造 / 基本事实 / 常识 / 风格）各一章，外加一章无矛盾的干净章节，
 // 度量：检出率、分类准确率、误报率。用法：node scripts/m4-review-eval.mjs [重复次数，默认 2]
 // 通过线：预埋矛盾检出率 ≥ 70%，干净章节误报率 ≤ 1/3，出错的运行计为失败（分母是全部次数）。
@@ -12,21 +12,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+  safeScreenshot,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：M4.4 评审评测要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("M4.4 评审评测");
 const RUNS = Number(process.argv[2] ?? 2);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
-const { ELECTRON_RUN_AS_NODE, ...cleanEnv } = process.env;
+const cleanEnv = cleanAppEnv();
 
 const BIBLE = {
   "characters.md":
@@ -76,7 +75,7 @@ async function oneRun(index) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-review-eval-"));
   const userData = path.join(tmp, "appdata");
   const folder = path.join(tmp, "项目");
-  writeTestModelOverrides(folder);
+  writeTestModelOverrides(folder, channel);
   const bibleDir = path.join(folder, ".wordhub", "bible");
   fs.mkdirSync(bibleDir, { recursive: true });
   fs.mkdirSync(path.join(folder, "chapters"), { recursive: true });
@@ -89,7 +88,7 @@ async function oneRun(index) {
     cwd: root,
     env: {
       ...cleanEnv,
-      DEEPSEEK_API_KEY: KEY,
+      ...prepareChannel(userData),
       WORDHUB_WORKSPACE_ROOT: root,
     },
   });
@@ -190,22 +189,23 @@ async function oneRun(index) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(
         path.join(dir, `run-${index}-events.json`),
-        JSON.stringify(
-          events().map((e) => ({
-            seq: e.seq,
-            type: e.type,
-            run: e.run_id,
-            payload: JSON.stringify(e.payload ?? {}).slice(0, 300),
-          })),
-          null,
-          1,
+        redact(
+          JSON.stringify(
+            events().map((e) => ({
+              seq: e.seq,
+              type: e.type,
+              run: e.run_id,
+              payload: JSON.stringify(e.payload ?? {}).slice(0, 300),
+            })),
+            null,
+            1,
+          ),
         ),
         "utf8",
       );
-      await app
-        .windows()[0]
-        ?.screenshot({ path: path.join(dir, `run-${index}.png`) })
-        .catch(() => undefined);
+      await safeScreenshot(app.windows()[0], {
+        path: path.join(dir, `run-${index}.png`),
+      }).catch(() => undefined);
     } catch {
       /* 取证失败不影响主流程 */
     }
@@ -260,7 +260,7 @@ const summary = {
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "m4-review-eval-result.json"),
-  JSON.stringify(summary, null, 2),
+  redact(JSON.stringify(summary, null, 2)),
   "utf8",
 );
 console.log(

@@ -2,15 +2,24 @@ import type { CommandPayloads } from "@wordhub/contracts";
 import { Brain, Eye, Pin, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
-import { formatContextWindow, formatModelPrice } from "../../lib/models";
+import { formatModelPrice } from "../../lib/models";
+import {
+  ContextWindowField,
+  DETECT_COST_NOTE,
+  useContextDetection,
+} from "./ContextWindowField";
+import { ModelContextEditor } from "./ModelContextEditor";
 import {
   catalogEntryToInput,
+  contextProblem,
   EMPTY_ROW,
   type ModelRow,
   remoteModelToInput,
   rowToInputModel,
   VISION_LABELS,
   type VisionSetting,
+  withRowContext,
+  withRowId,
 } from "./model-draft";
 import { THINK_LABELS } from "./ProviderModelRows";
 import { RemoteModelDiscovery } from "./RemoteModelDiscovery";
@@ -52,10 +61,43 @@ export function ProviderModelsManager({
     ...EMPTY_ROW,
     think: "auto",
   }));
+  const manualDetection = useContextDetection(
+    { provider: provider.id },
+    (update) => setManualRow((row) => update([row])[0] ?? row),
+  );
   const [manualApiKey, setManualApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [tests, setTests] = useState<
+    Record<string, { ok?: boolean; text: string }>
+  >({});
+
+  /** 逐个手动触发：批量测试容易触发限流并产生费用。 */
+  const testModel = async (modelId: string) => {
+    const report = (result: { ok?: boolean; text: string }) =>
+      setTests((current) => ({ ...current, [modelId]: result }));
+    report({ text: "测试中…" });
+    try {
+      const result = await window.wordhub?.invoke("settings.testConnection", {
+        provider: provider.id,
+        model: modelId,
+      });
+      report(
+        result?.ok
+          ? {
+              ok: true,
+              text:
+                result.latencyMs === undefined
+                  ? "测试成功"
+                  : `测试成功 · ${result.latencyMs} ms`,
+            }
+          : { ok: false, text: result?.message || "测试失败" },
+      );
+    } catch (cause) {
+      report({ ok: false, text: cleanIpcError(cause) });
+    }
+  };
 
   const models = provider.models ?? [];
   const visibleCount = models.filter((m) => m.visible !== false).length;
@@ -116,6 +158,24 @@ export function ProviderModelsManager({
     }
   };
 
+  /** 失败时抛出，由就地编辑框显示原因。 */
+  const saveContext = async (
+    payload: Omit<CommandPayloads["settings.setModelContext"], "provider">,
+  ) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await window.wordhub?.invoke("settings.setModelContext", {
+        provider: provider.id,
+        ...payload,
+      });
+      await onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleVisible = (model: ProviderModelItem, checked: boolean) => {
     const currentVisible = models
       .filter((item) => item.visible !== false)
@@ -165,6 +225,7 @@ export function ProviderModelsManager({
           baseUrl: provider.baseUrl ?? "",
           api: (provider.api as CustomInput["api"]) ?? "openai-completions",
           models: nextModels,
+          origin: provider.origin,
         },
         replace: true,
       });
@@ -199,6 +260,11 @@ export function ProviderModelsManager({
     const id = manualRow.id.trim();
     if (!id) {
       setError("请填写要添加的模型 ID");
+      return;
+    }
+    const problem = contextProblem([manualRow]);
+    if (problem) {
+      setError(problem);
       return;
     }
     const current = editableModels();
@@ -315,8 +381,9 @@ export function ProviderModelsManager({
                 className="text-input mono"
                 value={manualRow.id}
                 onChange={(event) =>
-                  setManualRow({ ...manualRow, id: event.target.value })
+                  setManualRow((row) => withRowId(row, event.target.value))
                 }
+                onBlur={() => manualDetection.auto(0, manualRow)}
                 placeholder="如 deepseek-chat-proxy"
                 aria-label="新增模型ID"
               />
@@ -375,21 +442,16 @@ export function ProviderModelsManager({
                 )}
               </select>
             </label>
-            <label className="form-field">
-              <span>上下文长度</span>
-              <input
-                className="text-input mono"
-                value={manualRow.contextWindow}
-                onChange={(event) =>
-                  setManualRow({
-                    ...manualRow,
-                    contextWindow: event.target.value,
-                  })
-                }
-                placeholder="默认 128000"
-                aria-label="新增模型上下文"
-              />
-            </label>
+            <ContextWindowField
+              row={manualRow}
+              testId="new"
+              ariaLabel="新增模型上下文"
+              canDetect={manualDetection.ready}
+              onChange={(text) =>
+                setManualRow((row) => withRowContext(row, text))
+              }
+              onDetect={() => manualDetection.again(0, manualRow)}
+            />
             <label className="form-field">
               <span>输入价 $/1M</span>
               <input
@@ -415,6 +477,7 @@ export function ProviderModelsManager({
               />
             </label>
           </div>
+          <span className="probe-note">{DETECT_COST_NOTE}</span>
           <div className="credential-row" style={{ marginTop: 6 }}>
             <button
               type="button"
@@ -529,6 +592,7 @@ export function ProviderModelsManager({
 
       <ul className="pm-list" role="list">
         {rendered.map((model) => {
+          const test = tests[model.id];
           const canDelete =
             Boolean(model.isExtra) ||
             (provider.userDefined && models.length > 1);
@@ -559,8 +623,12 @@ export function ProviderModelsManager({
                   <code className="mono">{model.id}</code>
                   {model.isExtra && <span className="tag">自定义追加</span>}
                 </div>
-                <div className="pm-item-meta">
-                  <span>上下文 {formatContextWindow(model.contextWindow)}</span>
+                <ModelContextEditor
+                  model={model}
+                  providerId={provider.id}
+                  disabled={busy}
+                  onSave={saveContext}
+                >
                   <span>·</span>
                   <span
                     className={
@@ -589,10 +657,30 @@ export function ProviderModelsManager({
                       </span>
                     </>
                   )}
-                </div>
+                </ModelContextEditor>
+                {test && (
+                  <div
+                    className={`pm-test-result ${test.ok === undefined ? "" : test.ok ? "is-ok" : "is-error"}`}
+                    role="status"
+                    data-testid={`test-model-result-${model.id}`}
+                  >
+                    {test.text}
+                  </div>
+                )}
               </div>
 
               <div className="pm-item-actions">
+                <button
+                  type="button"
+                  className="btn pm-test-btn"
+                  data-testid={`test-model-${model.id}`}
+                  aria-label={`测试模型 ${model.id}`}
+                  title="向该模型发送一次极小请求"
+                  disabled={test !== undefined && test.ok === undefined}
+                  onClick={() => void testModel(model.id)}
+                >
+                  测试
+                </button>
                 <button
                   type="button"
                   className={`icon-btn sm pm-pin-btn ${model.pinned ? "is-pinned" : ""}`}

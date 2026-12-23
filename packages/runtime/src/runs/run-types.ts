@@ -75,6 +75,7 @@ export type HostState = {
 };
 
 export type RunHostDeps = {
+  redactError: (text: string) => string;
   runtimeModels: Models;
   request: RunRequest;
   definition: AgentDefinition | undefined;
@@ -94,6 +95,8 @@ export type RunHostDeps = {
 };
 
 export type RunLoopDeps = {
+  /** 抹掉错误文本里的密钥原文。 */
+  redactError: (text: string) => string;
   post: (message: Record<string, unknown>) => void;
   models: Models;
   mockModels: Models;

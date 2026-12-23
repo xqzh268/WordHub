@@ -1,5 +1,5 @@
 // 史官人物死亡事实小评测：固定章节，独立临时项目，多次定稿，统计人物状态事实的抽出率。
-// 用法：DEEPSEEK_API_KEY=... WORDHUB_REQUIRE_LIVE=1 node scripts/facts-death-eval.mjs
+// 用法：WORDHUB_REQUIRE_LIVE=1 node scripts/facts-death-eval.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -9,18 +9,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
+const channel = requireTestChannel("人物死亡事实评测");
 const trials = Math.max(1, Number(process.env.WORDHUB_DEATH_FACT_TRIALS ?? 5));
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：人物死亡事实评测要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
@@ -28,7 +26,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const deathWords =
   /死|亡|杀|毙|殒|尸|遗体|命绝|丧命|断气|身亡|遇害|已故|不在人世|没了/u;
 const report = {
-  model: "deepseek-flash",
+  model: channel.model,
   trials,
   results: [],
 };
@@ -63,7 +61,7 @@ function writeFixture(folder) {
     "# 第一章 旧案\n\n裴照赶到质库后墙时，老周已经倒在地上。胸口中了一刀，血已经凉透，呼吸全无。裴照伸手探过鼻息，又替老周合上眼睛，确认质库掌柜老周已死。\n",
     "utf8",
   );
-  writeTestModelOverrides(folder);
+  writeTestModelOverrides(folder, channel);
 }
 
 function readEvents(userData) {
@@ -86,12 +84,10 @@ async function runTrial(index) {
   const folder = path.join(tmp, "项目", `死亡事实-${index}`);
   writeFixture(folder);
   const env = {
-    ...process.env,
-    DEEPSEEK_API_KEY: KEY,
+    ...cleanAppEnv(),
+    ...prepareChannel(userData),
     WORDHUB_WORKSPACE_ROOT: root,
   };
-  delete env.ELECTRON_RUN_AS_NODE;
-  delete env.WORDHUB_TEST_FULL_MODELS;
   let app;
   try {
     app = await _electron.launch({
@@ -218,7 +214,7 @@ report.summary = {
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "facts-death-eval-result.json"),
-  JSON.stringify(report, null, 2),
+  redact(JSON.stringify(report, null, 2)),
   "utf8",
 );
 console.log(`\n死亡事实匹配：${report.summary.deathMatched}/${trials}`);

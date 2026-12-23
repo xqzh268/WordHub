@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createRunExecutor } from "./executor.js";
 import { WordHubStore } from "@wordhub/store";
 import { createModels } from "@earendil-works/pi-ai";
@@ -189,6 +189,109 @@ describe("runtime运行编排", () => {
     ).toContain("备用模型");
     executor.close();
   });
+
+  it.each(["备用服务商未配置密钥", "用户已取消"])(
+    "%s时不启用备用模型",
+    async (reason) => {
+      const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-fallback-"));
+      const project = path.join(root, "project");
+      const agentDir = path.join(project, ".wordhub", "agents", "critic");
+      await mkdir(agentDir, { recursive: true });
+      await writeFile(
+        path.join(agentDir, "AGENT.md"),
+        `---
+name: critic
+displayName: 测试
+description: 测试回退
+model: { provider: deepseek, id: deepseek-flash, reasoning: off }
+fallback: { provider: openai, id: gpt-5, reasoning: off }
+tools: []
+write: none
+writeScopes: []
+memoryScopes: { read: [], write: [] }
+maxTurns: 4
+---
+测试
+`,
+        "utf8",
+      );
+      const cancel = reason === "用户已取消";
+      const runId = "run_no_fallback";
+      const main = fauxProvider({
+        provider: "deepseek",
+        models: [{ id: "deepseek-flash" }],
+      });
+      const spare = fauxProvider({
+        provider: "openai",
+        models: [{ id: "gpt-5" }],
+      });
+      const models = createModels();
+      const messages: Array<Record<string, unknown>> = [];
+      const executor = createRunExecutor({
+        storageRoot: path.join(root, "store"),
+        workspaceRoot: process.cwd(),
+        models,
+        post: (message) => messages.push(message),
+      });
+      let spareCalls = 0;
+      spare.setResponses([
+        () => {
+          spareCalls++;
+          return fauxAssistantMessage("不该出现", { stopReason: "stop" });
+        },
+      ]);
+      main.setResponses([
+        async () => {
+          if (cancel) await executor.handle({ type: "abort", runId });
+          throw new Error("主模型的真实错误");
+        },
+      ]);
+      models.setProvider(main.provider);
+      models.setProvider(
+        cancel
+          ? spare.provider
+          : {
+              ...spare.provider,
+              auth: {
+                apiKey: { name: "SPARE", resolve: async () => undefined },
+              },
+            },
+      );
+      try {
+        await executor.ready;
+        await executor.handle({
+          type: "run",
+          runId,
+          prompt: "你好",
+          projectPath: project,
+          mode: "live",
+          agentId: "critic",
+        });
+        await vi.waitFor(
+          () =>
+            expect(
+              messages.some(
+                (message) =>
+                  message.runId === runId &&
+                  message.type === (cancel ? "run.aborted" : "error"),
+              ),
+            ).toBe(true),
+          { timeout: 5_000 },
+        );
+        // 留出时间，让错误地启用备用模型的情形暴露出来
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(spareCalls).toBe(0);
+        expect(messages.map((message) => message.type)).not.toContain(
+          "run.fallback",
+        );
+        const errors = messages.filter((message) => message.type === "error");
+        if (cancel) expect(errors).toEqual([]);
+        else expect(errors[0]?.error).toContain("主模型的真实错误");
+      } finally {
+        executor.close();
+      }
+    },
+  );
 
   it("审批恢复后继续写入同一Agent的任务", async () => {
     const root = await mkdtemp(

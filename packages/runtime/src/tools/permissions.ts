@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { AgentDefinition, WriteLevel } from "../types.js";
+import { biblePath } from "./bible-path.js";
 
 export type ToolDescriptor = {
   name: string;
@@ -81,8 +82,19 @@ export class PermissionGuard {
       (toolName === "latex.write" &&
         (!/^chapters\/.+\.tex$/u.test(target) ||
           target.split("/").includes(".."))) ||
+      (toolName === "bible.propose" && target.split("/").includes("..")) ||
       (toolName !== "latex.write" && /\.tex[. ]*$/iu.test(target)) ||
-      !agent.writeScopes.some((scope) => this.matches(scope, relativePath))
+      !agent.writeScopes.some((scope) =>
+        // 设定集路径有几种等价写法，与 bible.read 保持一致
+        (toolName === "bible.propose"
+          ? [
+              target,
+              biblePath(target),
+              biblePath(target).replace(".wordhub/", ""),
+            ]
+          : [relativePath]
+        ).some((candidate) => this.matches(scope, candidate)),
+      )
     )
       throw new PermissionDeniedError(toolName, "路径不在Agent的写入范围内");
   }
@@ -93,6 +105,8 @@ export class PermissionGuard {
     return (
       tool?.kind === "write" &&
       (toolName === "latex.write" ||
+        // 批准后直接写入设定集，不受 confirmBeforeWrite 影响
+        toolName === "bible.propose" ||
         ((toolName.endsWith(".write") || toolName.endsWith(".propose")) &&
           agent.confirmBeforeWrite === true))
     );

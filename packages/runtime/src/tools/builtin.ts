@@ -18,6 +18,8 @@ export type WriteToolInput = {
   expectedHash?: string | null;
 };
 export type BuiltinToolRuntime = {
+  /** 正文目录，如 chapters/；写进 doc.read 的说明，免得模型猜路径。 */
+  documentDirectory?: string;
   readDocument(
     path: string,
   ): Promise<{ text: string; contentHash: string | null }>;
@@ -401,8 +403,7 @@ export function createBuiltinTools(
   const docRead: AgentTool<typeof pathParameters> = {
     name: "doc.read",
     label: "读取文档",
-    description:
-      "读取项目文件夹内的文档；传入目录时返回目录清单。路径必须是相对路径。",
+    description: `读取项目文件夹内的文档；传入目录时返回目录清单。路径必须是相对路径。${runtime.documentDirectory ? `正文在 ${runtime.documentDirectory} 目录，不确定文件名时先读取该目录，不要猜。` : ""}`,
     parameters: pathParameters,
     execute: async (_id: string, params: Static<typeof pathParameters>) => {
       const result = await runtime.readDocument(params.path);
@@ -473,7 +474,8 @@ export function createBuiltinTools(
   const biblePropose: AgentTool<typeof writeParameters> = {
     name: "bible.propose",
     label: "提出设定修改",
-    description: "保存.wordhub/bible中的设定候选，不直接替换当前文件。",
+    description:
+      "修改或新建设定集文件，路径写法与 bible.read 相同。content 是修改后的完整内容；修改现有文件须带 bible.read 返回的内容哈希。作者批准后写入。",
     parameters: writeParameters,
     execute: async (_id: string, params: Static<typeof writeParameters>) => {
       if (!runtime.proposeBible)
@@ -482,7 +484,7 @@ export function createBuiltinTools(
         });
       const result = await runtime.proposeBible(params);
       return textResult(
-        `已提出设定${params.path}的修订${result.revisionId}`,
+        `作者已批准，设定${params.path}已写入（修订${result.revisionId}）`,
         result,
       );
     },

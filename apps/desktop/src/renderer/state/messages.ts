@@ -7,6 +7,7 @@ export type RunMessage = {
   sessionId?: string;
   runId?: string;
   delta?: string;
+  discardedText?: number;
   tool?: string;
   error?: string;
   reason?: string;
@@ -17,6 +18,8 @@ export type RunMessage = {
     input: number;
     output: number;
     totalTokens: number;
+    cacheRead?: number;
+    cacheWrite?: number;
     cost?: { total?: number };
   };
   path?: string;

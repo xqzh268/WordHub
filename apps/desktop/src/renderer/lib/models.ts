@@ -21,6 +21,26 @@ export function formatContextWindow(tokens?: number): string {
   return String(tokens);
 }
 
+const MAX_CONTEXT_WINDOW = 100_000_000;
+export const CONTEXT_FORMAT_HINT = "请填写 1 到 1 亿的整数，可写 200K、1M";
+
+/** 解析上下文长度：支持 200000、200,000、200K、1.5m（K=1000，M=1000000）；空白或无效返回 undefined。 */
+export function parseContextWindow(text: string): number | undefined {
+  const match = /^(\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+)\s*([km])?$/iu.exec(
+    text.trim(),
+  );
+  if (!match?.[1]) return undefined;
+  const unit = match[2]?.toLowerCase();
+  const scale = unit === "k" ? 1_000 : unit === "m" ? 1_000_000 : 1;
+  // 小数乘以单位会有浮点误差，如 1.1M。
+  const value = Number(
+    (Number(match[1].replaceAll(",", "")) * scale).toFixed(3),
+  );
+  return Number.isInteger(value) && value >= 1 && value <= MAX_CONTEXT_WINDOW
+    ? value
+    : undefined;
+}
+
 const fmtUsd = (n: number): string =>
   n === 0 ? "0" : Number(n.toFixed(4)).toString();
 

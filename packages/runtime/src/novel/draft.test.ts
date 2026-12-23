@@ -126,12 +126,14 @@ async function setup(
     projectPath,
     mode: "mock",
   });
-  const deadline = Date.now() + 5000;
+  // 并行跑满负载时启动可能超过几秒；超时直接报出，不带着半成品继续
+  const deadline = Date.now() + 20000;
   while (
-    !messages.some((m) => m.type === "run.finished" && m.runId === runId) &&
-    Date.now() < deadline
-  )
+    !messages.some((m) => m.type === "run.finished" && m.runId === runId)
+  ) {
+    if (Date.now() > deadline) throw new Error("等待纲领问答开始超时");
     await new Promise((r) => setTimeout(r, 10));
+  }
   const projects = JSON.parse(
     await readFile(path.join(root, "store", "projects.json"), "utf8"),
   ) as Array<{ id: string }>;

@@ -213,12 +213,14 @@ describe("compileLatex 状态", () => {
   it("运行中中止会杀死子进程", async () => {
     const { fake, calls } = makeSpawn();
     const controller = new AbortController();
-    setTimeout(() => controller.abort(), 20);
-    const result = await compileLatex({
+    const compiling = compileLatex({
       ...base(),
       signal: controller.signal,
       spawnProcess: fake,
     });
+    await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 5_000 });
+    controller.abort();
+    const result = await compiling;
     expect(result.status).toBe("aborted");
     expect(calls[0]!.child.kill).toHaveBeenCalledTimes(1);
   });

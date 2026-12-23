@@ -20,5 +20,9 @@ jobs:
       - run: npm run build:desktop
       - run: node scripts/m2-live-e2e.mjs
         env:
+          # 配置了测试渠道的两个 secrets 就用它；未配置时是空字符串，走 DeepSeek 旧通道。
+          WORDHUB_TEST_BASE_URL: ${{ secrets.WORDHUB_TEST_BASE_URL }}
+          WORDHUB_TEST_API_KEY: ${{ secrets.WORDHUB_TEST_API_KEY }}
+          WORDHUB_TEST_CHANNEL: deepseek
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           WORDHUB_REQUIRE_LIVE: "1"

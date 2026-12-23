@@ -180,6 +180,7 @@ export function createRunLoop(deps: RunLoopDeps) {
       echoTool,
       pendingApprovals: deps.pendingApprovals,
       restoredApprovals: deps.restoredApprovals,
+      redactError: deps.redactError,
       runContexts: deps.runContexts,
       appendRunEvent: deps.appendRunEvent,
       post: deps.post,
@@ -222,6 +223,9 @@ export function createRunLoop(deps: RunLoopDeps) {
         if (snapshot) await host.resume(promptMessages);
         else await host.prompt(promptMessages);
       } catch (error) {
+        // 用户已取消（上下文随之移除），不能再让备用模型接着跑
+        const current = deps.runContexts.get(request.runId);
+        if (!current || current.cancelled) throw error;
         const fallbackRef = runtime.fallbackRef;
         const fallbackModel = fallbackRef
           ? runtimeModels.getModel(fallbackRef.provider, fallbackRef.id)
@@ -232,7 +236,11 @@ export function createRunLoop(deps: RunLoopDeps) {
           (fallbackRef.provider === runtime.modelRef.provider &&
             fallbackRef.id === runtime.modelRef.id) ||
           request.resume ||
-          state.hasSideEffects
+          state.hasSideEffects ||
+          // 备用服务商没配密钥时必然失败，保留主模型的错误才有排查价值
+          !(await runtimeModels
+            .getAuth(fallbackRef.provider)
+            .catch(() => undefined))
         )
           throw error;
         deps.appendRunEvent(
@@ -307,7 +315,7 @@ export function createRunLoop(deps: RunLoopDeps) {
       context.finished = true;
     } catch (error) {
       const context = deps.runContexts.get(request.runId);
-      if (context?.cancelled) return;
+      if (!context || context.cancelled) return;
       const message =
         error instanceof PiRunError
           ? error.message

@@ -16,8 +16,8 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "1.0.0",
-    "@earendil-works/pi-ai": "1.0.0",
+    "@earendil-works/pi-agent-core": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
     "@wordhub/academic": "0.1.0-alpha.5",
     "@wordhub/contracts": "0.1.0-alpha.5",
     "@wordhub/novel": "0.1.0-alpha.5",

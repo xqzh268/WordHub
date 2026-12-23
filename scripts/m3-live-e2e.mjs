@@ -1,4 +1,4 @@
-// M3 第 5 步：真实 DeepSeek 工作流回归。缺密钥时可跳过，CI 要求真实运行。
+// M3 第 5 步：真实模型工作流回归（测试渠道）。没有渠道时可跳过，CI 要求真实运行。
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,18 +8,16 @@ import { fileURLToPath } from "node:url";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
 import { electronBinary, mainArgs } from "./lib/electron-target.mjs";
-import { flashOnly, writeTestModelOverrides } from "./lib/test-models.mjs";
+import {
+  cleanAppEnv,
+  isTestModel,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
+import { usesTestModel, writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const key =
-  process.env.DEEPSEEK_API_KEY ?? process.env.WORDHUB_DEEPSEEK_API_KEY;
-if (!key) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：M3 真实回归要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY（本地可选）。");
-  process.exit(0);
-}
+const channel = requireTestChannel("M3 真实回归");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-m3-live-"));
@@ -43,7 +41,6 @@ const phases = {};
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const readProjectFile = (relative) =>
   fs.readFileSync(path.join(folder, relative), "utf8");
-const redact = (message) => String(message).replaceAll(key, "[已隐藏]");
 
 function withDatabase(read) {
   const dir = path.join(userData, "projects");
@@ -202,11 +199,10 @@ async function runWorkflow(page, name, prompt, expectedWorkflow) {
     ).length,
     `${name} 有遗留工具审批`,
   );
-  if (flashOnly())
-    assert.deepEqual(
-      result.models,
-      ["deepseek-flash"],
-      `${name} 未使用指定的 flash`,
+  if (usesTestModel())
+    assert.ok(
+      result.models.length === 1 && isTestModel(result.models[0], channel),
+      `${name} 未使用指定的测试模型：${result.models.join("、")}`,
     );
   return { current, result, agentRuns };
 }
@@ -237,26 +233,28 @@ const rightHandGripsKnife =
 
 function writeReport(outcome, file = reportPath) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(outcome, null, 2)}\n`, "utf8");
+  fs.writeFileSync(
+    file,
+    redact(`${JSON.stringify(outcome, null, 2)}\n`),
+    "utf8",
+  );
 }
 
 let app;
 let phase = "启动应用";
 try {
-  writeTestModelOverrides(folder);
+  writeTestModelOverrides(folder, channel);
   fs.mkdirSync(path.join(folder, ".wordhub", "bible"), { recursive: true });
   fs.mkdirSync(chapterDir, { recursive: true });
   fs.writeFileSync(path.join(folder, characterFile), characterText, "utf8");
   fs.writeFileSync(path.join(chapterDir, "第三章.md"), original, "utf8");
-  const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await _electron.launch({
     executablePath: electronBinary,
     args: [...mainArgs(root), `--user-data-dir=${userData}`],
     cwd: root,
     env: {
-      ...env,
-      DEEPSEEK_API_KEY: key,
-      WORDHUB_DEEPSEEK_API_KEY: key,
+      ...cleanAppEnv(),
+      ...prepareChannel(userData),
       WORDHUB_WORKSPACE_ROOT: root,
     },
   });

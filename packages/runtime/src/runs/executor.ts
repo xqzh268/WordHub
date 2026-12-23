@@ -17,10 +17,16 @@ import {
 } from "@wordhub/novel";
 import { WordHubStore, createId, timestamp } from "@wordhub/store";
 import { ModelSettings } from "../models/settings.js";
+import { detectContextWindow } from "../models/context-window.js";
+import { probeEndpoint, queryProviderBalance } from "../models/endpoints.js";
+import { redactKeys, redactSecrets } from "../models/redact.js";
 import { fetchRemoteModels } from "../models/remote.js";
 import {
   createRuntimeModels,
+  defaultBaseUrlForPreset,
+  presetEndpoint,
   envVarName,
+  isUserDefined,
   registerCustomProviders,
 } from "../models/providers.js";
 import { ProjectService } from "../projects/service.js";
@@ -45,7 +51,9 @@ export function createRunExecutor(options: ExecutorOptions) {
   // 密钥由主进程同步到这里；Pi按Provider先查已存凭据，再查各自的环境变量。
   const credentialStore = new InMemoryCredentialStore();
   const syncedProviders = new Set<string>();
+  let syncedKeys: string[] = [];
   const syncCredentials = async (keys: Record<string, string>) => {
+    syncedKeys = Object.values(keys);
     for (const [provider, key] of Object.entries(keys)) {
       syncedProviders.add(provider);
       await credentialStore.modify(provider, async () => ({
@@ -351,7 +359,10 @@ export function createRunExecutor(options: ExecutorOptions) {
       type: "response",
       requestId,
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: redactKeys(
+        error instanceof Error ? error.message : String(error),
+        syncedKeys,
+      ),
     });
   }
 
@@ -375,6 +386,7 @@ export function createRunExecutor(options: ExecutorOptions) {
   }
 
   const { runLive } = createRunLoop({
+    redactError: (text) => redactKeys(text, syncedKeys),
     post,
     models,
     mockModels,
@@ -466,6 +478,23 @@ export function createRunExecutor(options: ExecutorOptions) {
     throw new Error("没有可继续的中断运行");
   };
 
+  const sameOrigin = (first: string, second?: string): boolean =>
+    URL.canParse(first) &&
+    second !== undefined &&
+    URL.canParse(second) &&
+    new URL(first).origin === new URL(second).origin;
+
+  /** 优先用请求里直接填写的密钥，否则用该服务商已保存的密钥或环境变量。 */
+  async function providerKey(request: {
+    provider?: string;
+    apiKey?: string;
+  }): Promise<string | undefined> {
+    const typed = request.apiKey?.trim();
+    if (typed || !request.provider) return typed || undefined;
+    const saved = await models.getAuth(request.provider).catch(() => undefined);
+    return saved?.auth.apiKey ?? process.env[envVarName(request.provider)];
+  }
+
   async function testConnection(
     request: Extract<RuntimeRequest, { type: "settings.testConnection" }>,
   ): Promise<{
@@ -503,14 +532,16 @@ export function createRunExecutor(options: ExecutorOptions) {
         message: `服务商或模型不可用：${request.provider}`,
         model: modelId,
       };
-    if (!(await models.getAuth(request.provider)))
-      return { ok: false, message: "尚未配置API密钥", model: modelId };
+    const auth = await models.getAuth(request.provider);
+    if (!auth) return { ok: false, message: "尚未配置API密钥", model: modelId };
     const host = new PiAgentHost({
       models,
       model,
       reasoning: "off",
       systemPrompt: "你是连接测试助手。只需回复：连接成功。",
       maxTurns: 1,
+      // 测试要尽快给出结果，不等限流退避。
+      maxRetries: 0,
       emit: () => undefined,
     });
     const startedAt = Date.now();
@@ -528,7 +559,7 @@ export function createRunExecutor(options: ExecutorOptions) {
       const message = error instanceof Error ? error.message : String(error);
       return {
         ok: false,
-        message: message.replaceAll(/sk-[A-Za-z0-9_-]+/gu, "[已隐藏]"),
+        message: redactSecrets(message, auth.auth.apiKey),
         model: modelId,
         latencyMs,
       };
@@ -686,16 +717,77 @@ export function createRunExecutor(options: ExecutorOptions) {
     modelSettings,
     testConnection,
     fetchModels: async (request) => {
-      const apiKey =
-        request.apiKey?.trim() ||
-        (request.provider
-          ? ((await models.getAuth(request.provider).catch(() => undefined))
-              ?.auth.apiKey ?? process.env[envVarName(request.provider)])
-          : undefined);
+      const apiKey = await providerKey(request);
       return fetchRemoteModels({
         baseUrl: request.baseUrl,
         api: request.api,
         apiKey,
+      }).catch((error: unknown) => {
+        throw new Error(
+          redactSecrets(
+            error instanceof Error ? error.message : String(error),
+            apiKey,
+          ),
+        );
+      });
+    },
+    probeEndpoint: async (request) =>
+      probeEndpoint({
+        baseUrl: request.baseUrl,
+        model: request.model,
+        apiKey: await providerKey(request),
+      }),
+    detectContextWindow: async (request) => {
+      const saved = request.provider
+        ? (await modelSettings.config()).providers.find(
+            (item) => item.id === request.provider,
+          )
+        : undefined;
+      const typedUrl = request.baseUrl?.trim();
+      if (!saved && !typedUrl)
+        throw new Error(
+          request.provider
+            ? `没有这个服务商：${request.provider}`
+            : "请先填写 Base URL",
+        );
+      const preset =
+        saved && !isUserDefined(saved)
+          ? presetEndpoint(saved.id, request.model.trim())
+          : undefined;
+      // 没改过地址的预设按模型取官方地址：同一预设的不同协议可能地址不同。
+      const official =
+        preset &&
+        (!saved?.baseUrl || saved.baseUrl === defaultBaseUrlForPreset(saved.id))
+          ? preset.baseUrl
+          : undefined;
+      const savedUrl = official || saved?.baseUrl;
+      // 检测会在填表时自动触发，地址可能还没填对；已保存的密钥只发给已保存的那个站点
+      const trusted = !typedUrl || sameOrigin(typedUrl, savedUrl);
+      return detectContextWindow({
+        baseUrl: typedUrl || savedUrl,
+        api: request.api ?? saved?.api ?? preset?.api ?? "openai-completions",
+        model: request.model,
+        provider: preset && saved?.id,
+        apiKey:
+          request.apiKey?.trim() ||
+          (trusted
+            ? request.savedApiKey || (await providerKey(request))
+            : undefined),
+      });
+    },
+    providerBalance: async (request) => {
+      const provider = (await modelSettings.config()).providers.find(
+        (item) => item.id === request.provider,
+      );
+      if (!provider) throw new Error(`没有这个服务商：${request.provider}`);
+      const official = isUserDefined(provider)
+        ? undefined
+        : defaultBaseUrlForPreset(provider.id);
+      const baseUrl = provider.baseUrl ?? official;
+      return queryProviderBalance({
+        baseUrl,
+        official: official !== undefined && baseUrl === official,
+        apiKey: await providerKey(request),
       });
     },
     providerAuth: async (id) => {
