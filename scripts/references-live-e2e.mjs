@@ -1,8 +1,8 @@
-// 参考库的真实模型验证（deepseek-flash）：
+// 参考库的真实模型验证（测试渠道）：
 // 1) 导入一本书 → 让写手用 reference.search / reference.read 找到并引用其中一句，答案要有书名、章节和原句；
 // 2) 在阅读区把一段加入文风示范 → 写手下一次运行的上下文清单里出现 style-samples 层；
 // 3) 声明了参考库工具却没有 references 读取范围的 Agent（只能手写 AGENT.md），调用被权限层拒绝。
-// 用法：DEEPSEEK_API_KEY=... node scripts/references-live-e2e.mjs
+// 用法：node scripts/references-live-e2e.mjs
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -12,18 +12,16 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：真实验证要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
-const { ELECTRON_RUN_AS_NODE, ...baseEnv } = process.env;
+const channel = requireTestChannel("参考库真实验证");
+const baseEnv = cleanAppEnv();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electronBinary = createRequire(import.meta.url)("electron");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-refs-live-"));
@@ -31,7 +29,7 @@ const userData = path.join(tmp, "appdata");
 const folder = path.join(tmp, "写作", "长安夜");
 fs.mkdirSync(path.join(folder, ".wordhub", "bible"), { recursive: true });
 fs.mkdirSync(path.join(folder, "chapters"), { recursive: true });
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
 fs.writeFileSync(
   path.join(folder, ".wordhub", "bible", "style.md"),
   "# 文风\n- 克制。\n",
@@ -113,7 +111,11 @@ try {
     executablePath: electronBinary,
     args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...baseEnv, WORDHUB_WORKSPACE_ROOT: root },
+    env: {
+      ...baseEnv,
+      ...prepareChannel(userData),
+      WORDHUB_WORKSPACE_ROOT: root,
+    },
   });
   page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -242,7 +244,7 @@ try {
       "name: sneaky",
       "displayName: 偷看",
       "description: 声明了参考库工具但没有参考库读取范围",
-      "model: { provider: deepseek, id: deepseek-flash, reasoning: low }",
+      `model: { provider: ${channel.id}, id: ${channel.model}, reasoning: low }`,
       "tools: [reference.list, reference.search, reference.read]",
       "write: none",
       "writeScopes: []",
@@ -279,7 +281,7 @@ const failed = report.checks.filter((c) => !c.passed);
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "references-live-result.json"),
-  JSON.stringify(report, null, 2),
+  redact(JSON.stringify(report, null, 2)),
 );
 console.log(
   `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,

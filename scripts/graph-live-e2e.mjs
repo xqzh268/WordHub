@@ -1,5 +1,5 @@
-// 关系图谱真实模型验证（deepseek-flash）：史官读一章，抽取人物关系，用户确认后出现在图谱里。
-// 用法：DEEPSEEK_API_KEY=... node scripts/graph-live-e2e.mjs
+// 关系图谱真实模型验证（测试渠道）：史官读一章，抽取人物关系，用户确认后出现在图谱里。
+// 用法：node scripts/graph-live-e2e.mjs
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -9,18 +9,17 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+  safeScreenshot,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：真实验证要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
-const { ELECTRON_RUN_AS_NODE, ...baseEnv } = process.env;
+const channel = requireTestChannel("关系图谱真实验证");
+const baseEnv = cleanAppEnv();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electronBinary = createRequire(import.meta.url)("electron");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-graph-live-"));
@@ -28,7 +27,7 @@ const userData = path.join(tmp, "appdata");
 const folder = path.join(tmp, "写作", "长安夜");
 fs.mkdirSync(path.join(folder, ".wordhub", "bible"), { recursive: true });
 fs.mkdirSync(path.join(folder, "chapters"), { recursive: true });
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
 fs.writeFileSync(
   path.join(folder, ".wordhub", "bible", "style.md"),
   "# 文风\n- 克制。\n",
@@ -52,7 +51,7 @@ fs.writeFileSync(
   "utf8",
 );
 
-const report = { model: "deepseek-flash", checks: [] };
+const report = { model: channel.model, checks: [] };
 const check = (name, passed, detail = "") => {
   report.checks.push({ name, passed, detail });
   console.log(
@@ -82,7 +81,11 @@ try {
     executablePath: electronBinary,
     args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...baseEnv, WORDHUB_WORKSPACE_ROOT: root },
+    env: {
+      ...baseEnv,
+      ...prepareChannel(userData),
+      WORDHUB_WORKSPACE_ROOT: root,
+    },
   });
   page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -289,7 +292,7 @@ try {
   await page.click('[data-testid="sim-save"]');
   await page.waitForSelector('[data-testid="sim-saved"]');
   check("推演可保存为非正史的参考文件", true);
-  await page.screenshot({
+  await safeScreenshot(page, {
     path: path.join(root, "artifacts", "graph-live.png"),
   });
 } catch (error) {
@@ -300,7 +303,7 @@ try {
   fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
   fs.writeFileSync(
     path.join(root, "artifacts", "graph-live-result.json"),
-    JSON.stringify(report, null, 2),
+    redact(JSON.stringify(report, null, 2)),
   );
   console.log(
     `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,

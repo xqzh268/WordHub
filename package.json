@@ -43,6 +43,7 @@
     "test:layout": "node scripts/layout-check.mjs",
     "test": "npm run build:store && node scripts/vitest.mjs run",
     "test:providers:e2e": "node scripts/providers-e2e.mjs",
+    "test:ccswitch:e2e": "node scripts/cc-switch-e2e.mjs",
     "test:paper:e2e": "node scripts/paper-edit-e2e.mjs",
     "test:export:e2e": "node scripts/export-e2e.mjs",
     "test:agent:e2e": "node scripts/agent-form-e2e.mjs",

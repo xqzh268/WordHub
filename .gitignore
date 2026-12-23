@@ -16,3 +16,6 @@ release/
 docs/design/logo-2026-11-08/
 docs/design/logo-v2/
 docs/design/logo-v3/
+
+# 真实模型测试的本机渠道配置（公开仓库，绝不提交）
+.wordhub-test.local.json

@@ -26,7 +26,7 @@ npm run test:layout
 npm run test:m1:e2e
 ```
 
-真实模型回归是另一条验收门禁，会产生费用。准备进程环境中的`DEEPSEEK_API_KEY`后运行`npm run test:m3:live`与`npm run test:m3:neutral`；设置`WORDHUB_REQUIRE_LIVE=1`可避免缺密钥被当作通过。记录“通过、失败、跳过、未运行”及具体场景；不要用faux结果代替真实模型判断力验收。
+真实模型回归是另一条验收门禁，会产生费用。先按README的[真实回归](README.md#真实回归)配置测试渠道（如`WORDHUB_TEST_BASE_URL=https://relay.example.com`与`WORDHUB_TEST_API_KEY`），再依次运行`npm run test:m3:live`与`npm run test:m3:neutral`；设置`WORDHUB_REQUIRE_LIVE=1`可避免缺少渠道被当作通过。渠道地址和密钥不得写进提交内容、报告或截图。记录“通过、失败、跳过、未运行”及具体场景；不要用faux结果代替真实模型判断力验收。
 
 Pull Request需要说明变更目的、验证命令、Windows行为和已知限制。提交即表示接受[CLA](CLA.md)。
 

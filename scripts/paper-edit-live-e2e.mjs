@@ -1,7 +1,7 @@
-// 可编辑纸面的真实模型验证（deepseek-flash）：
+// 可编辑纸面的真实模型验证（测试渠道）：
 // 作者事先放进来的章节（磁盘上没有修订记录）→ 在纸面里改一句 → 保存 → 让写手读取并复述被改动的细节，
 // 确认 Agent 读到的是作者改过的内容，且只读提问不会改动文件。（只验证写手读取；没有覆盖评审或写作流程。）
-// 用法：DEEPSEEK_API_KEY=... node scripts/paper-edit-live-e2e.mjs
+// 用法：node scripts/paper-edit-live-e2e.mjs
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -10,19 +10,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 import { closeApp } from "./lib/close-app.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：真实验证要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
-const { ELECTRON_RUN_AS_NODE, ...baseEnv } = process.env;
+const channel = requireTestChannel("可编辑纸面真实验证");
+const baseEnv = cleanAppEnv();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electronBinary = createRequire(import.meta.url)("electron");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-paper-live-"));
@@ -32,7 +30,7 @@ const chapterFile = path.join(folder, "chapters", "第一章.md");
 const bible = path.join(folder, ".wordhub", "bible");
 fs.mkdirSync(path.dirname(chapterFile), { recursive: true });
 fs.mkdirSync(bible, { recursive: true });
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
 // npm run test:paper:live -- --with-budget 同时验证真实模型的预算预留和结算。
 const testBudgetUsd = process.argv.includes("--with-budget") ? 2 : null;
 if (testBudgetUsd !== null)
@@ -87,7 +85,11 @@ try {
     executablePath: electronBinary,
     args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...baseEnv, WORDHUB_WORKSPACE_ROOT: root },
+    env: {
+      ...baseEnv,
+      ...prepareChannel(userData),
+      WORDHUB_WORKSPACE_ROOT: root,
+    },
   });
   const page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -211,7 +213,7 @@ const failed = report.checks.filter((c) => !c.passed);
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "paper-edit-live-result.json"),
-  JSON.stringify(report, null, 2),
+  redact(JSON.stringify(report, null, 2)),
 );
 console.log(
   `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,

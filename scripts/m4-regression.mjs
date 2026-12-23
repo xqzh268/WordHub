@@ -1,4 +1,4 @@
-// M4.7 真实回归（真实 DeepSeek）：全新空项目 → 一句话 → 纲领问答 → 草稿确认 → 写前三章 → 逐章定稿（史官抽取事实）
+// M4.7 真实回归（真实模型，测试渠道）：全新空项目 → 一句话 → 纲领问答 → 草稿确认 → 写前三章 → 逐章定稿（史官抽取事实）
 // → 确认事实 → 预埋跨章矛盾（第三章里老周死了，第四章里老周活着出场）→ 评审第四章 → 干净对照章评审。
 // 记录：各阶段耗时与费用、事实数量、检出与误报。用法：node scripts/m4-regression.mjs
 // 说明：写前三章是真实创作，整个流程通常要几十分钟；结果写入 artifacts/m4-regression-result.json。
@@ -11,6 +11,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+  safeScreenshot,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 import {
   assessPlantedContradiction,
@@ -18,26 +25,18 @@ import {
   summarizeRunEvents,
 } from "./lib/m4-diagnostics.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：M4.7 真实回归要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("M4.7 真实回归");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // 重跑时可指定独立目录，保留首轮现场供对照。
 const reportDirectory = path.resolve(
   process.env.WORDHUB_M4_REPORT_DIR ?? path.join(root, "artifacts"),
 );
 const electron = createRequire(import.meta.url)("electron");
-const { ELECTRON_RUN_AS_NODE, ...cleanEnv } = process.env;
+const cleanEnv = cleanAppEnv();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-regression-"));
 const userData = path.join(tmp, "appdata");
 const folder = path.join(tmp, "项目", "长安夜");
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
 fs.mkdirSync(folder, { recursive: true });
 const chaptersDir = path.join(folder, "chapters");
 
@@ -97,7 +96,11 @@ try {
     executablePath: electron,
     args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...cleanEnv, DEEPSEEK_API_KEY: KEY, WORDHUB_WORKSPACE_ROOT: root },
+    env: {
+      ...cleanEnv,
+      ...prepareChannel(userData),
+      WORDHUB_WORKSPACE_ROOT: root,
+    },
   });
   const page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -419,19 +422,21 @@ try {
     fs.mkdirSync(reportDirectory, { recursive: true });
     fs.writeFileSync(
       path.join(reportDirectory, "m4-regression-events.json"),
-      JSON.stringify(
-        events().map((e) => ({
-          seq: e.seq,
-          type: e.type,
-          run: e.run_id,
-          payload: JSON.stringify(e.payload ?? {}).slice(0, 300),
-        })),
-        null,
-        1,
+      redact(
+        JSON.stringify(
+          events().map((e) => ({
+            seq: e.seq,
+            type: e.type,
+            run: e.run_id,
+            payload: JSON.stringify(e.payload ?? {}).slice(0, 300),
+          })),
+          null,
+          1,
+        ),
       ),
       "utf8",
     );
-    await (await app?.firstWindow())?.screenshot({
+    await safeScreenshot(await app?.firstWindow(), {
       path: path.join(reportDirectory, "m4-regression-failure.png"),
     });
   } catch {
@@ -464,7 +469,7 @@ try {
   fs.mkdirSync(reportDirectory, { recursive: true });
   fs.writeFileSync(
     path.join(reportDirectory, "m4-regression-result.json"),
-    JSON.stringify(report, null, 2),
+    redact(JSON.stringify(report, null, 2)),
     "utf8",
   );
   console.log(

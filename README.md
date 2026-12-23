@@ -131,9 +131,17 @@ npm run test:graph:e2e
 
 ### 真实回归
 
-以下命令需要终端中的`DEEPSEEK_API_KEY`，会调用真实模型：
+以下命令会调用真实模型并产生费用，统一使用“测试渠道”（默认模型`claude-haiku-5-5`，Anthropic Messages协议的自定义服务商），与产品默认的模型分配无关。渠道来源按以下顺序查找：
+
+1. 环境变量`WORDHUB_TEST_BASE_URL`和`WORDHUB_TEST_API_KEY`；可选`WORDHUB_TEST_MODEL`，以及`WORDHUB_TEST_API`（`anthropic-messages`、`openai-completions`或`openai-responses`）。
+2. 仓库根目录的`.wordhub-test.local.json`（已被Git忽略），按主机名从本机CC Switch读取地址与密钥：`{ "source": "cc-switch", "host": "relay.example.com", "model": "claude-haiku-5-5" }`。
+3. `WORDHUB_TEST_CHANNEL=deepseek`，改用`DEEPSEEK_API_KEY`和`deepseek-flash`。
+
+前面的来源已配置但不可用时，脚本会报错，不会改用后面的来源。渠道地址和密钥不要写进任何会提交的文件。渠道通常限制每分钟请求数，请逐个运行，不要并行。
 
 ```powershell
+$env:WORDHUB_TEST_BASE_URL = "https://relay.example.com"
+$env:WORDHUB_TEST_API_KEY = "<密钥>"
 $env:WORDHUB_REQUIRE_LIVE = "1"
 npm run test:m3:live
 npm run test:m3:neutral
@@ -142,12 +150,12 @@ npm run test:paper:live
 npm run test:agent:live
 npm run test:references:live
 npm run test:graph:live
-Remove-Item Env:WORDHUB_REQUIRE_LIVE -ErrorAction SilentlyContinue
+Remove-Item Env:WORDHUB_REQUIRE_LIVE, Env:WORDHUB_TEST_API_KEY, Env:WORDHUB_TEST_BASE_URL -ErrorAction SilentlyContinue
 ```
 
-`test:providers:live`在应用进程没有内置密钥的前提下，只用设置页添加的自定义服务商完成写章、定稿与强杀后审批恢复。`test:m3:live`检查质询、裁决、返工、章节文字和工作流终态；`test:m3:neutral`只给评审事实与评审意图，默认重复三次，度量检出率与误报率。未配置密钥时默认跳过；设置`WORDHUB_REQUIRE_LIVE=1`后会明确失败。应用内保存的密钥不会自动提供给这些脚本。
+`test:providers:live`在应用进程没有内置密钥的前提下，只用设置页添加的自定义服务商完成写章、定稿与强杀后审批恢复。`test:m3:live`检查质询、裁决、返工、章节文字和工作流终态；`test:m3:neutral`只给评审事实与评审意图，默认重复三次，度量检出率与误报率。没有测试渠道时默认跳过；设置`WORDHUB_REQUIRE_LIVE=1`后会明确失败。设置`WORDHUB_TEST_FULL_MODELS=1`可改用产品默认模型做对照，此时还需要`DEEPSEEK_API_KEY`。应用内保存的密钥不会自动提供给这些脚本。
 
-[常规CI](.github/workflows/ci.yml)在Windows运行确定性门禁；[中立评测夜间任务](.github/workflows/m3-neutral-nightly.yml)配置为北京时间每日02:30，由GitHub Actions调度，需要仓库Secret `DEEPSEEK_API_KEY`。[M3完整真实回归](.github/workflows/m3-live-manual.yml)保持手动触发。工作流文件已提供，远端运行结果须在Actions中另行确认。
+[常规CI](.github/workflows/ci.yml)在Windows运行确定性门禁；[中立评测夜间任务](.github/workflows/m3-neutral-nightly.yml)配置为北京时间每日02:30，由GitHub Actions调度，使用仓库Secrets `WORDHUB_TEST_BASE_URL`与`WORDHUB_TEST_API_KEY`；两者都未配置时改用`DEEPSEEK_API_KEY`。[M3完整真实回归](.github/workflows/m3-live-manual.yml)保持手动触发。工作流文件已提供，远端运行结果须在Actions中另行确认。
 
 ## 仓库结构
 

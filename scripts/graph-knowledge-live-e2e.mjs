@@ -1,10 +1,10 @@
-// 图谱：认知边与别名的真实模型验证（deepseek-flash）。
+// 图谱：认知边与别名的真实模型验证（测试渠道）。
 // 事实直接写进事件日志（不让史官抽取，省一次调用），再用界面设置“他知道/不知道”和别名合并，
 // 然后真的去采访人物，看模型有没有守住边界：
 //   · 林小满默认知道师父的秘密（同章在场的身边人）→ 指定她不知道后，回答里不能出现秘密；
 //   · 周远默认不知道 → 指定他知道后，回答里要能说出秘密；
 //   · 别名合并后，采访规范名人物能说出别名名下发生的事。
-// 用法：DEEPSEEK_API_KEY=... node scripts/graph-knowledge-live-e2e.mjs
+// 用法：node scripts/graph-knowledge-live-e2e.mjs
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -13,18 +13,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
+import {
+  cleanAppEnv,
+  prepareChannel,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { writeTestModelOverrides } from "./lib/test-models.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：真实验证要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
-const { ELECTRON_RUN_AS_NODE, ...baseEnv } = process.env;
+const channel = requireTestChannel("图谱认知边真实验证");
+const baseEnv = cleanAppEnv();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WordHubStore } = await import(
   new URL("../packages/store/dist/index.js", import.meta.url).href
@@ -35,7 +33,7 @@ const userData = path.join(tmp, "appdata");
 const folder = path.join(tmp, "写作", "长安夜");
 fs.mkdirSync(path.join(folder, ".wordhub", "bible"), { recursive: true });
 fs.mkdirSync(path.join(folder, "chapters"), { recursive: true });
-writeTestModelOverrides(folder);
+writeTestModelOverrides(folder, channel);
 fs.writeFileSync(
   path.join(folder, ".wordhub", "bible", "setting.md"),
   "# 设定\n- 唐代，剑门山。\n",
@@ -45,7 +43,7 @@ fs.writeFileSync(
   "# 第一章\n\n正文。\n",
 );
 
-const report = { model: "deepseek-flash", checks: [] };
+const report = { model: channel.model, checks: [] };
 const check = (name, passed, detail = "") => {
   report.checks.push({ name, passed, detail });
   console.log(
@@ -63,7 +61,11 @@ try {
     executablePath: electronBinary,
     args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
     cwd: root,
-    env: { ...baseEnv, WORDHUB_WORKSPACE_ROOT: root },
+    env: {
+      ...baseEnv,
+      ...prepareChannel(userData),
+      WORDHUB_WORKSPACE_ROOT: root,
+    },
   });
   page = await app.firstWindow();
   await page.waitForSelector(".app");
@@ -257,7 +259,7 @@ try {
   fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
   fs.writeFileSync(
     path.join(root, "artifacts", "graph-knowledge-live-result.json"),
-    JSON.stringify(report, null, 2),
+    redact(JSON.stringify(report, null, 2)),
   );
   console.log(
     `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,

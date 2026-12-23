@@ -64,3 +64,5 @@ jobs:
         timeout-minutes: 8
       - run: npm run test:continuity:e2e
         timeout-minutes: 8
+      - run: npm run test:ccswitch:e2e
+        timeout-minutes: 8

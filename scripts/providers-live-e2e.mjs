@@ -1,7 +1,6 @@
-// 多服务商真实验收（真实模型，OpenAI 兼容协议）：
-// 不提供任何内置 DeepSeek 密钥，只通过设置页添加一个自定义服务商（指向 DeepSeek 的 OpenAI 兼容接口，
-// 模型 deepseek-flash），然后：保存密钥 → 测试连接 → 全部角色改用它 → 写一章 → 定稿 → 审批中强杀重开并批准。
-// 用法：DEEPSEEK_API_KEY=... node scripts/providers-live-e2e.mjs（密钥只用于在界面里填写，不会传给应用进程）
+// 多服务商真实验收（真实模型，协议随测试渠道，默认 Anthropic Messages）：
+// 应用环境里不提供任何密钥，只通过设置页把测试渠道添加为自定义服务商，然后：保存密钥 → 测试连接 → 全部角色改用它 → 写一章 → 定稿 → 审批中强杀重开并批准。
+// 用法：node scripts/providers-live-e2e.mjs（密钥只用于在界面里填写，不会传给应用进程）
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -11,17 +10,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
+import {
+  cleanAppEnv,
+  envNameFor,
+  redact,
+  requireTestChannel,
+} from "./lib/test-channel.mjs";
 import { closeApp } from "./lib/close-app.mjs";
 
-const KEY = process.env.DEEPSEEK_API_KEY;
-if (!KEY) {
-  if (process.env.WORDHUB_REQUIRE_LIVE === "1") {
-    console.error("失败：多服务商真实验收要求 DEEPSEEK_API_KEY。");
-    process.exit(2);
-  }
-  console.log("跳过：未设置 DEEPSEEK_API_KEY");
-  process.exit(0);
-}
+const channel = requireTestChannel("多服务商真实验收");
+// 旧通道的 ID 与内置服务商重名，界面里换一个 ID 添加
+const legacy = channel.id === "deepseek";
+const providerId = legacy ? "ds-proxy" : channel.id;
+const providerLabel = legacy ? "DeepSeek（自定义）" : channel.label;
+const modelValue = `${providerId}/${channel.model}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const electron = createRequire(import.meta.url)("electron");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-providers-live-"));
@@ -58,12 +60,11 @@ fs.writeFileSync(
   "# 文风\n- 长短句交错，克制，少用比喻。\n",
 );
 
-// 应用进程环境里不能有任何 DeepSeek 密钥
-const env = { ...process.env, WORDHUB_WORKSPACE_ROOT: root };
-delete env.ELECTRON_RUN_AS_NODE;
+// 应用进程环境里不能有测试渠道或 DeepSeek 的密钥
+const env = { ...cleanAppEnv(), WORDHUB_WORKSPACE_ROOT: root };
 delete env.DEEPSEEK_API_KEY;
 delete env.WORDHUB_DEEPSEEK_API_KEY;
-delete env.DS_PROXY_API_KEY;
+delete env[envNameFor(providerId)];
 delete env.WORDHUB_MOCK;
 
 async function launch() {
@@ -150,11 +151,12 @@ try {
   );
   await page.click('[data-testid="provider-add-btn"]');
   await page.click('[data-testid="add-mode-custom"]');
-  await page.fill('input[aria-label="Provider ID"]', "ds-proxy");
-  await page.fill('input[aria-label="Provider 名称"]', "DeepSeek（自定义）");
-  await page.fill('input[aria-label="Base URL"]', "https://api.deepseek.com");
-  // 用真实接口获取模型列表，只挑 deepseek-flash
-  await page.fill('input[aria-label="自定义服务商API key"]', KEY);
+  await page.fill('input[aria-label="Provider ID"]', providerId);
+  await page.fill('input[aria-label="Provider 名称"]', providerLabel);
+  await page.selectOption('select[aria-label="接口协议"]', channel.api);
+  await page.fill('input[aria-label="Base URL"]', channel.baseUrl);
+  // 用真实接口获取模型列表，只挑测试模型
+  await page.fill('input[aria-label="自定义服务商API key"]', channel.key);
   await page.click('button:has-text("从接口获取模型")');
   await page.waitForSelector('[data-testid="remote-models"]', {
     timeout: 30000,
@@ -163,32 +165,33 @@ try {
     .locator('[data-testid="remote-models"] .mono')
     .allTextContents();
   check(
-    "真实接口返回的模型列表包含 deepseek-flash",
-    remoteIds.includes("deepseek-flash"),
+    "真实接口返回的模型列表包含测试模型",
+    remoteIds.includes(channel.model),
     remoteIds.join(","),
   );
   await page.click('[data-testid="remote-models"] button:has-text("清空")');
-  await page.check('input[aria-label="选择模型 deepseek-flash"]');
+  await page.check(`input[aria-label="选择模型 ${channel.model}"]`);
   await page.click('button:has-text("添加选中的 1 个模型")');
   check(
     "选中的模型填入表单",
     (await page.locator('input[aria-label="模型ID-0"]').inputValue()) ===
-      "deepseek-flash" &&
+      channel.model &&
       (await page.locator('input[aria-label="模型ID-1"]').count()) === 0,
   );
   check(
-    "DeepSeek 不连续的思考档位记为自动",
+    "不连续的思考档位记为自动",
     (await page.locator('select[aria-label="思考档位-0"]').inputValue()) ===
       "auto",
   );
   // 清掉表单里的密钥，下面按原流程在服务商行里保存密钥
   await page.fill('input[aria-label="自定义服务商API key"]', "");
   await page.click('button:has-text("添加自定义服务商")');
-  await page.waitForSelector('[data-testid="provider-detail-ds-proxy"]');
-  const card = page.locator('[data-testid="provider-detail-ds-proxy"]');
+  await page.waitForSelector(`[data-testid="provider-detail-${providerId}"]`);
+  const card = page.locator(`[data-testid="provider-detail-${providerId}"]`);
   check(
     "同名模型自动参考 Pi 目录价格（不提示价格未知）",
-    (await page.locator('[data-testid="unpriced-ds-proxy"]').count()) === 0,
+    (await page.locator(`[data-testid="unpriced-${providerId}"]`).count()) ===
+      0,
   );
   check(
     "密钥保存前显示未配置",
@@ -196,21 +199,19 @@ try {
   );
 
   // ── 2. 在界面里填密钥，测试连接 ────────────────────────────────
-  await page.fill('input[aria-label="DeepSeek（自定义） API key"]', KEY);
+  await page.fill(`input[aria-label="${providerLabel} API key"]`, channel.key);
   await card.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForSelector(
-    '[data-testid="provider-detail-ds-proxy"] :text("密钥已加密保存")',
+    `[data-testid="provider-detail-${providerId}"] :text("密钥已加密保存")`,
   );
   await card.getByRole("button", { name: "测试连接" }).click();
   await page
     .waitForFunction(
-      () => {
-        const text = document.querySelector(
-          '[data-testid="test-result-ds-proxy"]',
-        )?.textContent;
+      (selector) => {
+        const text = document.querySelector(selector)?.textContent;
         return Boolean(text) && !text.includes("测试中");
       },
-      null,
+      `[data-testid="test-result-${providerId}"]`,
       { timeout: 60000 },
     )
     .catch(() => undefined);
@@ -224,7 +225,7 @@ try {
   // ── 3. 全部角色改用自定义服务商（含史官） ─────────────────────
   await page.click('[data-testid="bulk-agent-model-picker"]');
   await page.click(
-    '[data-testid="model-picker-popover"] [data-model-value="ds-proxy/deepseek-flash"]',
+    `[data-testid="model-picker-popover"] [data-model-value="${modelValue}"]`,
   );
   await sleep(1500);
   const roles = await page.$$eval(".model-table li", (items) =>
@@ -239,7 +240,7 @@ try {
     "模型分配包含史官，且全部角色都切到自定义服务商",
     roles.some((r) => r.name === "史官") &&
       roles.length >= 5 &&
-      roles.every((r) => r.model === "ds-proxy/deepseek-flash"),
+      roles.every((r) => r.model === modelValue),
     JSON.stringify(roles),
   );
   await page.click('[data-testid="rail-workspace"]');
@@ -292,7 +293,7 @@ try {
     .getAttribute("title");
   check(
     "侧栏的模型标签显示最近一次实际使用的模型",
-    Boolean(tip?.includes("最近一次实际使用 deepseek-flash")),
+    Boolean(tip?.includes(`最近一次实际使用 ${channel.model}`)),
     tip ?? "",
   );
 
@@ -365,7 +366,7 @@ const failed = report.checks.filter((c) => !c.passed);
 fs.mkdirSync(path.join(root, "artifacts"), { recursive: true });
 fs.writeFileSync(
   path.join(root, "artifacts", "providers-live-result.json"),
-  JSON.stringify(report, null, 2),
+  redact(JSON.stringify(report, null, 2)),
 );
 console.log(
   `\n${report.checks.length - failed.length}/${report.checks.length} 项通过`,
