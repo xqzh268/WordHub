@@ -100,7 +100,8 @@ try {
     .screenshot({ path: path.join(temp, "limited.png") });
   console.log("PASS 仅保留最近六轮并提示省略数量");
 
-  await page.getByTestId("composer-input").fill("@评审 " + "长".repeat(24001));
+  // 模拟模型的窗口是 128K，首次输入上限约 12,800 token（按每 2 字 1 token 估算）
+  await page.getByTestId("composer-input").fill("@评审 " + "长".repeat(26000));
   await page.getByTestId("send").click();
   await page.locator(".msg-error").filter({ hasText: "预算" }).waitFor();
   await page.getByTestId("stop").waitFor({ state: "detached" });
