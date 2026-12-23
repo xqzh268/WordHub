@@ -1,7 +1,7 @@
 {
   "name": "wordhub",
   "private": true,
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "文枢（WordHub）多Agent写作平台",
   "author": "xqzh268",
   "homepage": "https://github.com/xqzh268/WordHub",
@@ -54,6 +54,9 @@
     "test:graph:knowledge:live": "node scripts/graph-knowledge-live-e2e.mjs",
     "test:agent:live": "node scripts/agent-form-live-e2e.mjs",
     "test:paper:live": "node scripts/paper-edit-live-e2e.mjs",
+    "test:continuity:e2e": "node scripts/m8-continuity-e2e.mjs",
+    "test:attachments:e2e": "node scripts/attachments-e2e.mjs",
+    "test:continuity:live": "node scripts/m8-continuity-live-e2e.mjs",
     "test:providers:live": "node scripts/providers-live-e2e.mjs",
     "test:m1:e2e": "node scripts/m1-restart-e2e.mjs",
     "test:project-kind:e2e": "node scripts/project-kind-e2e.mjs",
