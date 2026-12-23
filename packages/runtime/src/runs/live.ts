@@ -1,4 +1,5 @@
 import { createId } from "@wordhub/store";
+import { attachmentEventPayload } from "../attachments.js";
 import { PermissionGuard } from "../tools/permissions.js";
 import { PiRunError } from "../host/pi-agent-host.js";
 import type { ModelRef } from "../types.js";
@@ -96,6 +97,7 @@ export function createRunLoop(deps: RunLoopDeps) {
         { type: "user", id: "user" },
         {
           text: request.rawPrompt ?? request.prompt,
+          ...attachmentEventPayload(request.attachments),
           mentions: request.mentions ?? [],
           workflowId: request.workflowId,
           taskId,
@@ -210,8 +212,11 @@ export function createRunLoop(deps: RunLoopDeps) {
         });
       const promptMessages = snapshot
         ? (snapshot.messages as AgentMessage[])
-        : (await deps.buildRunContext(request, store, runtime.definition))
-            .messages;
+        : (
+            await deps.buildRunContext(request, store, runtime.definition, {
+              supportsImages: model.input.includes("image"),
+            })
+          ).messages;
       if (!snapshot) saveSnapshot(promptMessages);
       try {
         if (snapshot) await host.resume(promptMessages);

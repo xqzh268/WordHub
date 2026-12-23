@@ -1,7 +1,11 @@
 import { app, utilityProcess, type UtilityProcess } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AppEvent, WorkspaceSnapshot } from "@wordhub/contracts";
+import type {
+  AppEvent,
+  ChatAttachment,
+  WorkspaceSnapshot,
+} from "@wordhub/contracts";
 import { randomUUID } from "node:crypto";
 
 type WorkerMessage = {
@@ -22,6 +26,7 @@ export type WorkerRunRequest = {
   projectPath?: string;
   projectId?: string;
   sessionId?: string;
+  attachments?: ChatAttachment[];
 };
 
 export class PiWorkerHost {

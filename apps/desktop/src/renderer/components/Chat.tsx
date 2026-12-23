@@ -18,6 +18,7 @@ export function ChatPane() {
     s.sessions.find((x) => x.id === s.activeSessionId),
   );
   const items = session?.items ?? [];
+  const selectSession = useWorkbench((s) => s.selectSession);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const last = items[items.length - 1];
@@ -55,7 +56,23 @@ export function ChatPane() {
             node.scrollHeight - node.scrollTop - node.clientHeight < 80;
         }}
       >
-        {items.length === 0 ? (
+        {session?.history ? (
+          <div className="session-loading" role="status">
+            {session.history.status === "failed" ? (
+              <>
+                未能加载本会话的历史记录
+                <button
+                  type="button"
+                  onClick={() => void selectSession(session.id)}
+                >
+                  重新加载
+                </button>
+              </>
+            ) : (
+              "正在加载会话…"
+            )}
+          </div>
+        ) : items.length === 0 ? (
           <EmptyChat />
         ) : (
           <ol className="timeline">
@@ -79,7 +96,7 @@ export function ChatPane() {
           {usage.cost.toFixed(6)}
         </div>
       )}
-      {project.folder && !activeRunId && (
+      {project.folder && !activeRunId && !session?.history && (
         <button
           className="review-shortcut"
           data-testid="request-review"

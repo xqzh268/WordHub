@@ -1,4 +1,8 @@
-import type { Event } from "@wordhub/contracts";
+import {
+  type ChatAttachment,
+  type Event,
+  sanitizeChatAttachments,
+} from "@wordhub/contracts";
 
 export type ProjectedTool = {
   id: string;
@@ -11,9 +15,20 @@ export type ProjectedContext = {
   sourcePath?: string;
   estimatedTokens: number;
   tokenBudget?: number;
+  truncated?: boolean;
+  includedTurns?: number;
+  omittedTurns?: number;
+  excerptedTurns?: number;
 };
 export type ProjectedChatItem =
-  | { kind: "user"; id: string; at: number; text: string; eventId: string }
+  | {
+      kind: "user";
+      id: string;
+      at: number;
+      text: string;
+      attachments?: ChatAttachment[];
+      eventId: string;
+    }
   | {
       kind: "agent";
       id: string;
@@ -150,12 +165,14 @@ export function applyChatEvent(
         : typeof payload.prompt === "string"
           ? payload.prompt
           : "";
-    if (text)
+    const attachments = sanitizeChatAttachments(payload.attachments);
+    if (text || attachments.length)
       state.items.push({
         kind: "user",
         id: event.id,
         at: timestamp(event.occurredAt),
         text,
+        ...(attachments.length ? { attachments } : {}),
         eventId: event.id,
       });
     return state;
@@ -636,24 +653,34 @@ export function applyChatEvent(
     run.usage = { input, output, total, cost };
   } else if (event.type === "context.injected") {
     const manifest = Array.isArray(payload.manifest) ? payload.manifest : [];
+    const nonNegativeInteger = (raw: unknown): number | undefined =>
+      typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
+        ? raw
+        : undefined;
     run.context = manifest.flatMap((item) => {
       if (!item || typeof item !== "object") return [];
       const value = item as Record<string, unknown>;
       if (typeof value.id !== "string" || typeof value.kind !== "string")
         return [];
-      return [
-        {
-          id: value.id,
-          kind: value.kind,
-          sourcePath:
-            typeof value.sourcePath === "string" ? value.sourcePath : undefined,
-          estimatedTokens: Number(value.estimatedTokens ?? 0),
-          tokenBudget:
-            typeof value.tokenBudget === "number"
-              ? value.tokenBudget
-              : undefined,
-        },
-      ];
+      const projected: ProjectedContext = {
+        id: value.id,
+        kind: value.kind,
+        sourcePath:
+          typeof value.sourcePath === "string" ? value.sourcePath : undefined,
+        estimatedTokens: Number(value.estimatedTokens ?? 0),
+        tokenBudget:
+          typeof value.tokenBudget === "number" ? value.tokenBudget : undefined,
+      };
+      if (typeof value.truncated === "boolean")
+        projected.truncated = value.truncated;
+      const includedTurns = nonNegativeInteger(value.includedTurns);
+      if (includedTurns !== undefined) projected.includedTurns = includedTurns;
+      const omittedTurns = nonNegativeInteger(value.omittedTurns);
+      if (omittedTurns !== undefined) projected.omittedTurns = omittedTurns;
+      const excerptedTurns = nonNegativeInteger(value.excerptedTurns);
+      if (excerptedTurns !== undefined)
+        projected.excerptedTurns = excerptedTurns;
+      return [projected];
     });
   } else if (event.type === "run.aborted") run.status = "aborted";
   else if (event.type === "run.interrupted") run.status = "interrupted";

@@ -12,6 +12,7 @@ import {
   loadAcademicConfig,
   saveAcademicConfig,
 } from "../academic/config.js";
+import { extractAttachmentText } from "../attachments.js";
 import {
   exportAcademicTemplateDocx,
   inspectDocxTemplate,
@@ -301,6 +302,13 @@ export function createRequestHandler(deps: DispatcherDeps) {
         const store = await recoverProjectFiles(request.projectId);
         const events = store.listEvents(request.projectId, request.sessionId);
         sendResponse(request.requestId, { events, items: projectChat(events) });
+        return;
+      }
+      if (request.type === "attachment.extract") {
+        sendResponse(
+          request.requestId,
+          await extractAttachmentText(request.folder, request.path),
+        );
         return;
       }
       if (request.type === "chapter.list") {

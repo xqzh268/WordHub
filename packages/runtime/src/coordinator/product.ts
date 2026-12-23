@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { ProjectKind } from "@wordhub/contracts";
 import { createId, type WordHubStore } from "@wordhub/store";
+import { attachmentEventPayload } from "../attachments.js";
 import { loadAcademicConfig } from "../academic/config.js";
 import { listLatexFiles, readLatexFile } from "../latex/files.js";
 import { isAcademicIntakePrompt } from "../academic/intake.js";
@@ -706,6 +707,7 @@ export function createWorkflowService(deps: {
         kind === "novel" &&
         deps.intake &&
         request.agentId === "planner" &&
+        !request.attachments?.length &&
         isNovelIntakePrompt(request.prompt)
       )
         return deps.intake.start(request);
@@ -713,6 +715,7 @@ export function createWorkflowService(deps: {
         kind === "academic" &&
         deps.academicIntake &&
         request.agentId === "planner" &&
+        !request.attachments?.length &&
         isAcademicIntakePrompt(request.prompt)
       )
         return deps.academicIntake.start(request);
@@ -755,7 +758,10 @@ export function createWorkflowService(deps: {
       request,
       "chat.user_message",
       { type: "user", id: "user" },
-      { text: request.rawPrompt ?? request.prompt },
+      {
+        text: request.rawPrompt ?? request.prompt,
+        ...attachmentEventPayload(request.attachments),
+      },
       `prompt:${request.runId}`,
     );
     deps.append(

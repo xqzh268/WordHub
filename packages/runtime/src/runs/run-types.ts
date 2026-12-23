@@ -1,4 +1,9 @@
-import type { Actor, Event, WorkflowId } from "@wordhub/contracts";
+import type {
+  Actor,
+  ChatAttachment,
+  Event,
+  WorkflowId,
+} from "@wordhub/contracts";
 import type { WordHubStore } from "@wordhub/store";
 import type {
   AgentMessage,
@@ -32,6 +37,7 @@ export type RunRequest = {
   dependencies?: string[];
   internal?: boolean;
   nodeId?: string;
+  attachments?: ChatAttachment[];
 };
 
 export type RunContext = {
@@ -106,6 +112,7 @@ export type RunLoopDeps = {
     request: RunRequest,
     store: WordHubStore,
     definition: AgentDefinition,
+    options?: { supportsImages?: boolean },
   ) => Promise<{ messages: AgentMessage[] }>;
   createAgentTools: (
     request: RunRequest,

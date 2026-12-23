@@ -105,7 +105,114 @@ describe("M4.2固定上下文", () => {
     store.close();
   });
 
-  it("总预算不足时按层预算裁剪，后续层和实际消息保持一致", () => {
+  it("附件注入到本轮最后一条用户消息并记入上下文清单", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-context-att-"));
+    const projectPath = path.join(root, "project");
+    const dir = path.join(
+      projectPath,
+      ".wordhub",
+      "attachments",
+      "att_txt_ctx",
+    );
+    await mkdir(dir, { recursive: true });
+    const bytes = Buffer.from("图片说明文字：构型 A 的能隙为 2.1 eV。", "utf8");
+    await writeFile(path.join(dir, "note.txt"), bytes);
+    const store = new WordHubStore(path.join(root, "store"));
+    const project = store.createProject({
+      id: "project_context_attachment",
+      name: "测试",
+      folderPath: projectPath,
+    });
+    const built = await projectContext({
+      store,
+      projectId: project.id,
+      sessionId: "session_context",
+      projectPath,
+      runId: "run_context",
+      prompt: "请阅读附件",
+      agent: {
+        ...agent,
+        name: "observer",
+        tools: [],
+        write: "none",
+        memoryScopes: { read: ["outline"], write: [] },
+      },
+      attachments: [
+        {
+          id: "att_txt_ctx",
+          kind: "file",
+          name: "note.txt",
+          mime: "text/plain",
+          size: bytes.length,
+          path: ".wordhub/attachments/att_txt_ctx/note.txt",
+        },
+      ],
+    });
+    const message = built.messages.at(-1);
+    expect(message?.role).toBe("user");
+    if (message?.role === "user") {
+      expect(typeof message.content).toBe("string");
+      expect(String(message.content)).toContain("请阅读附件");
+      expect(String(message.content)).toContain("构型 A 的能隙为 2.1 eV。");
+      expect(String(message.content)).toContain("【本条消息的用户附件】");
+    }
+    expect(built.manifest.at(-1)).toMatchObject({
+      id: "user-attachments",
+      kind: "custom",
+      sourcePath: "note.txt",
+    });
+    expect(built.manifest.at(-1)?.text).toContain("构型 A 的能隙");
+    expect(built.estimatedTokens).toBeGreaterThan(0);
+    store.close();
+  });
+
+  it("总预算不足时保护完整当前指令并按层预算裁剪", () => {
+    const prompt = "丙".repeat(8);
+    const result = new ContextBuilder(12).build(
+      [
+        {
+          id: "outline",
+          kind: "outline",
+          text: "甲".repeat(100),
+          tokenBudget: 3,
+        },
+        { id: "style", kind: "bible", text: "乙".repeat(100), tokenBudget: 3 },
+        {
+          id: "notes",
+          kind: "custom",
+          text: "丁".repeat(100),
+          tokenBudget: 5,
+        },
+      ],
+      prompt,
+    );
+    expect(result.manifest.map((layer) => layer.estimatedTokens)).toEqual([
+      3, 3, 2,
+    ]);
+    expect(result.manifest.map((layer) => layer.truncated)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(result.manifest[0]?.text).toBe("甲".repeat(6));
+    expect(result.manifest[1]?.text).toBe("乙".repeat(6));
+    expect(result.manifest[2]?.text).toBe("丁".repeat(4));
+    expect(result.estimatedTokens).toBe(12);
+    expect(result.messages).toHaveLength(2);
+    if (result.messages[0]?.role === "user") {
+      expect(result.messages[0].content).toContain("【outline:outline】");
+      expect(result.messages[0].content).toContain("甲".repeat(6));
+      expect(result.messages[0].content).toContain("乙".repeat(6));
+      expect(result.messages[0].content).toContain("丁".repeat(4));
+      expect(result.messages[0].content).not.toContain("丁".repeat(5));
+    }
+    const userMessage = result.messages[1];
+    expect(userMessage?.role).toBe("user");
+    if (userMessage?.role === "user") expect(userMessage.content).toBe(prompt);
+  });
+
+  it("剩余预算耗尽时不输出空层标题且当前指令保持完整", () => {
+    const prompt = "丙".repeat(20);
     const result = new ContextBuilder(12).build(
       [
         {
@@ -116,15 +223,65 @@ describe("M4.2固定上下文", () => {
         },
         { id: "style", kind: "bible", text: "乙".repeat(100), tokenBudget: 3 },
       ],
-      "丙".repeat(100),
+      prompt,
     );
-    expect(result.manifest[0]?.estimatedTokens).toBe(3);
-    expect(result.manifest[1]?.estimatedTokens).toBe(3);
-    expect(result.messages[0]?.role).toBe("user");
+    expect(result.manifest[0]).toMatchObject({
+      text: "甲".repeat(4),
+      estimatedTokens: 2,
+      truncated: true,
+    });
+    expect(result.manifest[1]).toMatchObject({
+      text: "",
+      estimatedTokens: 0,
+      truncated: true,
+    });
+    expect(result.estimatedTokens).toBe(12);
+    expect(result.messages).toHaveLength(2);
     if (result.messages[0]?.role === "user") {
-      expect(result.messages[0].content).toContain("甲".repeat(6));
-      expect(result.messages[0].content).toContain("乙".repeat(6));
+      expect(result.messages[0].content).toContain("【outline:outline】");
+      expect(result.messages[0].content).not.toContain("【bible:style】");
+      expect(result.messages[0].content).not.toContain("乙");
     }
+    const userMessage = result.messages[1];
+    expect(userMessage?.role).toBe("user");
+    if (userMessage?.role === "user") expect(userMessage.content).toBe(prompt);
+
+    const noContext = new ContextBuilder(2).build(
+      [{ id: "style", kind: "bible", text: "乙".repeat(10) }],
+      "丙".repeat(4),
+    );
+    expect(noContext.manifest[0]).toMatchObject({
+      text: "",
+      estimatedTokens: 0,
+      truncated: true,
+    });
+    expect(noContext.messages).toHaveLength(1);
+    expect(noContext.messages[0]?.content).toBe("丙".repeat(4));
+  });
+
+  it("当前指令超过总上限时明确报错且不建议更换模型", () => {
+    let message = "";
+    try {
+      new ContextBuilder(12).build(
+        [
+          {
+            id: "outline",
+            kind: "outline",
+            text: "甲".repeat(100),
+            tokenBudget: 3,
+          },
+        ],
+        "丙".repeat(100),
+      );
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain("当前输入约需 50 token");
+    expect(message).toContain("超过单次上下文可用预算（固定上限 12 token）");
+    expect(message).toContain("缩短当前指令");
+    expect(message).not.toContain("模型");
+    expect(message).not.toContain("换用");
+    expect(message).not.toContain("更大");
   });
 
   it("人物档案按本章大纲筛选，同时保留主角段落", () => {
@@ -215,4 +372,162 @@ describe("M4.2固定上下文", () => {
     expect(tail).toMatch(/^第\d+句：/u);
     expect(tail.endsWith("推进。")).toBe(true);
   });
+});
+
+describe("历史、附件与项目资料的预算分配", () => {
+  const setup = async (bibleChars: number) => {
+    const root = await mkdtemp(
+      path.join(os.tmpdir(), "wordhub-context-share-"),
+    );
+    const projectPath = path.join(root, "project");
+    const bible = path.join(projectPath, ".wordhub", "bible");
+    await mkdir(bible, { recursive: true });
+    for (const name of ["outline", "setting", "terminology", "style"])
+      await writeFile(path.join(bible, `${name}.md`), "资".repeat(bibleChars));
+    const store = new WordHubStore(path.join(root, "store"));
+    const project = store.createProject({
+      id: "project_share",
+      name: "测试",
+      folderPath: projectPath,
+    });
+    const session = store.createSession({
+      projectId: project.id,
+      title: "会话",
+    });
+    const addTurn = (runId: string, user: string, answer: string) => {
+      const base = {
+        schemaVersion: 1 as const,
+        projectId: project.id,
+        sessionId: session.id,
+        runId,
+        occurredAt: new Date().toISOString(),
+      };
+      store.appendEvent({
+        ...base,
+        type: "chat.user_message",
+        actor: { type: "user", id: "user" },
+        payload: { text: user },
+      });
+      store.appendEvent({
+        ...base,
+        type: "run.finished",
+        actor: { type: "agent", id: "writer" },
+        payload: { ok: true, text: answer },
+      });
+    };
+    const attach = async (index: number, text: string) => {
+      const id = `att_share_${index}`;
+      const name = `资料${index}.txt`;
+      const dir = path.join(projectPath, ".wordhub", "attachments", id);
+      await mkdir(dir, { recursive: true });
+      const bytes = Buffer.from(text, "utf8");
+      await writeFile(path.join(dir, name), bytes);
+      return {
+        id,
+        kind: "file" as const,
+        name,
+        mime: "text/plain",
+        size: bytes.length,
+        path: `.wordhub/attachments/${id}/${name}`,
+      };
+    };
+    const build = (
+      prompt: string,
+      attachments?: Awaited<ReturnType<typeof attach>>[],
+    ) =>
+      projectContext({
+        store,
+        projectId: project.id,
+        sessionId: session.id,
+        projectPath,
+        runId: "run_now",
+        prompt,
+        agent,
+        projectKind: "academic",
+        attachments,
+      });
+    return { store, addTurn, attach, build };
+  };
+  const layerTokens = (built: Awaited<ReturnType<typeof projectContext>>) =>
+    built.manifest
+      .filter((item) => item.id !== "session-history")
+      .reduce((sum, item) => sum + item.estimatedTokens, 0);
+
+  it("资料层占满剩余预算时仍带入最近一轮，资料让出历史实际占用的部分", async () => {
+    const { store, addTurn, build } = await setup(20_000);
+    // 指令约 7,000 token，剩余 5,000，少于资料各层上限之和。
+    const prompt = "令".repeat(14_000);
+    const before = await build(prompt);
+    expect(before.manifest.some((item) => item.id === "session-history")).toBe(
+      false,
+    );
+    expect(layerTokens(before)).toBe(5000);
+
+    addTurn("run_short", "请列几种改法", "改".repeat(2500));
+    const whole = await build(prompt);
+    const history = whole.manifest.find(
+      (item) => item.id === "session-history",
+    );
+    expect(history).toMatchObject({
+      includedTurns: 1,
+      omittedTurns: 0,
+      tokenBudget: 1666,
+    });
+    expect(history).not.toHaveProperty("excerptedTurns");
+    expect(history).not.toHaveProperty("truncated");
+    expect(history?.text).toContain("改".repeat(2500));
+    expect(layerTokens(whole)).toBe(5000 - history!.estimatedTokens);
+    expect(whole.estimatedTokens).toBe(12_000);
+
+    addTurn("run_long", "再详细些", "细".repeat(20_000));
+    const excerpted = await build(prompt);
+    expect(
+      excerpted.manifest.find((item) => item.id === "session-history"),
+    ).toMatchObject({
+      includedTurns: 1,
+      omittedTurns: 1,
+      excerptedTurns: 1,
+      truncated: true,
+      tokenBudget: 1666,
+    });
+    expect(excerpted.estimatedTokens).toBeLessThanOrEqual(12_000);
+    store.close();
+  });
+
+  it("资料较少时最近一轮 7,000 字答复完整带入，资料不受影响", async () => {
+    const { store, addTurn, build } = await setup(200);
+    const before = await build("按第二种改");
+    addTurn("run_long", "请列几种改法", "改".repeat(7000));
+    const built = await build("按第二种改");
+    const history = built.manifest.find(
+      (item) => item.id === "session-history",
+    );
+    expect(history?.tokenBudget).toBe(6000);
+    expect(history?.text).toContain("改".repeat(7000));
+    expect(layerTokens(built)).toBe(layerTokens(before));
+    store.close();
+  });
+
+  it.each([2, 8])(
+    "%i 个 30,000 字附件可以发送，每个都有内容，并为历史留出空间",
+    async (count) => {
+      const { store, addTurn, attach, build } = await setup(20_000);
+      addTurn("run_long", "请列几种改法", "改".repeat(7000));
+      const marks = [..."甲乙丙丁戊己庚辛"].slice(0, count);
+      const attachments = await Promise.all(
+        marks.map((mark, index) => attach(index, mark.repeat(30_000))),
+      );
+      const built = await build("请对照这些附件", attachments);
+      const content = String(
+        (built.messages.at(-1) as { content: unknown }).content,
+      );
+      for (const mark of marks) expect(content).toContain(mark.repeat(1000));
+      expect(content.match(/已截断，全文 30000 字/gu)).toHaveLength(count);
+      expect(built.estimatedTokens).toBeLessThanOrEqual(12_000);
+      expect(
+        built.manifest.find((item) => item.id === "session-history"),
+      ).toMatchObject({ includedTurns: 1, excerptedTurns: 1 });
+      store.close();
+    },
+  );
 });

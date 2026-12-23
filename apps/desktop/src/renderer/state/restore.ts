@@ -1,4 +1,6 @@
+import { sanitizeChatAttachments } from "@wordhub/contracts";
 import { taskLabel, toolLabel } from "../lib/agents";
+import { readContextManifest } from "./contextManifest";
 import type { ChatItem } from "./types";
 
 /** 把存储投影出来的聊天条目恢复成界面状态；格式不认识的条目直接丢弃。 */
@@ -7,15 +9,19 @@ export function restoreItems(raw: unknown): ChatItem[] {
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const value = item as Record<string, unknown>;
-    if (value.kind === "user" && typeof value.text === "string")
+    if (value.kind === "user" && typeof value.text === "string") {
+      const attachments = sanitizeChatAttachments(value.attachments);
+      if (!value.text && attachments.length === 0) return [];
       return [
         {
           kind: "user",
           id: String(value.id),
           at: Number(value.at),
           text: value.text,
+          ...(attachments.length ? { attachments } : {}),
         } satisfies ChatItem,
       ];
+    }
     if (value.kind === "approval" && typeof value.title === "string")
       return [
         {
@@ -242,32 +248,7 @@ export function restoreItems(raw: unknown): ChatItem[] {
                     : undefined,
               }
             : undefined,
-        context: Array.isArray(value.context)
-          ? value.context.flatMap((entry) => {
-              if (!entry || typeof entry !== "object") return [];
-              const context = entry as Record<string, unknown>;
-              if (
-                typeof context.id !== "string" ||
-                typeof context.kind !== "string"
-              )
-                return [];
-              return [
-                {
-                  id: context.id,
-                  kind: context.kind,
-                  sourcePath:
-                    typeof context.sourcePath === "string"
-                      ? context.sourcePath
-                      : undefined,
-                  estimatedTokens: Number(context.estimatedTokens ?? 0),
-                  tokenBudget:
-                    typeof context.tokenBudget === "number"
-                      ? context.tokenBudget
-                      : undefined,
-                },
-              ];
-            })
-          : undefined,
+        context: readContextManifest(value.context),
       } as ChatItem,
     ];
   });

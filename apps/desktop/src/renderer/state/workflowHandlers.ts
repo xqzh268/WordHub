@@ -13,7 +13,7 @@ export function handleWorkflow(
   switch (message.type) {
     case "workflow.started":
       if (runId) set({ activeRunId: runId });
-      patchItems(get().activeSessionId, (items) => [
+      patchItems((items) => [
         // 发送时放的“正在构思”占位气泡属于父运行；工作流由各节点任务承担，不再需要它。
         ...items.filter(
           (item) =>
@@ -35,7 +35,7 @@ export function handleWorkflow(
       break;
     case "workflow.finished":
       if (runId && get().activeRunId === runId) set({ activeRunId: null });
-      patchItems(get().activeSessionId, (items) => [
+      patchItems((items) => [
         ...items,
         {
           kind: "notice",
@@ -47,7 +47,7 @@ export function handleWorkflow(
       break;
     case "workflow.failed":
       if (runId && get().activeRunId === runId) set({ activeRunId: null });
-      patchItems(get().activeSessionId, (items) => [
+      patchItems((items) => [
         ...items,
         {
           kind: "notice",
@@ -79,7 +79,7 @@ export function handleWorkflow(
               : message.type === "task.started"
                 ? "running"
                 : "ready";
-      patchItems(get().activeSessionId, (items) => {
+      patchItems((items) => {
         const existing = items.find(
           (item): item is Extract<ChatItem, { kind: "task" }> =>
             item.kind === "task" && item.taskId === taskId,

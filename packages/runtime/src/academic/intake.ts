@@ -2,6 +2,7 @@ import type { Api, Model, Models } from "@earendil-works/pi-ai";
 import { academicScenarioById, type AcademicScenario } from "@wordhub/academic";
 import type { Event } from "@wordhub/contracts";
 import { ControlledFileWriter, WordHubStore } from "@wordhub/store";
+import { attachmentEventPayload } from "../attachments.js";
 import {
   budgetForRun,
   budgetedStream,
@@ -733,7 +734,10 @@ export function createAcademicIntakeService(deps: {
       store,
       request,
       "chat.user_message",
-      { text: state.sourcePrompt },
+      {
+        text: state.sourcePrompt,
+        ...attachmentEventPayload(request.attachments),
+      },
       `prompt:${request.runId}`,
     );
     appendIntake(deps.append, store, request, "run.started", {

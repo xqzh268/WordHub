@@ -7,9 +7,7 @@ type AgentItem = Extract<ChatItem, { kind: "agent" }>;
 export type Ctx = {
   set: (partial: Partial<State> | ((state: State) => Partial<State>)) => void;
   get: () => State;
-  patchItems: (
-    sessionId: string,
-    update: (items: ChatItem[]) => ChatItem[],
-  ) => void;
+  sessionId: string;
+  patchItems: (update: (items: ChatItem[]) => ChatItem[]) => void;
   patchRun: (runId: string, update: (item: AgentItem) => AgentItem) => void;
 };

@@ -1,18 +1,18 @@
 import type { Ctx } from "./context";
+import { readContextManifest } from "./contextManifest";
 import type { RunMessage } from "./messages";
 import { toolLabel } from "../lib/agents";
 import { uid } from "./util";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
 export function handleRun(
-  { set, get, patchItems, patchRun }: Ctx,
+  { set, get, sessionId, patchItems, patchRun }: Ctx,
   message: RunMessage,
 ): boolean {
   const runId = message.runId;
   switch (message.type) {
     case "run.started":
       if (runId) {
-        const sessionId = get().activeSessionId;
         const exists = get().sessions.some(
           (session) =>
             session.id === sessionId &&
@@ -21,7 +21,7 @@ export function handleRun(
             ),
         );
         if (!exists)
-          patchItems(sessionId, (items) => [
+          patchItems((items) => [
             ...items,
             {
               kind: "agent",
@@ -45,7 +45,10 @@ export function handleRun(
       break;
     case "context.injected":
       if (runId && message.manifest)
-        patchRun(runId, (item) => ({ ...item, context: message.manifest }));
+        patchRun(runId, (item) => ({
+          ...item,
+          context: readContextManifest(message.manifest),
+        }));
       break;
     case "run.text":
       if (runId && message.delta)
@@ -147,7 +150,7 @@ export function handleRun(
       }
       break;
     case "permission.denied":
-      patchItems(get().activeSessionId, (items) => [
+      patchItems((items) => [
         ...items,
         {
           kind: "notice",

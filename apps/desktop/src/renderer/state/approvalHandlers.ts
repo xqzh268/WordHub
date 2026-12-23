@@ -5,14 +5,14 @@ import { uid } from "./util";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
 export function handleApproval(
-  { get, patchItems }: Ctx,
+  { patchItems }: Ctx,
   message: RunMessage,
 ): boolean {
   const runId = message.runId;
   switch (message.type) {
     case "approval.requested":
       if (runId)
-        patchItems(get().activeSessionId, (items) => [
+        patchItems((items) => [
           ...items,
           {
             kind: "approval",
@@ -57,7 +57,7 @@ export function handleApproval(
       break;
     case "escalation.created":
       if (runId)
-        patchItems(get().activeSessionId, (items) => [
+        patchItems((items) => [
           ...items,
           {
             kind: "approval",
@@ -76,7 +76,7 @@ export function handleApproval(
     case "approval.granted":
     case "approval.rejected":
       if (runId)
-        patchItems(get().activeSessionId, (items) =>
+        patchItems((items) =>
           items.map((item) =>
             item.kind === "approval" && item.runId === runId
               ? {
@@ -90,7 +90,7 @@ export function handleApproval(
       break;
     case "approval.expired":
       if (runId)
-        patchItems(get().activeSessionId, (items) =>
+        patchItems((items) =>
           items.map((item) =>
             item.kind === "approval" && item.runId === runId
               ? { ...item, resolved: "已过期，可重新发起" }
@@ -99,7 +99,7 @@ export function handleApproval(
         );
       break;
     case "escalation.resolved":
-      patchItems(get().activeSessionId, (items) =>
+      patchItems((items) =>
         items.map((item) =>
           item.kind === "approval" &&
           item.threadId === message.threadId &&
@@ -118,7 +118,7 @@ export function handleApproval(
     case "challenge.raise":
       if (message.threadId) {
         const threadId = message.threadId;
-        patchItems(get().activeSessionId, (items) => {
+        patchItems((items) => {
           const existing = items.find(
             (item): item is Extract<ChatItem, { kind: "thread" }> =>
               item.kind === "thread" && item.id === threadId,
@@ -171,7 +171,7 @@ export function handleApproval(
       break;
     case "challenge.reply":
       if (message.threadId)
-        patchItems(get().activeSessionId, (items) =>
+        patchItems((items) =>
           items.map((item) =>
             item.kind === "thread" && item.id === message.threadId
               ? {

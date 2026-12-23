@@ -1,18 +1,19 @@
 import { create } from "zustand";
-import type {
-  AcademicConfigPatchPayload,
-  AcademicConfigPayload,
-  AliasLink,
-  AppEvent,
-  AppUpdateState,
-  ChapterInfo,
-  ChapterSummary,
-  CommandResults,
-  KnowledgeEntry,
-  NovelFact,
-  ProjectKind,
-  ThemePreference,
-  WorkspaceSnapshot,
+import {
+  type AcademicConfigPatchPayload,
+  type AcademicConfigPayload,
+  type AliasLink,
+  type AppEvent,
+  type AppUpdateState,
+  type ChapterInfo,
+  type ChapterSummary,
+  CHAT_ATTACHMENT_LIMITS,
+  type CommandResults,
+  type KnowledgeEntry,
+  type NovelFact,
+  type ProjectKind,
+  type ThemePreference,
+  type WorkspaceSnapshot,
 } from "@wordhub/contracts";
 import {
   DEFAULT_MANUSCRIPT_DIR,
@@ -29,6 +30,8 @@ import {
   setActiveProjectKind,
 } from "../lib/agents";
 import { DEMO_CHAPTER, DEMO_PROJECT, demoSessions } from "../lib/demo";
+import { prepareAttachmentFile } from "../lib/attachments";
+import { cleanIpcError } from "../lib/errors";
 import { handleApproval } from "./approvalHandlers";
 import { handleIntake } from "./intakeHandlers";
 import { PREFS_KEY, type Prefs, type ReadingFont, loadPrefs } from "./prefs";
@@ -45,7 +48,14 @@ import {
   pickActiveChapter,
 } from "./chapters";
 export { resolveTheme, type ReadingFont } from "./prefs";
-import type { ChatItem, PaperTab, Session, View, WorkerState } from "./types";
+import type {
+  ChatItem,
+  PaperTab,
+  RenderableAttachment,
+  Session,
+  View,
+  WorkerState,
+} from "./types";
 
 export type SettingsTab = "models" | "writing" | "appearance";
 
@@ -132,6 +142,14 @@ export type State = Prefs & {
   knowledge: KnowledgeEntry[];
   activeRunId: string | null;
   composer: string;
+  /** 待发送的附件（已落盘到项目 .wordhub/attachments）。 */
+  composerAttachments: RenderableAttachment[];
+  composerUploading: boolean;
+  composerError?: string;
+  /** 各 Agent 当前分配的模型（provider/id），来自 settings.models。 */
+  agentModelKeys: Record<string, string>;
+  /** 已登记模型是否支持图片输入；未知能力不出现在表中。 */
+  modelImageSupport: Record<string, boolean>;
 
   setTheme(theme: ThemePreference): void;
   setReading(reading: ReadingFont): void;
@@ -153,6 +171,9 @@ export type State = Prefs & {
   syncChapters(preferred?: string): Promise<void>;
   watchChapters(): Promise<void>;
   setComposer(text: string): void;
+  addComposerAttachments(files: FileList | File[]): Promise<void>;
+  removeComposerAttachment(id: string): Promise<void>;
+  clearComposerError(): void;
   mention(agentName: string): void;
   /** 模型配置有变化（设置页或侧栏切换）后递增，侧栏据此重新读取 */
   modelsVersion: number;
@@ -166,7 +187,7 @@ export type State = Prefs & {
   setPaperEditing(editing: boolean): void;
   bumpModels(): void;
   newSession(): Promise<void>;
-  selectSession(id: string): void;
+  selectSession(id: string): Promise<void>;
   openProject(
     target: { kind: ProjectKind } | { projectId: string },
   ): Promise<boolean>;
@@ -242,6 +263,17 @@ export const useWorkbench = create<State>((set, get) => {
       try {
         const data = await window.wordhub.invoke("settings.models", undefined);
         get().setCustomAgents(customAgentsFromModels(data.agents));
+        const agentModelKeys: Record<string, string> = {};
+        for (const agent of data.agents)
+          agentModelKeys[agent.id] =
+            `${agent.model.provider}/${agent.model.id}`;
+        const modelImageSupport: Record<string, boolean> = {};
+        for (const provider of data.providers)
+          for (const model of provider.models)
+            if (typeof model.supportsImages === "boolean")
+              modelImageSupport[`${provider.id}/${model.id}`] =
+                model.supportsImages;
+        set({ agentModelKeys, modelImageSupport });
         get().bumpModels();
       } catch {
         // 读取失败时保持现有登记
@@ -260,6 +292,11 @@ export const useWorkbench = create<State>((set, get) => {
     knowledge: [],
     activeRunId: null,
     composer: "",
+    composerAttachments: [],
+    composerUploading: false,
+    composerError: undefined,
+    agentModelKeys: {},
+    modelImageSupport: {},
 
     setTheme(theme) {
       set({ theme });
@@ -458,6 +495,115 @@ export const useWorkbench = create<State>((set, get) => {
       await get().syncChapters();
     },
     setComposer: (composer) => set({ composer }),
+    clearComposerError: () => set({ composerError: undefined }),
+
+    async addComposerAttachments(files) {
+      const incoming = Array.from(files);
+      if (!incoming.length) return;
+      const projectId = get().project.id;
+      if (get().demo) {
+        set({ composerError: "演示模式不支持添加附件" });
+        return;
+      }
+      if (!projectId || !window.wordhub) {
+        set({ composerError: "请先链接项目文件夹后再添加图片或文件" });
+        return;
+      }
+      if (get().composerUploading) return;
+      const slots =
+        CHAT_ATTACHMENT_LIMITS.maxCount - get().composerAttachments.length;
+      if (slots <= 0) {
+        set({
+          composerError: `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件`,
+        });
+        return;
+      }
+      const batch = incoming.slice(0, slots);
+      const errors: string[] = [];
+      if (incoming.length > batch.length)
+        errors.push(
+          `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件，已忽略其余 ${incoming.length - batch.length} 个文件`,
+        );
+      set({ composerUploading: true, composerError: undefined });
+      try {
+        for (const file of batch) {
+          if (get().project.id !== projectId) break;
+          try {
+            const prepared = await prepareAttachmentFile(file);
+            const saved = await window.wordhub.invoke("chat.saveAttachment", {
+              projectId,
+              name: prepared.name,
+              mime: prepared.mime,
+              dataBase64: prepared.dataBase64,
+            });
+            if (get().project.id !== projectId) {
+              void window.wordhub
+                .invoke("chat.removeAttachment", {
+                  projectId,
+                  path: saved.path,
+                })
+                .catch(() => undefined);
+              break;
+            }
+            if (
+              get().composerAttachments.length >=
+              CHAT_ATTACHMENT_LIMITS.maxCount
+            ) {
+              void window.wordhub
+                .invoke("chat.removeAttachment", {
+                  projectId,
+                  path: saved.path,
+                })
+                .catch(() => undefined);
+              errors.push(
+                `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件`,
+              );
+              continue;
+            }
+            const item: RenderableAttachment =
+              saved.kind === "image"
+                ? {
+                    ...saved,
+                    dataUrl: `data:${saved.mime};base64,${prepared.dataBase64}`,
+                  }
+                : saved;
+            set((state) => ({
+              composerAttachments: [...state.composerAttachments, item],
+            }));
+          } catch (error) {
+            errors.push(cleanIpcError(error));
+          }
+        }
+      } finally {
+        set({
+          composerUploading: false,
+          composerError: errors.length ? errors.join("；") : undefined,
+        });
+      }
+    },
+
+    async removeComposerAttachment(id) {
+      const state = get();
+      const target = state.composerAttachments.find(
+        (attachment) => attachment.id === id,
+      );
+      if (!target) return;
+      set({
+        composerAttachments: state.composerAttachments.filter(
+          (attachment) => attachment.id !== id,
+        ),
+      });
+      const projectId = state.project.id;
+      if (!projectId || !window.wordhub) return;
+      try {
+        await window.wordhub.invoke("chat.removeAttachment", {
+          projectId,
+          path: target.path,
+        });
+      } catch {
+        // 附件文件已被移除时忽略
+      }
+    },
 
     mention(agentName) {
       const text = get().composer.replace(/^@\S*\s*/, "");
@@ -481,7 +627,36 @@ export const useWorkbench = create<State>((set, get) => {
         view: "workspace",
       }));
     },
-    selectSession: (id) => set({ activeSessionId: id, view: "workspace" }),
+    async selectSession(id) {
+      const { project, sessions } = get();
+      const session = sessions.find((entry) => entry.id === id);
+      if (!session) return;
+      set({ activeSessionId: id, view: "workspace" });
+      if (!session.history || session.history.status === "loading") return;
+      const loading = { status: "loading" } as const;
+      const update = (expected: Session["history"], patch: Partial<Session>) =>
+        set((state) => ({
+          sessions: state.sessions.map((entry) =>
+            entry.id === id && entry.history === expected
+              ? { ...entry, ...patch }
+              : entry,
+          ),
+        }));
+      update(session.history, { history: loading });
+      try {
+        if (!project.id || !window.wordhub) throw new Error("项目尚未连接");
+        const chat = await window.wordhub.invoke("chat.list", {
+          projectId: project.id,
+          sessionId: id,
+        });
+        update(loading, {
+          history: undefined,
+          items: restoreItems(chat.items),
+        });
+      } catch {
+        update(loading, { history: { status: "failed" } });
+      }
+    },
 
     async openProject(target) {
       const result =
@@ -524,6 +699,10 @@ export const useWorkbench = create<State>((set, get) => {
           sessions: (sessions?.sessions ?? []).map((session) => ({
             id: session.id,
             title: session.title,
+            history:
+              session.id === result.sessionId
+                ? undefined
+                : { status: "unloaded" },
             items:
               session.id === result.sessionId ? restoreItems(chat?.items) : [],
           })),
@@ -544,12 +723,22 @@ export const useWorkbench = create<State>((set, get) => {
           knowledge: [],
           customAgents: [],
           activeRunId: null,
+          composerAttachments: [],
+          composerUploading: false,
+          composerError: undefined,
         });
         void get().watchChapters();
         void get().refreshFacts();
         void get().refreshAgents();
       } else {
-        set({ project, academicConfig: null, customAgents: [] });
+        set({
+          project,
+          academicConfig: null,
+          customAgents: [],
+          composerAttachments: [],
+          composerUploading: false,
+          composerError: undefined,
+        });
         void get().refreshAcademicConfig();
         void get().refreshAgents();
       }
@@ -563,7 +752,14 @@ export const useWorkbench = create<State>((set, get) => {
     async send(text) {
       const trimmed = text.trim();
       const state = get();
-      if (!trimmed || state.activeRunId) return;
+      const pending = state.composerAttachments;
+      if (
+        (!trimmed && pending.length === 0) ||
+        state.activeRunId ||
+        state.composerUploading ||
+        state.sessions.find((s) => s.id === state.activeSessionId)?.history
+      )
+        return;
       // 开头的 @名字 不认识：可能是刚手写/外部新增了 AGENT.md，先刷新一次再路由
       const mention = /^@(\S+)/u.exec(trimmed)?.[1];
       if (mention && !agentByName(mention)) await get().refreshAgents();
@@ -572,7 +768,13 @@ export const useWorkbench = create<State>((set, get) => {
       const now = Date.now();
       patchItems(state.activeSessionId, (items) => [
         ...items,
-        { kind: "user", id: uid("u"), at: now, text: trimmed },
+        {
+          kind: "user",
+          id: uid("u"),
+          at: now,
+          text: trimmed,
+          ...(pending.length ? { attachments: pending } : {}),
+        },
         {
           kind: "agent",
           id: uid("a"),
@@ -584,17 +786,42 @@ export const useWorkbench = create<State>((set, get) => {
           runId,
         },
       ]);
-      set({ composer: "", activeRunId: runId });
+      set({
+        composer: "",
+        composerAttachments: [],
+        composerError: undefined,
+        activeRunId: runId,
+      });
       // 提到“第三章”就把纸面切到那一章
-      const mentioned = chapterFromPrompt(trimmed, state.chapters);
+      const mentioned = trimmed
+        ? chapterFromPrompt(trimmed, state.chapters)
+        : undefined;
       if (mentioned && mentioned !== state.activeChapter)
         void get().selectChapter(mentioned);
       if (!window.wordhub) return;
+      const fallbackPrompt = "请查看并处理这条消息中的附件。";
+      const prompt =
+        body ||
+        (pending.length
+          ? trimmed
+            ? `${trimmed}\n${fallbackPrompt}`
+            : fallbackPrompt
+          : trimmed);
+      const runAttachments = pending.map(
+        ({ id, kind, name, mime, size, path }) => ({
+          id,
+          kind,
+          name,
+          mime,
+          size,
+          path,
+        }),
+      );
       try {
         const [estimate, budget] = await Promise.all([
           window.wordhub
             .invoke("run.estimate", {
-              prompt: body || trimmed,
+              prompt,
               rawPrompt: trimmed,
               agentId: agent.id,
               projectPath: state.project.folder ?? undefined,
@@ -620,10 +847,11 @@ export const useWorkbench = create<State>((set, get) => {
           ]);
         await window.wordhub.invoke("run.start", {
           runId,
-          prompt: body || trimmed,
+          prompt,
           rawPrompt: trimmed,
           agentId: agent.id,
           mentions: trimmed.startsWith("@") ? [agent.id] : [],
+          ...(runAttachments.length ? { attachments: runAttachments } : {}),
           projectPath: state.project.folder ?? undefined,
           projectId: state.project.id,
           sessionId: state.activeSessionId,
@@ -634,7 +862,12 @@ export const useWorkbench = create<State>((set, get) => {
           status: "error",
           error: error instanceof Error ? error.message : String(error),
         }));
-        set({ activeRunId: null });
+        set((current) => ({
+          activeRunId: null,
+          ...(pending.length && current.composerAttachments.length === 0
+            ? { composerAttachments: pending }
+            : {}),
+        }));
       }
     },
 
@@ -803,6 +1036,10 @@ export const useWorkbench = create<State>((set, get) => {
                 sessions: sessions.sessions.map((session) => ({
                   id: session.id,
                   title: session.title,
+                  history:
+                    session.id === snapshot.activeSessionId
+                      ? undefined
+                      : { status: "unloaded" as const },
                   items:
                     session.id === snapshot.activeSessionId
                       ? restoreItems(chat.items)
@@ -855,7 +1092,25 @@ export const useWorkbench = create<State>((set, get) => {
       if (event.type !== "run.event") return;
       const message = event.payload as RunMessage;
       const runId = message.runId;
-      const ctx = { set, get, patchItems, patchRun };
+      // 早期 run.started 等兼容消息没有 sessionId，优先定位发送时的气泡。
+      const sessionId =
+        message.sessionId ??
+        (runId
+          ? get().sessions.find((session) =>
+              session.items.some(
+                (item) => item.kind === "agent" && item.runId === runId,
+              ),
+            )?.id
+          : undefined) ??
+        get().activeSessionId;
+      const ctx = {
+        set,
+        get,
+        sessionId,
+        patchItems: (update: (items: ChatItem[]) => ChatItem[]) =>
+          patchItems(sessionId, update),
+        patchRun,
+      };
       if (
         handleIntake(ctx, message) ||
         handleApproval(ctx, message) ||

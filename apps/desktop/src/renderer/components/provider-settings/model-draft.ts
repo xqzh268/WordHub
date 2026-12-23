@@ -12,6 +12,12 @@ const THINK_LEVELS = [
 type ThinkLevel = (typeof THINK_LEVELS)[number];
 /** none=不支持思考；auto=沿用Pi目录同名模型的档位，匹配不到则到high。 */
 export type ThinkSetting = "none" | "auto" | ThinkLevel;
+export type VisionSetting = "auto" | "yes" | "no";
+export const VISION_LABELS: Record<VisionSetting, string> = {
+  auto: "图片输入：自动",
+  yes: "支持图片输入",
+  no: "仅文本",
+};
 
 export type ModelRow = {
   id: string;
@@ -21,6 +27,7 @@ export type ModelRow = {
   input: string;
   output: string;
   think: ThinkSetting;
+  vision: VisionSetting;
 };
 export const EMPTY_ROW: ModelRow = {
   id: "",
@@ -30,6 +37,7 @@ export const EMPTY_ROW: ModelRow = {
   input: "",
   output: "",
   think: "none",
+  vision: "auto",
 };
 const isBlankRow = (row: ModelRow) => !row.id.trim() && !row.label.trim();
 
@@ -50,6 +58,7 @@ export function rowToInputModel(row: ModelRow): CustomInput["models"][number] {
     maxOutputTokens: optionalNumber(row.maxOutput),
     inputUsdPerMillion: optionalNumber(row.input),
     outputUsdPerMillion: optionalNumber(row.output),
+    ...(row.vision === "auto" ? {} : { supportsImages: row.vision === "yes" }),
   };
 }
 
@@ -72,6 +81,9 @@ export function catalogEntryToInput(
       ? { maxOutputTokens: model.maxOutputTokens }
       : {}),
     reasoning: model.supportsReasoning,
+    ...(model.supportsImages !== undefined
+      ? { supportsImages: model.supportsImages }
+      : {}),
     ...(model.supportsReasoning && levels.length
       ? { reasoningLevels: levels }
       : {}),
@@ -135,6 +147,12 @@ export function toRows(models: ProviderModelItem[]): ModelRow[] {
     think: !model.supportsReasoning
       ? "none"
       : highestLevel(model.supportedReasoning),
+    vision:
+      model.supportsImages === true
+        ? "yes"
+        : model.supportsImages === false
+          ? "no"
+          : "auto",
   }));
 }
 
@@ -176,6 +194,7 @@ function remoteRow(model: RemoteModel): ModelRow {
       : model.supportedReasoning
         ? highestLevel(model.supportedReasoning)
         : "auto",
+    vision: "auto",
   };
 }
 

@@ -1,9 +1,22 @@
-import { AlertTriangle, ChevronRight, RotateCcw } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  RotateCcw,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { agentById, agentByName } from "../../lib/agents";
+import {
+  formatAttachmentSize,
+  loadAttachmentPreview,
+} from "../../lib/attachments";
 import { useWorkbench } from "../../state/store";
-import type { ChatItem } from "../../state/types";
+import type { ChatItem, RenderableAttachment } from "../../state/types";
 import { Seal } from "../Seal";
+import { AttachmentPreviewModal } from "./AttachmentPreview";
+import { ContextPanel } from "./ContextPanel";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ToolRow } from "./ToolRow";
 
@@ -34,11 +47,78 @@ function Mentioned({ text }: { text: string }): ReactNode {
   );
 }
 
+function AttachmentImageThumb({
+  attachment,
+  projectId,
+  onOpen,
+}: {
+  attachment: RenderableAttachment;
+  projectId?: string;
+  onOpen: () => void;
+}) {
+  const [src, setSrc] = useState<string | undefined>(attachment.dataUrl);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setSrc(attachment.dataUrl);
+    setFailed(false);
+    if (attachment.dataUrl || !projectId || !window.wordhub) return;
+    let cancelled = false;
+    loadAttachmentPreview(projectId, attachment.path)
+      .then((data) => {
+        if (cancelled) return;
+        if (data.preview === "image" && data.dataUrl) setSrc(data.dataUrl);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attachment.dataUrl, attachment.path, projectId]);
+
+  return (
+    <button
+      type="button"
+      className="msg-attachment-image"
+      onClick={onOpen}
+      title={`预览 ${attachment.name}`}
+      aria-label={`预览图片 ${attachment.name}`}
+      data-testid="user-attachment-image"
+    >
+      {src ? (
+        <img src={src} alt={attachment.name} loading="lazy" />
+      ) : (
+        <span className="msg-attachment-image-fallback">
+          {failed ? (
+            <ImageIcon size={18} strokeWidth={1.4} />
+          ) : (
+            <Loader2 size={16} className="spin" />
+          )}
+          <span>{attachment.name}</span>
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function UserMessage({
   item,
 }: {
   item: Extract<ChatItem, { kind: "user" }>;
 }) {
+  const projectId = useWorkbench((state) => state.project.id);
+  const attachments = item.attachments ?? [];
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const hasText = item.text.trim().length > 0;
+  const imageAttachments = attachments
+    .map((attachment, index) => ({ attachment, index }))
+    .filter(({ attachment }) => attachment.kind === "image");
+  const fileAttachments = attachments
+    .map((attachment, index) => ({ attachment, index }))
+    .filter(({ attachment }) => attachment.kind !== "image");
+
   return (
     <>
       <Seal
@@ -53,7 +133,60 @@ export function UserMessage({
           <strong>你</strong>
           <time>{fmtTime(item.at)}</time>
         </header>
-        <p className="msg-text user-text">{Mentioned({ text: item.text })}</p>
+        {attachments.length > 0 && (
+          <div className="msg-attachments" data-testid="user-attachments">
+            {imageAttachments.length > 0 && (
+              <div className="msg-attachment-gallery">
+                {imageAttachments.map(({ attachment, index }) => (
+                  <AttachmentImageThumb
+                    key={attachment.id}
+                    attachment={attachment}
+                    projectId={projectId}
+                    onOpen={() => setPreviewIndex(index)}
+                  />
+                ))}
+              </div>
+            )}
+            {fileAttachments.length > 0 && (
+              <div className="msg-attachment-files">
+                {fileAttachments.map(({ attachment, index }) => (
+                  <button
+                    key={attachment.id}
+                    type="button"
+                    className="msg-attachment-file"
+                    onClick={() => setPreviewIndex(index)}
+                    title={`预览 ${attachment.name}`}
+                    aria-label={`预览文件 ${attachment.name}`}
+                    data-testid="user-attachment-file"
+                  >
+                    <span className="msg-attachment-file-icon">
+                      <FileText size={18} strokeWidth={1.6} />
+                    </span>
+                    <span className="msg-attachment-file-meta">
+                      <strong>{attachment.name}</strong>
+                      <small>
+                        {formatAttachmentSize(attachment.size)} ·{" "}
+                        {attachment.mime}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {hasText && (
+          <p className="msg-text user-text">{Mentioned({ text: item.text })}</p>
+        )}
+        {previewIndex !== null && attachments.length > 0 && (
+          <AttachmentPreviewModal
+            projectId={projectId ?? ""}
+            attachments={attachments}
+            index={Math.min(previewIndex, attachments.length - 1)}
+            onIndexChange={setPreviewIndex}
+            onClose={() => setPreviewIndex(null)}
+          />
+        )}
       </div>
     </>
   );
@@ -66,7 +199,6 @@ export function AgentMessage({ item }: { item: AgentItem }) {
   // 思考过程只在生成时自动展开；结束后折叠，用户点开后以用户的选择为准。
   const [reasoningToggle, setReasoningToggle] = useState<boolean | null>(null);
   const reasoningOpen = reasoningToggle ?? (thinking || streaming);
-  const [contextOpen, setContextOpen] = useState(false);
   const [undone, setUndone] = useState(false);
   const resumeRun = useWorkbench((s) => s.resumeRun);
 
@@ -141,38 +273,7 @@ export function AgentMessage({ item }: { item: AgentItem }) {
         )}
 
         {item.context && item.context.length > 0 && (
-          <div className="context-panel">
-            <button
-              className="reasoning-toggle"
-              onClick={() => setContextOpen((value) => !value)}
-              aria-expanded={contextOpen}
-            >
-              <span>查看上下文</span>
-              <span className="tag">{item.context.length}层</span>
-              <ChevronRight
-                size={13}
-                strokeWidth={1.5}
-                className={`tool-chev ${contextOpen ? "open" : ""}`}
-              />
-            </button>
-            {contextOpen && (
-              <ul className="context-list" role="list">
-                {item.context.map((layer) => (
-                  <li key={layer.id}>
-                    <span>{layer.kind}</span>
-                    <span className="mono">{layer.sourcePath ?? layer.id}</span>
-                    <small>
-                      {layer.estimatedTokens}
-                      {layer.tokenBudget !== undefined
-                        ? `/${layer.tokenBudget}`
-                        : ""}{" "}
-                      token
-                    </small>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <ContextPanel entries={item.context} />
         )}
 
         {item.edit && (

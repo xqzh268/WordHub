@@ -323,6 +323,44 @@ describe("WordHub M1 store", () => {
     );
   });
 
+  it("附件消息投影保留合法附件，支持仅附件消息并过滤非法项", () => {
+    const attachment = {
+      id: "att_x_1",
+      kind: "image" as const,
+      name: "图.png",
+      mime: "image/png",
+      size: 120,
+      path: ".wordhub/attachments/att_x_1/图.png",
+    };
+    const items = projectChat([
+      event("p1", "s1", 1, "chat.user_message", {
+        text: "",
+        attachments: [
+          attachment,
+          { ...attachment, path: "../escape.png" },
+          { ...attachment },
+        ],
+      }),
+      event("p1", "s1", 2, "chat.user_message", {
+        text: "带说明",
+        attachments: "bad",
+      }),
+      event("p1", "s1", 3, "chat.user_message", {
+        text: "",
+        attachments: [{ ...attachment, path: "../escape.png" }],
+      }),
+    ]);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      kind: "user",
+      text: "",
+      attachments: [attachment],
+    });
+    expect(items[1]).toMatchObject({ kind: "user", text: "带说明" });
+    const second = items[1];
+    expect(second?.kind === "user" ? second.attachments : null).toBeUndefined();
+  });
+
   it("编辑检查事件投影为可见提示", () => {
     const state = createChatProjectionState();
     applyChatEvent(
@@ -694,5 +732,137 @@ describe("WordHub M1 store", () => {
     expect(
       draft?.kind === "draft" && draft.documents.map((doc) => doc.title),
     ).toEqual(["大纲", "研究设定", "术语与符号表", "写作规范"]);
+  });
+
+  it("上下文清单投影保留可选元数据，忽略非法轮次并兼容旧事件", () => {
+    const modern = projectChat([
+      event("p1", "s1", 1, "context.injected", {
+        manifest: [
+          {
+            id: "setting",
+            kind: "bible",
+            sourcePath: ".wordhub/bible/setting.md",
+            estimatedTokens: 120,
+            tokenBudget: 400,
+            truncated: true,
+          },
+          {
+            id: "session-history",
+            kind: "recent",
+            estimatedTokens: 260,
+            tokenBudget: 3000,
+            includedTurns: 2,
+            omittedTurns: 1,
+            excerptedTurns: 1,
+            truncated: true,
+          },
+          {
+            id: "current-prompt",
+            kind: "custom",
+            estimatedTokens: 18,
+          },
+          {
+            id: "user-attachments",
+            kind: "custom",
+            estimatedTokens: 0,
+            includedTurns: -1,
+            omittedTurns: 1.5,
+            excerptedTurns: -1,
+            truncated: "yes",
+            text: "不应进入投影",
+          },
+          {
+            id: "bad",
+            kind: "bible",
+            estimatedTokens: 4,
+            includedTurns: 0,
+            omittedTurns: 0,
+          },
+          { kind: "bible", estimatedTokens: 1 },
+        ],
+        estimatedTokens: 398,
+      }),
+    ]);
+    const agent = modern.find((item) => item.kind === "agent");
+    expect(agent?.kind === "agent" && agent.context).toEqual([
+      {
+        id: "setting",
+        kind: "bible",
+        sourcePath: ".wordhub/bible/setting.md",
+        estimatedTokens: 120,
+        tokenBudget: 400,
+        truncated: true,
+      },
+      {
+        id: "session-history",
+        kind: "recent",
+        sourcePath: undefined,
+        estimatedTokens: 260,
+        tokenBudget: 3000,
+        truncated: true,
+        includedTurns: 2,
+        omittedTurns: 1,
+        excerptedTurns: 1,
+      },
+      {
+        id: "current-prompt",
+        kind: "custom",
+        sourcePath: undefined,
+        estimatedTokens: 18,
+        tokenBudget: undefined,
+      },
+      {
+        id: "user-attachments",
+        kind: "custom",
+        sourcePath: undefined,
+        estimatedTokens: 0,
+        tokenBudget: undefined,
+      },
+      {
+        id: "bad",
+        kind: "bible",
+        sourcePath: undefined,
+        estimatedTokens: 4,
+        tokenBudget: undefined,
+        includedTurns: 0,
+        omittedTurns: 0,
+      },
+    ]);
+    expect(
+      agent?.kind === "agent" && agent.context?.some((item) => "text" in item),
+    ).toBe(false);
+    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+      "truncated",
+    );
+    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+      "includedTurns",
+    );
+    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+      "omittedTurns",
+    );
+    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+      "excerptedTurns",
+    );
+
+    const legacy = projectChat([
+      event("p1", "s1", 1, "context.injected", {
+        manifest: [{ id: "setting", kind: "bible", estimatedTokens: 42 }],
+      }),
+    ]).find((item) => item.kind === "agent");
+    expect(legacy?.kind === "agent" && legacy.context).toEqual([
+      {
+        id: "setting",
+        kind: "bible",
+        sourcePath: undefined,
+        estimatedTokens: 42,
+        tokenBudget: undefined,
+      },
+    ]);
+    const legacyItem =
+      legacy?.kind === "agent" ? legacy.context?.[0] : undefined;
+    expect(legacyItem).not.toHaveProperty("truncated");
+    expect(legacyItem).not.toHaveProperty("includedTurns");
+    expect(legacyItem).not.toHaveProperty("omittedTurns");
+    expect(legacyItem).not.toHaveProperty("excerptedTurns");
   });
 });

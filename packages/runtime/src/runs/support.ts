@@ -12,6 +12,7 @@ import { loadAcademicConfig } from "../academic/config.js";
 import type { RuntimeRequest } from "./executor-types.js";
 import type { ModelSettings } from "../models/settings.js";
 import { projectContext } from "../context/project.js";
+import { estimateTokens } from "../context/builder.js";
 import { projectTools } from "../tools/project.js";
 import type { AgentDefinition } from "../types.js";
 
@@ -73,6 +74,7 @@ export function createRunSupport(deps: SupportDeps) {
     request: Extract<RuntimeRequest, { type: "run" }>,
     store: WordHubStore,
     definition: AgentDefinition,
+    options: { supportsImages?: boolean } = {},
   ) {
     const { projectKind, academicConfig, documentDir } =
       await resolveProjectRuntime(request.projectPath);
@@ -82,11 +84,38 @@ export function createRunSupport(deps: SupportDeps) {
       sessionId: request.sessionId!,
       projectPath: request.projectPath!,
       runId: request.runId,
+      workflowId: request.workflowId,
       prompt: request.prompt,
       agent: definition,
       projectKind,
       documentDir,
       academicConfig,
+      attachments: request.attachments,
+      supportsImages: options.supportsImages,
+    });
+    const manifest = context.manifest.map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      ...(item.sourcePath !== undefined ? { sourcePath: item.sourcePath } : {}),
+      ...(item.tokenBudget !== undefined
+        ? { tokenBudget: item.tokenBudget }
+        : {}),
+      estimatedTokens: item.estimatedTokens,
+      ...(item.truncated ? { truncated: true } : {}),
+      ...(item.includedTurns !== undefined
+        ? { includedTurns: item.includedTurns }
+        : {}),
+      ...(item.omittedTurns !== undefined
+        ? { omittedTurns: item.omittedTurns }
+        : {}),
+      ...(item.excerptedTurns !== undefined
+        ? { excerptedTurns: item.excerptedTurns }
+        : {}),
+    }));
+    manifest.push({
+      id: "current-prompt",
+      kind: "custom",
+      estimatedTokens: estimateTokens(request.prompt),
     });
     appendRunEvent(
       store,
@@ -94,15 +123,7 @@ export function createRunSupport(deps: SupportDeps) {
       "context.injected",
       { type: "system", id: "context" },
       {
-        manifest: context.manifest.map(
-          ({ id, kind, sourcePath, tokenBudget, estimatedTokens }) => ({
-            id,
-            kind,
-            sourcePath,
-            tokenBudget,
-            estimatedTokens,
-          }),
-        ),
+        manifest,
         estimatedTokens: context.estimatedTokens,
       },
     );

@@ -31,6 +31,12 @@ async function waitForRun(
       if (messages.some((message) => message.type === "run.finished")) {
         clearInterval(timer);
         resolve();
+      } else if (messages.some((message) => message.type === "run.error")) {
+        clearInterval(timer);
+        const failure = messages.find(
+          (message) => message.type === "run.error",
+        );
+        reject(new Error(`运行失败：${String(failure?.error ?? "未知错误")}`));
       } else if (Date.now() >= deadline) {
         clearInterval(timer);
         reject(new Error("等待上下文注入运行结束超时"));
@@ -130,6 +136,112 @@ describe("M4.2真实请求上下文注入", () => {
     expect(content).toContain("第70句：上一章线索继续向前推进。");
     expect(content).toContain("冷峻克制");
     expect(content).not.toContain("伏笔计划");
+    executor.close();
+  });
+
+  it("多模态模型实际收到图片 ImageContent 与文本附件正文", async () => {
+    const root = await mkdtemp(
+      path.join(os.tmpdir(), "wordhub-attachment-injection-"),
+    );
+    const project = path.join(root, "项目");
+    const attachmentRoot = path.join(project, ".wordhub", "attachments");
+    await mkdir(path.join(project, ".wordhub", "agents", "context-writer"), {
+      recursive: true,
+    });
+    await writeFile(
+      path.join(project, ".wordhub", "agents", "context-writer", "AGENT.md"),
+      agentMarkdown,
+      "utf8",
+    );
+    await mkdir(path.join(attachmentRoot, "att_img_1"), { recursive: true });
+    await mkdir(path.join(attachmentRoot, "att_txt_1"), { recursive: true });
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZbQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await writeFile(path.join(attachmentRoot, "att_img_1", "chart.png"), png);
+    await writeFile(
+      path.join(attachmentRoot, "att_txt_1", "notes.md"),
+      "# 实验记录\n\n对照组准确率 91.2%。",
+      "utf8",
+    );
+    let seen: Array<{ role?: string; content?: unknown }> = [];
+    const provider = fauxProvider({
+      provider: "deepseek",
+      models: [
+        { id: "deepseek-flash", reasoning: true, input: ["text", "image"] },
+      ],
+    });
+    provider.setResponses([
+      (context) => {
+        seen = context.messages as Array<{
+          role?: string;
+          content?: unknown;
+        }>;
+        return fauxAssistantMessage("已查看附件", { stopReason: "stop" });
+      },
+    ]);
+    const models = createModels();
+    models.setProvider(provider.provider);
+    const messages: Array<Record<string, unknown>> = [];
+    const executor = createRunExecutor({
+      storageRoot: path.join(root, "store"),
+      workspaceRoot: process.cwd(),
+      mockModels: models,
+      post: (message) => messages.push(message),
+    });
+    await executor.ready;
+    await executor.handle({
+      type: "run",
+      runId: "run_attachment_injection",
+      prompt: "请结合附件说明实验结论。",
+      rawPrompt: "请结合附件说明实验结论。",
+      projectPath: project,
+      mode: "mock",
+      agentId: "context-writer",
+      attachments: [
+        {
+          id: "att_img_1",
+          kind: "image",
+          name: "chart.png",
+          mime: "image/png",
+          size: png.length,
+          path: ".wordhub/attachments/att_img_1/chart.png",
+        },
+        {
+          id: "att_txt_1",
+          kind: "file",
+          name: "notes.md",
+          mime: "text/markdown",
+          size: 40,
+          path: ".wordhub/attachments/att_txt_1/notes.md",
+        },
+      ],
+    });
+    await waitForRun(messages);
+    const userMessages = seen.filter((message) => message.role === "user");
+    const last = userMessages.at(-1);
+    expect(Array.isArray(last?.content)).toBe(true);
+    const parts = last?.content as Array<Record<string, unknown>>;
+    expect(parts).toContainEqual({
+      type: "image",
+      data: png.toString("base64"),
+      mimeType: "image/png",
+    });
+    const text = parts
+      .filter((part) => part.type === "text")
+      .map((part) => String(part.text))
+      .join("\n");
+    expect(text).toContain("请结合附件说明实验结论。");
+    expect(text).toContain("【本条消息的用户附件】");
+    expect(text).toContain("对照组准确率 91.2%。");
+    expect(text).toContain("已作为图像输入附在本条消息中");
+    const contextEvent = messages.find(
+      (message) => message.type === "context.injected",
+    );
+    expect(JSON.stringify(contextEvent?.manifest)).toContain(
+      "user-attachments",
+    );
     executor.close();
   });
 });

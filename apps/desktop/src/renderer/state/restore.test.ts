@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readContextManifest } from "./contextManifest";
 import { restoreItems } from "./restore";
 
 describe("restoreItems", () => {
@@ -18,6 +19,54 @@ describe("restoreItems", () => {
     expect(
       restoreItems([{ kind: "user", id: "u1", at: 5, text: "请评审第三章" }]),
     ).toEqual([{ kind: "user", id: "u1", at: 5, text: "请评审第三章" }]);
+  });
+
+  it("恢复附件消息：保留合法附件、过滤非法项并支持仅附件消息", () => {
+    const attachment = {
+      id: "att_x_1",
+      kind: "file" as const,
+      name: "资料.md",
+      mime: "text/markdown",
+      size: 42,
+      path: ".wordhub/attachments/att_x_1/资料.md",
+    };
+    const items = restoreItems([
+      {
+        kind: "user",
+        id: "u1",
+        at: 5,
+        text: "",
+        attachments: [
+          attachment,
+          { ...attachment, path: "../outside.md" },
+          { ...attachment, id: "wrong_id" },
+        ],
+      },
+      {
+        kind: "user",
+        id: "u2",
+        at: 6,
+        text: "",
+        attachments: [{ ...attachment, path: "../outside.md" }],
+      },
+      {
+        kind: "user",
+        id: "u3",
+        at: 7,
+        text: "看看",
+        attachments: null,
+      },
+    ]);
+    expect(items).toEqual([
+      {
+        kind: "user",
+        id: "u1",
+        at: 5,
+        text: "",
+        attachments: [attachment],
+      },
+      { kind: "user", id: "u3", at: 7, text: "看看" },
+    ]);
   });
 
   it("审批卡：缺省选项为批准/拒绝，差异行数转为数字", () => {
@@ -196,6 +245,83 @@ describe("restoreItems", () => {
       ]);
       expect(agent?.kind === "agent" && agent.status).toBe(status);
     }
+  });
+
+  it("恢复历史清单时丢弃非法计数和正文，保留明确的零轮与省略数", () => {
+    const [agent] = restoreItems([
+      {
+        kind: "agent",
+        id: "g",
+        at: 1,
+        agentId: "writer",
+        runId: "r",
+        context: [
+          {
+            id: "session-history",
+            kind: "recent",
+            estimatedTokens: 0,
+            includedTurns: 0,
+            omittedTurns: 3,
+            truncated: true,
+            text: "不在清单中显示正文",
+          },
+          {
+            id: "outline",
+            kind: "outline",
+            estimatedTokens: -3,
+            tokenBudget: Infinity,
+            includedTurns: 1.2,
+            omittedTurns: -1,
+            truncated: "true",
+          },
+        ],
+      },
+    ]);
+    expect(agent?.kind === "agent" && agent.context).toEqual([
+      {
+        id: "session-history",
+        kind: "recent",
+        estimatedTokens: 0,
+        includedTurns: 0,
+        omittedTurns: 3,
+        truncated: true,
+      },
+      { id: "outline", kind: "outline", estimatedTokens: 0 },
+    ]);
+  });
+
+  it("节选轮数在实时清单与回放中一致，旧数据和非法值不产生该字段", () => {
+    const manifest = [
+      {
+        id: "session-history",
+        kind: "recent",
+        estimatedTokens: 3000,
+        tokenBudget: 3000,
+        includedTurns: 1,
+        omittedTurns: 2,
+        excerptedTurns: 1,
+        truncated: true,
+      },
+      { id: "bad", kind: "recent", estimatedTokens: 1, excerptedTurns: -1 },
+      { id: "legacy", kind: "recent", estimatedTokens: 1, includedTurns: 1 },
+    ];
+    const [agent] = restoreItems([
+      {
+        kind: "agent",
+        id: "g",
+        at: 1,
+        agentId: "writer",
+        runId: "r",
+        context: manifest,
+      },
+    ]);
+    const restored = agent?.kind === "agent" ? agent.context : undefined;
+    expect(restored).toEqual(readContextManifest(manifest));
+    expect(restored?.map((entry) => entry.excerptedTurns)).toEqual([
+      1,
+      undefined,
+      undefined,
+    ]);
   });
 
   it("Agent 条目：上下文清单只保留结构完整的条目", () => {

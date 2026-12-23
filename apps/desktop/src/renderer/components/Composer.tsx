@@ -1,7 +1,18 @@
-import { ArrowUp, AtSign, Square } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUp,
+  AtSign,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Paperclip,
+  Square,
+  X,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listedAgents, routeMessage, type AgentMeta } from "../lib/agents";
+import { formatAttachmentSize } from "../lib/attachments";
 import { useWorkbench } from "../state/store";
 import { Seal } from "./Seal";
 
@@ -24,10 +35,25 @@ export function Composer() {
   const send = useWorkbench((s) => s.send);
   const abort = useWorkbench((s) => s.abort);
   const running = useWorkbench((s) => s.activeRunId !== null);
+  const historyPending = useWorkbench((s) =>
+    Boolean(
+      s.sessions.find((entry) => entry.id === s.activeSessionId)?.history,
+    ),
+  );
+  const attachments = useWorkbench((s) => s.composerAttachments);
+  const uploading = useWorkbench((s) => s.composerUploading);
+  const error = useWorkbench((s) => s.composerError);
+  const addAttachments = useWorkbench((s) => s.addComposerAttachments);
+  const removeAttachment = useWorkbench((s) => s.removeComposerAttachment);
+  const clearError = useWorkbench((s) => s.clearComposerError);
+  const agentModelKeys = useWorkbench((s) => s.agentModelKeys);
+  const modelImageSupport = useWorkbench((s) => s.modelImageSupport);
   const field = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [caret, setCaret] = useState(0);
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   const mention = useMemo(
     () => (dismissed ? null : activeMention(text, caret)),
@@ -41,6 +67,15 @@ export function Composer() {
     [mention, customAgents, projectKind],
   );
   const target = routeMessage(text).agent;
+  const modelKey = agentModelKeys[target.id];
+  const supportsImages = modelKey ? modelImageSupport[modelKey] : undefined;
+  const hasImage = attachments.some((item) => item.kind === "image");
+  const visionWarning = supportsImages === false && hasImage;
+  const canSend =
+    (text.trim().length > 0 || attachments.length > 0) &&
+    !running &&
+    !historyPending &&
+    !uploading;
 
   useLayoutEffect(() => {
     const node = field.current;
@@ -65,6 +100,11 @@ export function Composer() {
     }
     lastExternal.current = text;
   }, [text]);
+
+  const chooseFiles = (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    void addAttachments(files);
+  };
 
   const pick = (agent: AgentMeta) => {
     if (!mention) return;
@@ -107,15 +147,41 @@ export function Composer() {
     }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (!running) void send(text);
+      if (canSend) void send(text);
     }
   };
 
-  const canSend = text.trim().length > 0 && !running;
+  const hasDraggedFiles = (event: React.DragEvent) =>
+    Array.from(event.dataTransfer.types).includes("Files");
 
   return (
-    <div className="composer-wrap">
-      <div className="composer">
+    <div
+      className="composer-wrap"
+      role="group"
+      aria-label="消息输入与附件拖放区"
+      onDragEnter={(event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        setDragActive(true);
+      }}
+      onDragOver={(event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setDragActive(true);
+      }}
+      onDragLeave={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (!next || !event.currentTarget.contains(next)) setDragActive(false);
+      }}
+      onDrop={(event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        setDragActive(false);
+        chooseFiles(event.dataTransfer.files);
+      }}
+    >
+      <div className={`composer${dragActive ? " is-dragging" : ""}`}>
         <AnimatePresence>
           {candidates.length > 0 && (
             <motion.ul
@@ -147,15 +213,71 @@ export function Composer() {
           )}
         </AnimatePresence>
 
+        {(attachments.length > 0 || uploading) && (
+          <div
+            className="composer-attachments"
+            data-testid="composer-attachments"
+          >
+            {attachments.map((attachment) => (
+              <div
+                key={attachment.id}
+                className={`composer-attachment${attachment.kind === "image" ? " is-image" : ""}`}
+                data-testid="composer-attachment"
+              >
+                {attachment.kind === "image" && attachment.dataUrl ? (
+                  <img src={attachment.dataUrl} alt={attachment.name} />
+                ) : (
+                  <span className="composer-attachment-icon">
+                    {attachment.kind === "image" ? (
+                      <ImageIcon size={17} strokeWidth={1.5} />
+                    ) : (
+                      <FileText size={17} strokeWidth={1.5} />
+                    )}
+                  </span>
+                )}
+                <span className="composer-attachment-meta">
+                  <span
+                    className="composer-attachment-name"
+                    title={attachment.name}
+                  >
+                    {attachment.name}
+                  </span>
+                  <small>{formatAttachmentSize(attachment.size)}</small>
+                </span>
+                <button
+                  type="button"
+                  className="composer-attachment-remove"
+                  aria-label={`移除附件 ${attachment.name}`}
+                  title="移除附件"
+                  onClick={() => void removeAttachment(attachment.id)}
+                >
+                  <X size={12} strokeWidth={1.8} />
+                </button>
+              </div>
+            ))}
+            {uploading && (
+              <span
+                className="composer-attachment-uploading"
+                role="status"
+                data-testid="composer-uploading"
+              >
+                <Loader2 size={14} className="spin" /> 正在添加附件…
+              </span>
+            )}
+          </div>
+        )}
+
         <textarea
           ref={field}
           value={text}
           rows={1}
           data-testid="composer-input"
           placeholder={
-            projectKind === "academic"
-              ? "告诉纲领研究主题或章节目标，或用 @ 指名某个 Agent"
-              : "告诉纲领你想写什么，或用 @ 指名某个 Agent"
+            attachments.length > 0 && !text
+              ? "为附件补充说明（可选），直接按 Enter 发送"
+              : projectKind === "academic"
+                ? "告诉纲领研究主题或章节目标，或用 @ 指名某个 Agent"
+                : "告诉纲领你想写什么，或用 @ 指名某个 Agent"
           }
           aria-label="给 Agent 的消息"
           onChange={(event) => {
@@ -165,9 +287,63 @@ export function Composer() {
           }}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
+          onPaste={(event) => {
+            const files = event.clipboardData?.files;
+            if (!files || files.length === 0) return;
+            event.preventDefault();
+            chooseFiles(files);
+          }}
         />
 
+        {visionWarning && (
+          <p
+            className="composer-warning"
+            role="status"
+            data-testid="vision-warning"
+          >
+            <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
+            <span>
+              「{target.name}
+              」当前使用的模型不支持图片输入，图片不会作为视觉内容传给模型；可在设置中换用支持图片的模型。
+            </span>
+          </p>
+        )}
+        {error && (
+          <p
+            className="composer-error"
+            role="alert"
+            data-testid="attachment-error"
+          >
+            <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
+            <span>{error}</span>
+            <button type="button" aria-label="关闭提示" onClick={clearError}>
+              <X size={12} strokeWidth={1.8} />
+            </button>
+          </p>
+        )}
+
         <div className="composer-bar">
+          <button
+            className="icon-btn sm tip"
+            data-tip="添加图片或文件"
+            aria-label="添加图片或文件"
+            data-testid="attach"
+            disabled={uploading}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Paperclip size={16} strokeWidth={1.5} />
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            data-testid="attachment-input"
+            onChange={(event) => {
+              chooseFiles(event.currentTarget.files);
+              event.currentTarget.value = "";
+            }}
+          />
           <button
             className="icon-btn sm tip"
             data-tip="提及 Agent"
@@ -204,7 +380,9 @@ export function Composer() {
             <button
               className="send-btn"
               disabled={!canSend}
-              onClick={() => void send(text)}
+              onClick={() => {
+                if (canSend) void send(text);
+              }}
               aria-label="发送"
               data-testid="send"
             >

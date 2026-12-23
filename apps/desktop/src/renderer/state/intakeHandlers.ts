@@ -11,7 +11,7 @@ export function handleIntake(
   switch (message.type) {
     case "intake.question":
       if (message.intakeId && message.questionId && message.key) {
-        patchItems(get().activeSessionId, (items) => {
+        patchItems((items) => {
           const existing = items.find(
             (item): item is Extract<ChatItem, { kind: "question" }> =>
               item.kind === "question" &&
@@ -39,7 +39,7 @@ export function handleIntake(
       break;
     case "intake.answer":
       if (message.questionId)
-        patchItems(get().activeSessionId, (items) =>
+        patchItems((items) =>
           items.map((item) =>
             item.kind === "question" && item.questionId === message.questionId
               ? { ...item, value: message.value ?? "", resolved: true }
@@ -52,7 +52,7 @@ export function handleIntake(
         message.intakeId &&
         (message.fromKey ?? message.key ?? message.resetKeys?.length)
       )
-        patchItems(get().activeSessionId, (items) =>
+        patchItems((items) =>
           items.map((item) => {
             const order = [
               "premise",
@@ -87,7 +87,7 @@ export function handleIntake(
       break;
     case "intake.confirmed":
       if (message.intakeId)
-        patchItems(get().activeSessionId, (items) =>
+        patchItems((items) =>
           items.map((item) =>
             item.kind === "question" && item.intakeId === message.intakeId
               ? { ...item, resolved: true }
@@ -100,7 +100,7 @@ export function handleIntake(
         get().project.kind === "academic" ||
         (Array.isArray(message.paths) &&
           message.paths.some((p) => p.includes("terminology.md")));
-      patchItems(get().activeSessionId, (items) => [
+      patchItems((items) => [
         ...items,
         {
           kind: "notice",
@@ -120,7 +120,7 @@ export function handleIntake(
             typeof item.message === "string" ? [item.message] : [],
           )
         : [];
-      patchItems(get().activeSessionId, (items) => [
+      patchItems((items) => [
         ...items,
         {
           kind: "notice",
@@ -141,7 +141,7 @@ export function handleIntake(
       if (message.intakeId) {
         const intakeId = message.intakeId;
         const id = `draft_${intakeId}`;
-        patchItems(get().activeSessionId, (items) => {
+        patchItems((items) => {
           const existing = items.find(
             (item): item is Extract<ChatItem, { kind: "draft" }> =>
               item.kind === "draft" && item.id === id,

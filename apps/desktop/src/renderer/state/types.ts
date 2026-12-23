@@ -1,4 +1,11 @@
 /** 群聊视图模型：由 Agent 运行事件投影而来；事件日志才是事实来源（见 docs/p0-contracts.md）。 */
+import type { ChatAttachment as ContractChatAttachment } from "@wordhub/contracts";
+import type { ContextEntry } from "./contextManifest";
+
+export type RenderableAttachment = ContractChatAttachment & {
+  /** 仅当前界面持有的预览数据地址；历史恢复时按需从主进程读取。 */
+  dataUrl?: string;
+};
 
 export type ToolStep = {
   id: string;
@@ -19,7 +26,13 @@ export type AgentStatus =
   | "error";
 
 export type ChatItem =
-  | { kind: "user"; id: string; at: number; text: string }
+  | {
+      kind: "user";
+      id: string;
+      at: number;
+      text: string;
+      attachments?: RenderableAttachment[];
+    }
   | {
       kind: "agent";
       id: string;
@@ -36,13 +49,7 @@ export type ChatItem =
       model?: string;
       reasoningLevel?: string;
       usage?: { input: number; output: number; total: number; cost?: number };
-      context?: {
-        id: string;
-        kind: string;
-        sourcePath?: string;
-        estimatedTokens: number;
-        tokenBudget?: number;
-      }[];
+      context?: ContextEntry[];
       /** 编辑类改动的摘要，显示「查看差异 / 撤销」 */
       edit?: { label: string };
     }
@@ -113,7 +120,13 @@ export type ChatItem =
       status: "ready" | "running" | "succeeded" | "failed" | "blocked";
     };
 
-export type Session = { id: string; title: string; items: ChatItem[] };
+export type Session = {
+  id: string;
+  title: string;
+  items: ChatItem[];
+  /** 缺省表示已就绪。每次加载使用独立对象，以便丢弃旧项目的迟到响应。 */
+  history?: { status: "unloaded" | "loading" | "failed" };
+};
 
 export type PaperParagraph = {
   id: string;

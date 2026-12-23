@@ -1,6 +1,7 @@
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
 import { ControlledFileWriter, WordHubStore } from "@wordhub/store";
 import type { Event } from "@wordhub/contracts";
+import { attachmentEventPayload } from "../attachments.js";
 import {
   budgetForRun,
   budgetedStream,
@@ -423,7 +424,10 @@ export function createNovelIntakeService(deps: {
       store,
       request,
       "chat.user_message",
-      { text: request.rawPrompt ?? request.prompt },
+      {
+        text: request.rawPrompt ?? request.prompt,
+        ...attachmentEventPayload(request.attachments),
+      },
       `prompt:${request.runId}`,
     );
     appendIntake(deps.append, store, request, "run.started", {

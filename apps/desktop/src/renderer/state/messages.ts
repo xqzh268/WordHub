@@ -1,7 +1,10 @@
+import type { ContextEntry } from "./contextManifest";
+
 // worker 经 run.event 转发给渲染端的消息体（按 type 区分，字段按需出现）。
 export type RunMessage = {
   type?: string;
   projectId?: string;
+  sessionId?: string;
   runId?: string;
   delta?: string;
   tool?: string;
@@ -44,11 +47,5 @@ export type RunMessage = {
   ok?: boolean;
   metrics?: { wordCount?: number; dialogueRatio?: number };
   violations?: { message?: string }[];
-  manifest?: Array<{
-    id: string;
-    kind: string;
-    sourcePath?: string;
-    estimatedTokens: number;
-    tokenBudget?: number;
-  }>;
+  manifest?: ContextEntry[];
 };

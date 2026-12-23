@@ -63,6 +63,12 @@ export type RuntimeRequest =
       sessionId: string;
       requestId: string;
     }
+  | {
+      type: "attachment.extract";
+      folder: string;
+      path: string;
+      requestId: string;
+    }
   | { type: "chapter.list"; projectId: string; requestId: string }
   | {
       type: "chapter.read";

@@ -58,6 +58,8 @@ export type ModelCatalogEntry = {
   maxOutputTokens?: number;
   supportsReasoning: boolean;
   supportedReasoning?: ReasoningLevel[];
+  /** 是否支持图片输入；undefined 表示来源未知，界面不据此拦截。 */
+  supportsImages?: boolean;
   pricing: {
     inputUsdPerMillion: number;
     outputUsdPerMillion: number;
@@ -107,8 +109,16 @@ export type ContextLayer = {
   kind: "bible" | "outline" | "recent" | "document" | "memory" | "custom";
   text: string;
   sourcePath?: string;
-  /** 该层最多占用的估算token数；总预算仍由ContextBuilder统一控制。 */
+  /** 该层最多占用的估算token数；总预算仍受单次上下文上限约束。 */
   tokenBudget?: number;
+  /** 内容因预算或来源上限被截短。 */
+  truncated?: boolean;
+  /** session-history层实际纳入的历史问答轮数。 */
+  includedTurns?: number;
+  /** session-history层因预算或轮数上限未纳入的问答轮数。 */
+  omittedTurns?: number;
+  /** session-history层中因过长而节选的轮数（只可能是最近一轮）。 */
+  excerptedTurns?: number;
 };
 
 export type ContextManifestItem = ContextLayer & { estimatedTokens: number };

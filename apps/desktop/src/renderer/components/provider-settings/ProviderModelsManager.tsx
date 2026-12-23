@@ -9,6 +9,8 @@ import {
   type ModelRow,
   remoteModelToInput,
   rowToInputModel,
+  VISION_LABELS,
+  type VisionSetting,
 } from "./model-draft";
 import { THINK_LABELS } from "./ProviderModelRows";
 import { RemoteModelDiscovery } from "./RemoteModelDiscovery";
@@ -352,6 +354,28 @@ export function ProviderModelsManager({
               </select>
             </label>
             <label className="form-field">
+              <span>图片输入</span>
+              <select
+                className="text-input"
+                value={manualRow.vision}
+                onChange={(event) =>
+                  setManualRow({
+                    ...manualRow,
+                    vision: event.target.value as VisionSetting,
+                  })
+                }
+                aria-label="新增模型图片输入"
+              >
+                {(Object.keys(VISION_LABELS) as VisionSetting[]).map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {VISION_LABELS[value]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label className="form-field">
               <span>上下文长度</span>
               <input
                 className="text-input mono"
@@ -553,6 +577,15 @@ export function ProviderModelsManager({
                       <span className="pm-reason">
                         <Brain size={11} />
                         支持思考
+                      </span>
+                    </>
+                  )}
+                  {model.supportsImages === true && (
+                    <>
+                      <span>·</span>
+                      <span className="pm-reason">
+                        <Eye size={11} />
+                        支持图片
                       </span>
                     </>
                   )}

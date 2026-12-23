@@ -8,8 +8,24 @@ let invoke: ReturnType<typeof vi.fn<Invoke>>;
 let useWorkbench: typeof import("./store").useWorkbench;
 let initial: ReturnType<typeof useWorkbench.getState>;
 
+class StubFileReader {
+  result: string | null = null;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readAsDataURL(blob: Blob) {
+    void blob.arrayBuffer().then(
+      (buffer) => {
+        this.result = `data:${blob.type};base64,${Buffer.from(buffer).toString("base64")}`;
+        this.onload?.();
+      },
+      () => this.onerror?.(),
+    );
+  }
+}
+
 beforeAll(async () => {
   invoke = vi.fn<Invoke>();
+  vi.stubGlobal("FileReader", StubFileReader);
   vi.stubGlobal("window", {
     location: { search: "" },
     matchMedia: () => ({ matches: false }),
@@ -50,6 +66,104 @@ beforeEach(() => {
     },
     true,
   );
+});
+
+describe("M8 会话接续", () => {
+  const manifest = [
+    { id: "current-prompt", kind: "custom", estimatedTokens: 15 },
+    {
+      id: "session-history",
+      kind: "recent",
+      estimatedTokens: 860,
+      includedTurns: 4,
+      omittedTurns: 2,
+      tokenBudget: 3000,
+    },
+    { id: "outline", kind: "outline", estimatedTokens: 150, truncated: true },
+  ];
+  const other = () => ({
+    id: "s2",
+    title: "第二章",
+    items: [],
+    history: { status: "unloaded" as const },
+  });
+
+  it("切换后接收任务、审批和上下文事件，消息仍属于原会话", async () => {
+    useWorkbench.setState({
+      sessions: [...state().sessions, { ...other(), history: undefined }],
+    });
+    emit({ type: "run.started", runId: "origin" });
+    await state().selectSession("s2");
+    emit({ type: "run.started", runId: "origin" });
+    emit({ type: "task.started", taskId: "t1", sessionId: "s1" });
+    emit({ type: "approval.requested", runId: "origin", sessionId: "s1" });
+    emit({ type: "context.injected", runId: "origin", manifest });
+    expect(state().sessions[1]?.items).toEqual([]);
+    expect(ofKind("task")).toHaveLength(1);
+    expect(ofKind("approval")).toHaveLength(1);
+    expect(ofKind("agent")).toHaveLength(1);
+    expect(ofKind("agent")[0]?.context).toEqual(manifest);
+  });
+
+  it("迟到的回放只填充目标会话，重复点击不会重复读取或覆盖新消息", async () => {
+    useWorkbench.setState({ sessions: [...state().sessions, other()] });
+    let resolve!: (value: unknown) => void;
+    invoke.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const pending = state().selectSession("s2");
+    await state().selectSession("s2");
+    await state().send("尚未就绪");
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("chat.list", {
+      projectId: "p1",
+      sessionId: "s2",
+    });
+    await state().selectSession("s1");
+    emit({ type: "run.started", runId: "current" });
+    resolve({
+      items: [
+        {
+          id: "a",
+          kind: "agent",
+          runId: "previous",
+          status: "done",
+          at: 10,
+          agentId: "writer",
+          context: manifest,
+        },
+      ],
+    });
+    await pending;
+    expect(state().activeSessionId).toBe("s1");
+    expect(ofKind("agent")[0]?.runId).toBe("current");
+    expect(state().sessions[1]?.items[0]).toMatchObject({ context: manifest });
+    await state().selectSession("s2");
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("加载失败可重试，项目切换后忽略上一次的回放", async () => {
+    useWorkbench.setState({ sessions: [...state().sessions, other()] });
+    invoke.mockRejectedValueOnce(new Error("worker stopped"));
+    await state().selectSession("s2");
+    expect(state().sessions[1]?.history?.status).toBe("failed");
+    invoke.mockResolvedValueOnce({ items: [] });
+    await state().selectSession("s2");
+    expect(state().sessions[1]?.history).toBeUndefined();
+    useWorkbench.setState({ sessions: [other()] });
+    invoke.mockResolvedValueOnce({
+      items: [{ id: "a", kind: "user", text: "旧项目" }],
+    });
+    const pending = state().selectSession("s2");
+    useWorkbench.setState({
+      sessions: [other()],
+      project: { id: "p2", name: "另一本", folder: null },
+    });
+    await pending;
+    expect(state().sessions[0]).toEqual(other());
+  });
 });
 
 describe("运行生命周期", () => {
@@ -632,5 +746,237 @@ describe("纸面与章节", () => {
     useWorkbench.setState({ project: { name: "未命名项目", folder: null } });
     await state().syncChapters();
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("对话附件与模型能力", () => {
+  const PNG_1X1 = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZbQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+
+  it("添加附件按类型落盘并带回显地址，移除时同步清理", async () => {
+    useWorkbench.setState({
+      composerAttachments: [],
+      composerError: undefined,
+      composerUploading: false,
+    });
+    const saved: Array<Record<string, unknown>> = [];
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === "chat.saveAttachment") {
+        const input = payload as {
+          projectId: string;
+          name: string;
+          mime: string;
+          dataBase64: string;
+        };
+        saved.push(input);
+        const isImage = input.mime.startsWith("image/");
+        return {
+          id: `att_t_${saved.length}`,
+          kind: isImage ? "image" : "file",
+          name: input.name,
+          mime: input.mime,
+          size: 10,
+          path: `.wordhub/attachments/att_t_${saved.length}/${input.name}`,
+        };
+      }
+      if (command === "chat.removeAttachment") return { removed: true };
+      return undefined;
+    });
+
+    const note = new File(["hello"], "notes.md", { type: "text/markdown" });
+    const image = new File([PNG_1X1], "tiny.png", { type: "image/png" });
+    await state().addComposerAttachments([note, image]);
+
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toMatchObject({
+      projectId: "p1",
+      name: "notes.md",
+      mime: "text/markdown",
+      dataBase64: Buffer.from("hello").toString("base64"),
+    });
+    expect(saved[1]).toMatchObject({
+      projectId: "p1",
+      name: "tiny.png",
+      mime: "image/png",
+      dataBase64: PNG_1X1.toString("base64"),
+    });
+    expect(state().composerUploading).toBe(false);
+    expect(state().composerAttachments).toHaveLength(2);
+    expect(state().composerAttachments[0]).toMatchObject({
+      kind: "file",
+      name: "notes.md",
+    });
+    expect(state().composerAttachments[0]?.dataUrl).toBeUndefined();
+    expect(state().composerAttachments[1]).toMatchObject({
+      kind: "image",
+      name: "tiny.png",
+      dataUrl: `data:image/png;base64,${PNG_1X1.toString("base64")}`,
+    });
+
+    await state().removeComposerAttachment("att_t_1");
+    expect(invoke).toHaveBeenCalledWith("chat.removeAttachment", {
+      projectId: "p1",
+      path: ".wordhub/attachments/att_t_1/notes.md",
+    });
+    expect(state().composerAttachments.map((item) => item.id)).toEqual([
+      "att_t_2",
+    ]);
+  });
+
+  it("附件上传失败给出错误提示且不留在输入区", async () => {
+    useWorkbench.setState({
+      composerAttachments: [],
+      composerError: undefined,
+      composerUploading: false,
+    });
+    invoke.mockRejectedValue(new Error("磁盘已满"));
+    const note = new File(["x"], "x.txt", { type: "text/plain" });
+    await state().addComposerAttachments([note]);
+    expect(state().composerAttachments).toEqual([]);
+    expect(state().composerUploading).toBe(false);
+    expect(state().composerError).toContain("磁盘已满");
+  });
+
+  it("仅附件消息会发送规范附件字段并清空输入区", async () => {
+    const attachment = {
+      id: "att_send_1",
+      kind: "image" as const,
+      name: "图.png",
+      mime: "image/png",
+      size: 4,
+      path: ".wordhub/attachments/att_send_1/图.png",
+      dataUrl: "data:image/png;base64,AAAA",
+    };
+    useWorkbench.setState({
+      sessions: [{ id: "s1", title: "会话", items: [] }],
+      activeSessionId: "s1",
+      composer: "",
+      composerAttachments: [attachment],
+      composerError: undefined,
+      composerUploading: false,
+      activeRunId: null,
+    });
+    let started: Record<string, unknown> | undefined;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === "run.start") {
+        started = payload as Record<string, unknown>;
+        return { started: true };
+      }
+      return undefined;
+    });
+
+    await state().send("");
+
+    expect(ofKind("user")[0]).toMatchObject({
+      text: "",
+      attachments: [attachment],
+    });
+    expect(ofKind("agent")[0]).toMatchObject({ status: "thinking" });
+    expect(state().composerAttachments).toEqual([]);
+    expect(state().activeRunId).toBe(started?.runId);
+    expect(started).toMatchObject({
+      prompt: "请查看并处理这条消息中的附件。",
+      rawPrompt: "",
+      attachments: [
+        {
+          id: "att_send_1",
+          kind: "image",
+          name: "图.png",
+          mime: "image/png",
+          size: 4,
+          path: ".wordhub/attachments/att_send_1/图.png",
+        },
+      ],
+    });
+    const sentAttachments = started?.attachments as
+      | Array<Record<string, unknown>>
+      | undefined;
+    expect(sentAttachments?.[0]).not.toHaveProperty("dataUrl");
+  });
+
+  it("发送失败时把附件退回输入区并标记运行出错", async () => {
+    const attachment = {
+      id: "att_fail_1",
+      kind: "file" as const,
+      name: "资料.md",
+      mime: "text/markdown",
+      size: 4,
+      path: ".wordhub/attachments/att_fail_1/资料.md",
+    };
+    useWorkbench.setState({
+      sessions: [{ id: "s1", title: "会话", items: [] }],
+      activeSessionId: "s1",
+      composer: "",
+      composerAttachments: [attachment],
+      composerError: undefined,
+      composerUploading: false,
+      activeRunId: null,
+    });
+    invoke.mockImplementation(async (command) => {
+      if (command === "run.start") throw new Error("worker offline");
+      return undefined;
+    });
+
+    await state().send("");
+
+    expect(state().composerAttachments).toEqual([attachment]);
+    expect(state().activeRunId).toBeNull();
+    expect(ofKind("agent")[0]).toMatchObject({
+      status: "error",
+      error: "worker offline",
+    });
+  });
+
+  it("刷新 Agent 时记录模型键与图片输入能力", async () => {
+    invoke.mockImplementation(async (command) => {
+      if (command === "settings.models") {
+        return {
+          agents: [
+            {
+              id: "writer",
+              displayName: "写手",
+              model: {
+                provider: "deepseek",
+                id: "deepseek-flash",
+                reasoning: "low",
+              },
+              source: "builtin",
+            },
+          ],
+          providers: [
+            {
+              id: "deepseek",
+              label: "DeepSeek",
+              models: [
+                {
+                  id: "deepseek-flash",
+                  label: "DeepSeek Flash",
+                  supportsImages: true,
+                },
+                {
+                  id: "deepseek-chat",
+                  label: "DeepSeek Chat",
+                  supportsImages: false,
+                },
+                { id: "auto-only", label: "Auto" },
+              ],
+            },
+          ],
+        };
+      }
+      return undefined;
+    });
+
+    await state().refreshAgents();
+
+    expect(state().agentModelKeys).toEqual({
+      writer: "deepseek/deepseek-flash",
+    });
+    expect(state().modelImageSupport).toEqual({
+      "deepseek/deepseek-flash": true,
+      "deepseek/deepseek-chat": false,
+    });
   });
 });

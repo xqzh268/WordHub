@@ -1,4 +1,5 @@
 import type { AliasLink } from "./aliases.js";
+import type { ChatAttachment, ChatAttachmentKind } from "./attachments.js";
 import type { ChapterSummary, NovelFact } from "./facts.js";
 import type { KnowledgeEntry } from "./knowledge.js";
 import type { ProjectKind } from "./projects.js";
@@ -16,6 +17,9 @@ export type WorkspaceCommand =
   | "session.create"
   | "session.rename"
   | "chat.list"
+  | "chat.saveAttachment"
+  | "chat.readAttachment"
+  | "chat.removeAttachment"
   | "chapter.list"
   | "chapter.read"
   | "chapter.write"
@@ -147,6 +151,8 @@ export interface ProviderModelInputPayload {
   contextWindow?: number;
   maxOutputTokens?: number;
   reasoning?: boolean;
+  /** 是否支持图片输入；省略时沿用 Pi 目录同名模型的能力。 */
+  supportsImages?: boolean;
   reasoningLevels?: ProviderReasoningLevel[];
   inputUsdPerMillion?: number;
   outputUsdPerMillion?: number;
@@ -160,6 +166,8 @@ export interface ProviderModelEntryPayload {
   maxOutputTokens?: number;
   supportedReasoning?: string[];
   supportsReasoning: boolean;
+  /** true=支持图片输入，false=仅文本，undefined=自定义模型能力未知。 */
+  supportsImages?: boolean;
   pricing: {
     inputUsdPerMillion: number;
     outputUsdPerMillion: number;
@@ -566,6 +574,14 @@ export interface CommandPayloads {
   "session.create": { projectId: string; title: string; sessionId?: string };
   "session.rename": { projectId?: string; sessionId: string; title: string };
   "chat.list": { projectId: string; sessionId: string };
+  "chat.saveAttachment": {
+    projectId: string;
+    name: string;
+    mime?: string;
+    dataBase64: string;
+  };
+  "chat.readAttachment": { projectId: string; path: string };
+  "chat.removeAttachment": { projectId: string; path: string };
   "chapter.list": { projectId: string };
   "chapter.read": { projectId: string; path: string };
   "chapter.write": { projectId: string; path: string; content: string; expectedHash?: string | null; sessionId?: string };
@@ -656,7 +672,7 @@ export interface CommandPayloads {
   };
   "project.prefs.get": { projectId: string };
   "project.prefs.set": { projectId: string; autoReviewOnFinalize?: boolean; runBudgetUsd?: number | null };
-  "run.start": { prompt: string; rawPrompt?: string; agentId?: string; mentions?: string[]; projectPath?: string; projectId?: string; sessionId?: string; runId?: string };
+  "run.start": { prompt: string; rawPrompt?: string; agentId?: string; mentions?: string[]; projectPath?: string; projectId?: string; sessionId?: string; runId?: string; attachments?: ChatAttachment[] };
   "run.estimate": { prompt: string; rawPrompt?: string; agentId?: string; projectPath?: string; workflow?: WorkflowId };
   "run.abort": { runId: string };
   "run.resume": { runId: string };
@@ -792,6 +808,17 @@ export interface CommandResults {
   "session.create": { session: { id: string; projectId: string; title: string; createdAt: string; updatedAt: string } };
   "session.rename": { sessionId: string };
   "chat.list": { events: unknown[]; items: unknown[] };
+  "chat.saveAttachment": ChatAttachment;
+  "chat.readAttachment": {
+    preview: "image" | "pdf" | "text" | "unsupported";
+    kind: ChatAttachmentKind;
+    mime: string;
+    dataUrl?: string;
+    text?: string;
+    truncated?: boolean;
+    note?: string;
+  };
+  "chat.removeAttachment": { removed: boolean };
   "chapter.list": { chapters: ChapterInfo[] };
   "chapter.read": ChapterContent;
   "chapter.write": { relativePath: string; contentHash: string; revision: { id: string; revisionNo: number; author: { type: string; id: string }; createdAt: string } };

@@ -177,7 +177,7 @@ export function CustomProviderForm({
           <strong>模型列表</strong>
           <span>
             价格留空时按模型 ID 自动匹配 Pi
-            内置目录；未命中则标为“价格未知”。思考选“自动”会沿用目录档位。
+            内置目录；未命中则标为“价格未知”。思考选“自动”会沿用目录档位，图片输入选“自动”会沿用目录同名模型的能力。
           </span>
         </div>
         <ProviderModelRows rows={custom.models} onChange={changeRows} />

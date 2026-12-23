@@ -1,5 +1,11 @@
 import { Plus, Trash2 } from "lucide-react";
-import { EMPTY_ROW, type ModelRow, type ThinkSetting } from "./model-draft";
+import {
+  EMPTY_ROW,
+  type ModelRow,
+  type ThinkSetting,
+  VISION_LABELS,
+  type VisionSetting,
+} from "./model-draft";
 
 export const THINK_LABELS: Record<ThinkSetting, string> = {
   none: "不支持思考",
@@ -90,6 +96,27 @@ export function ProviderModelRows({
                     {THINK_LABELS[value]}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>图片输入</span>
+              <select
+                className="text-input"
+                value={row.vision}
+                onChange={(event) =>
+                  patchRow(index, {
+                    vision: event.target.value as VisionSetting,
+                  })
+                }
+                aria-label={`图片输入-${index}`}
+              >
+                {(Object.keys(VISION_LABELS) as VisionSetting[]).map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {VISION_LABELS[value]}
+                    </option>
+                  ),
+                )}
               </select>
             </label>
             <label className="form-field">

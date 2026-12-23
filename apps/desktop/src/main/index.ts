@@ -12,18 +12,26 @@ import {
 import path from "node:path";
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type {
-  AppEvent,
-  CommandPayloads,
-  CommandResults,
-  ProjectKind,
-  ResolvedTheme,
-  ThemePreference,
-  WorkspaceCommand,
-  WorkspaceSnapshot,
+import {
+  isDocxAttachment,
+  type AppEvent,
+  type ChatAttachment,
+  type CommandPayloads,
+  type CommandResults,
+  type ProjectKind,
+  type ResolvedTheme,
+  type ThemePreference,
+  type WorkspaceCommand,
+  type WorkspaceSnapshot,
 } from "@wordhub/contracts";
 import { chapterPathLabel } from "@wordhub/novel";
 import { PiWorkerHost } from "./pi-worker-host.js";
+import {
+  inspectAttachmentPreview,
+  normalizeRunAttachments,
+  removeAttachmentFile,
+  saveAttachmentFile,
+} from "./attachments.js";
 import { ElectronCredentialStore } from "./credentials.js";
 import { AppUpdaterService } from "./updater.js";
 
@@ -328,6 +336,68 @@ function registerIpc(): void {
         });
       }
       if (
+        command === "chat.saveAttachment" ||
+        command === "chat.readAttachment" ||
+        command === "chat.removeAttachment"
+      ) {
+        const payload = request.payload as
+          | CommandPayloads["chat.saveAttachment"]
+          | CommandPayloads["chat.readAttachment"]
+          | CommandPayloads["chat.removeAttachment"];
+        if (!linkedFolder) throw new Error("请先链接项目文件夹后再添加附件");
+        if (!projectId || payload.projectId !== projectId)
+          throw new Error("当前项目已切换，请重试");
+        if (command === "chat.saveAttachment") {
+          const input = payload as CommandPayloads["chat.saveAttachment"];
+          return await saveAttachmentFile(linkedFolder, {
+            name: input.name,
+            mime: input.mime,
+            dataBase64: input.dataBase64,
+          });
+        }
+        if (command === "chat.removeAttachment") {
+          const input = payload as CommandPayloads["chat.removeAttachment"];
+          return {
+            removed: await removeAttachmentFile(linkedFolder, input.path),
+          } satisfies CommandResults["chat.removeAttachment"];
+        }
+        const input = payload as CommandPayloads["chat.readAttachment"];
+        const preview = await inspectAttachmentPreview(
+          linkedFolder,
+          input.path,
+        );
+        if (
+          preview.preview === "unsupported" &&
+          isDocxAttachment(input.path, preview.mime)
+        ) {
+          try {
+            const extracted = await worker.request<{
+              text: string;
+              truncated?: boolean;
+            }>({
+              type: "attachment.extract",
+              folder: linkedFolder,
+              path: input.path,
+            });
+            return {
+              preview: "text",
+              kind: "file",
+              mime: preview.mime,
+              text: extracted.text,
+              truncated: extracted.truncated,
+            } satisfies CommandResults["chat.readAttachment"];
+          } catch (error) {
+            return {
+              preview: "unsupported",
+              kind: "file",
+              mime: preview.mime,
+              note: `无法提取 DOCX 正文：${error instanceof Error ? error.message : String(error)}`,
+            } satisfies CommandResults["chat.readAttachment"];
+          }
+        }
+        return preview satisfies CommandResults["chat.readAttachment"];
+      }
+      if (
         command === "chapter.list" ||
         command === "chapter.read" ||
         command === "chapter.write" ||
@@ -616,6 +686,11 @@ function registerIpc(): void {
           const project = await createOrOpenProject(folder);
           activateProject(project);
         }
+        const root = payload.projectPath ?? linkedFolder ?? undefined;
+        const attachments: ChatAttachment[] =
+          payload.attachments !== undefined
+            ? await normalizeRunAttachments(root, payload.attachments)
+            : [];
         const sessionId = payload.sessionId ?? activeSessionId;
         worker.run({
           runId,
@@ -627,6 +702,7 @@ function registerIpc(): void {
           projectPath: payload.projectPath ?? linkedFolder ?? undefined,
           projectId: payload.projectId ?? projectId,
           sessionId,
+          ...(attachments.length ? { attachments } : {}),
         });
         return { runId, projectId, sessionId } as CommandResults["run.start"];
       }

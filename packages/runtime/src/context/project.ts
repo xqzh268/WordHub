@@ -6,10 +6,12 @@ import {
 } from "@wordhub/academic";
 import {
   FACT_KIND_LABELS,
+  type ChatAttachment,
   type ProjectKind,
   projectFacts,
   projectSummaries,
 } from "@wordhub/contracts";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import {
   CHAPTER_DIRECTORY,
   NOVEL_PROJECT_TYPE,
@@ -30,9 +32,26 @@ import {
   summarizeDocxTemplate,
 } from "../academic/docx-template.js";
 import { summarizeAcademicWorkspace } from "../academic/workspace.js";
+import { prepareUserAttachmentInjection } from "../attachments.js";
 import { parseStyleSamples } from "../references/style.js";
-import { ContextBuilder } from "./builder.js";
-import type { AgentDefinition, ContextLayer } from "../types.js";
+import {
+  buildContextMessages,
+  DEFAULT_CONTEXT_MAX_TOKENS,
+  estimateTokens,
+  fitContextLayers,
+  reserveContextBudget,
+} from "./builder.js";
+import {
+  selectSessionHistory,
+  SESSION_HISTORY_LATEST_TOKEN_BUDGET,
+  SESSION_HISTORY_MAX_TURNS,
+  SESSION_HISTORY_TOKEN_BUDGET,
+} from "./history.js";
+import type {
+  AgentDefinition,
+  ContextLayer,
+  ContextManifestItem,
+} from "../types.js";
 
 const BIBLE_FILES = {
   setting: "setting.md",
@@ -509,18 +528,125 @@ export async function collectProjectContextLayers(input: {
   return layers;
 }
 
+/** 附件截断时留给项目资料与会话历史的空间。 */
+const ATTACHMENT_RESERVED_TOKENS = 1500;
+
 export async function projectContext(input: {
   store: WordHubStore;
   projectId: string;
   sessionId: string;
   projectPath: string;
   runId: string;
+  workflowId?: string;
   prompt: string;
   agent: AgentDefinition;
   projectKind?: ProjectKind;
   documentDir?: string;
   academicConfig?: AcademicConfig;
+  attachments?: readonly ChatAttachment[];
+  supportsImages?: boolean;
 }) {
   const layers = await collectProjectContextLayers(input);
-  return new ContextBuilder().build(layers, input.prompt);
+  const injection = await prepareUserAttachmentInjection(
+    input.projectPath,
+    input.attachments,
+    {
+      supportsImages: input.supportsImages,
+      maxBlockTokens:
+        DEFAULT_CONTEXT_MAX_TOKENS -
+        estimateTokens(input.prompt) -
+        ATTACHMENT_RESERVED_TOKENS,
+    },
+  );
+  const budget = reserveContextBudget(input.prompt, {
+    attachmentText: injection.block,
+  });
+  const promptTokens = budget.promptTokens;
+  const attachmentTokens = budget.attachmentTokens;
+  const available = budget.remainingTokens;
+  const unshared = fitContextLayers(layers, available);
+  // 资料用不完的空间都可给历史；资料占满时也为历史保底，避免最近一轮被挤掉。
+  const historyBudget = Math.min(
+    SESSION_HISTORY_LATEST_TOKEN_BUDGET,
+    Math.max(
+      unshared.remainingTokens,
+      Math.min(SESSION_HISTORY_TOKEN_BUDGET, Math.floor(available / 3)),
+    ),
+  );
+  const history = selectSessionHistory(
+    input.store.listEvents(input.projectId, input.sessionId),
+    {
+      sessionId: input.sessionId,
+      currentRunId: input.runId,
+      currentWorkflowId: input.workflowId,
+      maxTurns: SESSION_HISTORY_MAX_TURNS,
+      tokenBudget: historyBudget,
+    },
+  );
+  const fitted = history.estimatedTokens
+    ? fitContextLayers(layers, available - history.estimatedTokens)
+    : unshared;
+  const historyItem: ContextManifestItem | undefined =
+    history.includedTurns > 0 || history.omittedTurns > 0
+      ? {
+          id: "session-history",
+          kind: "recent",
+          text: history.text,
+          tokenBudget: historyBudget,
+          estimatedTokens: history.estimatedTokens,
+          includedTurns: history.includedTurns,
+          omittedTurns: history.omittedTurns,
+          ...(history.excerptedTurns > 0
+            ? { excerptedTurns: history.excerptedTurns }
+            : {}),
+          ...(history.omittedTurns > 0 || history.excerptedTurns > 0
+            ? { truncated: true }
+            : {}),
+        }
+      : undefined;
+  const contextLayers = historyItem?.text
+    ? [...fitted.manifest, historyItem]
+    : fitted.manifest;
+  const messages = buildContextMessages(contextLayers, input.prompt);
+  const manifest = historyItem
+    ? [...fitted.manifest, historyItem]
+    : [...fitted.manifest];
+
+  if (injection.block) {
+    const lastIndex = messages.length - 1;
+    const last = messages[lastIndex];
+    if (last?.role === "user") {
+      const baseText =
+        typeof last.content === "string"
+          ? last.content
+          : last.content
+              .filter((part): part is TextContent => part.type === "text")
+              .map((part) => part.text)
+              .join("");
+      const promptText = baseText
+        ? `${baseText}\n\n${injection.block}`
+        : injection.block;
+      const content: string | (TextContent | ImageContent)[] = injection.images
+        .length
+        ? [{ type: "text", text: promptText }, ...injection.images]
+        : promptText;
+      messages[lastIndex] = { ...last, content };
+    }
+    manifest.push({
+      id: "user-attachments",
+      kind: "custom",
+      sourcePath: injection.names.join("、"),
+      text: injection.block,
+      estimatedTokens: attachmentTokens,
+      ...(injection.truncated ? { truncated: true } : {}),
+    });
+  }
+
+  return {
+    messages,
+    manifest,
+    estimatedTokens:
+      manifest.reduce((sum, item) => sum + item.estimatedTokens, 0) +
+      promptTokens,
+  };
 }

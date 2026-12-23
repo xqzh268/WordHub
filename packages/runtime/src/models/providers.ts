@@ -56,6 +56,8 @@ export type CustomProviderInput = {
     contextWindow?: number;
     maxOutputTokens?: number;
     reasoning?: boolean;
+    /** 是否支持图片输入；不填时沿用Pi目录同名模型的能力，匹配不到则为未知。 */
+    supportsImages?: boolean;
     /** 支持的思考档位；不填时沿用Pi目录同名模型的档位，匹配不到则为off到high。 */
     reasoningLevels?: ReasoningLevel[];
     /** 美元/百万token；三项都不填时尝试按模型ID匹配Pi目录，匹配不到则标为价格未知。 */
@@ -125,6 +127,7 @@ export function catalogEntry(model: Model<Api>): ModelCatalogEntry {
     maxOutputTokens: model.maxTokens,
     supportsReasoning: model.reasoning,
     supportedReasoning: getSupportedThinkingLevels(model) as ReasoningLevel[],
+    supportsImages: model.input.includes("image"),
     pricing: {
       inputUsdPerMillion: model.cost.input,
       outputUsdPerMillion: model.cost.output,
@@ -247,6 +250,7 @@ export function buildCatalogModels(
       maxOutputTokens,
       supportsReasoning: reasoning,
       supportedReasoning: levels,
+      supportsImages: model.supportsImages ?? matched?.supportsImages,
       pricing: found?.pricing ?? {
         inputUsdPerMillion: input ?? 0,
         outputUsdPerMillion: output ?? 0,
@@ -294,6 +298,16 @@ export function envVarName(providerId: string): string {
 }
 
 /** 把用户定义的Provider配置转成Pi Provider（Pi自身models.json自定义Provider同走createProvider）。 */
+const inputForModel = (
+  supportsImages: boolean | undefined,
+  fallback: ("text" | "image")[] = ["text"],
+): ("text" | "image")[] =>
+  supportsImages === true
+    ? ["text", "image"]
+    : supportsImages === false
+      ? ["text"]
+      : fallback;
+
 export function customPiProvider(config: ProviderConfig): Provider {
   if (!config.api || !config.baseUrl)
     throw new Error(`自定义Provider ${config.id} 缺少api或baseUrl`);
@@ -312,7 +326,7 @@ export function customPiProvider(config: ProviderConfig): Provider {
       api,
       provider: config.id,
       baseUrl,
-      input: ["text"] as ("text" | "image")[],
+      input: inputForModel(entry.supportsImages),
       reasoning: entry.supportsReasoning,
       cost: {
         input: entry.pricing.inputUsdPerMillion,
@@ -384,7 +398,7 @@ export function wrapBuiltinProvider(
         api: existing?.api ?? fallbackApi,
         provider: base.id,
         baseUrl: existing?.baseUrl ?? fallbackBaseUrl,
-        input: existing?.input ?? ["text"],
+        input: inputForModel(entry.supportsImages, existing?.input),
         reasoning: entry.supportsReasoning,
         cost: {
           input: entry.pricing.inputUsdPerMillion,
