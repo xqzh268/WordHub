@@ -68,3 +68,5 @@ jobs:
         timeout-minutes: 8
       - run: npm run test:proxy:e2e
         timeout-minutes: 8
+      - run: npm run test:compaction:e2e
+        timeout-minutes: 8
