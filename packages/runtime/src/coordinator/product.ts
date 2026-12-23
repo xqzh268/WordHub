@@ -12,6 +12,7 @@ import { estimateRun } from "../budget/estimate.js";
 import { configureRunBudget } from "../budget/hard-limit.js";
 import { decideNext } from "./graph.js";
 import { definitionFor, workflowRoute } from "./routing.js";
+import { describeThreads, describeUpstream } from "./upstream.js";
 import type { WorkflowDefinition } from "./workflow.js";
 import { hasPendingEscalation } from "../runs/escalation.js";
 import { isNovelIntakePrompt } from "../novel/intake.js";
@@ -594,7 +595,7 @@ export function createWorkflowService(deps: {
               attempt: (task.attempt ?? 0) + 1,
               checkpoint: { runId },
             });
-            const outputs = store
+            const upstreamEvents = store
               .listEvents(request.projectId!, request.sessionId)
               .filter(
                 (e) =>
@@ -603,22 +604,20 @@ export function createWorkflowService(deps: {
                       node.dependencies.includes(t.id.split(":").at(-1)!) &&
                       e.runId === t.checkpoint?.runId,
                   ) && ["file.updated", "run.finished"].includes(e.type),
-              )
-              .map((e) => e.payload);
-            const threads = challengeEvents(store, request)
-              .filter(
+              );
+            const threads = describeThreads(
+              challengeEvents(store, request).filter(
                 (event) =>
                   event.type.startsWith("challenge.") ||
                   event.type.startsWith("escalation."),
-              )
-              .map((event) => ({
-                type: event.type,
-                agent: event.actor.id,
-                ...event.payload,
-              }));
-            // 编辑节点：小说项目把写手产出的章节过一遍静态“机器味”检查，把标出的位置交给编辑改写
+              ),
+              { keepAdjudicated: node.kind === "rework" },
+            );
+            // 编辑节点：小说项目把写手产出的章节过一遍静态“机器味”检查，把标出的位置交给编辑改写。
+            // 检查需要正文，因此用原始事件，不用提示词里的引用
             const writtenChapter = !isAcademic
-              ? (outputs
+              ? (upstreamEvents
+                  .map((event) => event.payload)
                   .filter(
                     (output) =>
                       typeof (output as { content?: unknown }).content ===
@@ -645,7 +644,7 @@ export function createWorkflowService(deps: {
             const latexInstructions = latexProject
               ? "本学术项目使用 LaTeX：用 workspace.tree 定位章节文件，用 latex.read 获取当前正文和哈希；只允许修改 chapters/ 下的 .tex 正文，使用 latex.write 提交且等待用户审批。不得修改 main.tex、ustcsetup.tex、.bib、.cls、.sty 或其他文件。"
               : "";
-            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${latexInstructions}${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。代码/实验依据要注明版本、环境、命令、输入与结果，缺项标为未知。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write或latex.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再使用匹配格式的受控写入工具写回同一路径并等待审批。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物：${JSON.stringify(outputs)}\n文稿路径以doc.read读取${documentDir}目录清单为准；LaTeX 章节路径以 workspace.tree 和 latex.read 返回为准。沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
+            const prompt = `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${latexInstructions}${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。代码/实验依据要注明版本、环境、命令、输入与结果，缺项标为未知。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write或latex.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再使用匹配格式的受控写入工具写回同一路径并等待审批。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物（只给引用，不含正文；需要正文时用 doc.read 或 latex.read 读取该路径的最新文件）：${JSON.stringify(describeUpstream(upstreamEvents))}\n文稿路径以doc.read读取${documentDir}目录清单为准；LaTeX 章节路径以 workspace.tree 和 latex.read 返回为准。沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
             try {
               await deps.run({
                 ...request,

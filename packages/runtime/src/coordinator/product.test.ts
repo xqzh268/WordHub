@@ -206,6 +206,61 @@ describe("产品工作流入口", () => {
     }
   });
 
+  it("三万字章节不进提示词：编辑和评审只收到引用，工作流照常完成", async () => {
+    const chapterPath = "chapters/第三章.md";
+    const marker = "这一句只在正文深处出现一次";
+    // 计数句会触发静态“机器味”检查，用来确认检查仍能拿到原始正文
+    const sentence = "他数了三步，停了两息，又走了七步。";
+    const filler = sentence.repeat(Math.ceil(15000 / sentence.length));
+    const chapter = `${filler}${marker}。${filler}`;
+    expect(chapter.length).toBeGreaterThan(30000);
+    const received: Record<string, string> = {};
+    const f = await fixture((context) => {
+      const prompt = JSON.stringify(context.messages);
+      const node = /任务角色：(\w+)/u.exec(prompt)?.[1] ?? "unknown";
+      // 只记录节点首次收到的消息，之后的消息会含工具读回的正文
+      received[node] ??= prompt;
+      const used = context.messages.some((m) => m.role === "toolResult");
+      if (used || node === "review")
+        return fauxAssistantMessage(`${node}完成。`, { stopReason: "stop" });
+      return fauxAssistantMessage(
+        node === "edit"
+          ? fauxToolCall("doc_read", { path: chapterPath })
+          : fauxToolCall("doc_write", { path: chapterPath, content: chapter }),
+        { stopReason: "toolUse" },
+      );
+    });
+    try {
+      await f.executor.handle({
+        type: "run",
+        runId: "long-flow",
+        prompt: "写第三章",
+        projectPath: f.project,
+        mode: "mock",
+      });
+      await waitFor(() =>
+        f.messages.some(
+          (m) => m.type === "workflow.finished" || m.type === "workflow.failed",
+        ),
+      );
+      const errors = f.messages.flatMap(
+        (m) => /当前输入约需[^"]*/u.exec(JSON.stringify(m))?.[0] ?? [],
+      );
+      expect(errors).toEqual([]);
+      expect(f.messages.some((m) => m.type === "workflow.finished")).toBe(true);
+      expect(Object.keys(received)).toEqual(
+        expect.arrayContaining(["edit", "review"]),
+      );
+      for (const node of ["edit", "review"]) {
+        expect(received[node]).toContain(chapterPath);
+        expect(received[node]).not.toContain(marker);
+      }
+      expect(received.edit).toContain("静态检查标出了以下");
+    } finally {
+      f.executor.close();
+    }
+  });
+
   it("质询两轮未解决时升级，裁决后工作流继续", async () => {
     const f = await fixture((context) => {
       const calls = context.messages
