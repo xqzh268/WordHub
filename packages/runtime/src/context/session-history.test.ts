@@ -90,6 +90,8 @@ function makeFauxModels(
   answers: string[],
 ): Models {
   const provider = fauxProvider({
+    // 默认十几个字一块，每块写一次事件库；长答复在慢磁盘上会超时
+    tokenSize: { min: 500, max: 500 },
     provider: "deepseek",
     models: [
       {
