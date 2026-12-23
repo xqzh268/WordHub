@@ -43,6 +43,7 @@ git push --atomic origin main refs/tags/v0.1.0-alpha.2
 
 推送 `v*` 标签后，[Release 工作流](../.github/workflows/release.yml) 会自动执行：
 - 校验 Tag 与所有 `package.json` / `package-lock.json` 版本号严格一致
+- 先调用完整 [CI 工作流](../.github/workflows/ci.yml)（含全部 Electron 回归），未通过则不打包、不发布。偶发失败可在 Actions 中只重跑失败的任务
 - 运行 schema 校验、typecheck、lint、单元测试与 faux/store 门禁
 - 执行 `npm run dist:win` 生成 Windows x64 安装包（NSIS + `.blockmap` + ZIP + `latest.yml`）
 - 执行 `npm run release:verify` 校验 `latest.yml` SHA-512 与 `app-update.yml` 并生成 `SHA256SUMS.txt`

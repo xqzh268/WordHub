@@ -1,8 +1,11 @@
 name: CI
 
 on:
+  # 只跑分支推送；v* 标签由 release.yml 调用本工作流，避免同一提交重复跑两遍。
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call:
 
 jobs:
   windows:
@@ -56,4 +59,8 @@ jobs:
       - run: npm run test:graph:knowledge:e2e
         timeout-minutes: 8
       - run: npm run test:latex:e2e
+        timeout-minutes: 8
+      - run: npm run test:attachments:e2e
+        timeout-minutes: 8
+      - run: npm run test:continuity:e2e
         timeout-minutes: 8
