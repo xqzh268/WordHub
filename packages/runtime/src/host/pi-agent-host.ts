@@ -16,6 +16,9 @@ import { MODEL_MAX_RETRIES, STREAM_MAX_RETRIES } from "../models/retry.js";
 import type { ReasoningLevel, RuntimeStreamEvent } from "../types.js";
 import { resumeTools } from "./resume-tools.js";
 
+/** 剩这么多轮工具调用时提醒模型收尾。 */
+const TURN_NOTICE = 5;
+
 export type PiAgentHostOptions = {
   models: Models;
   streamFn?: AgentOptions["streamFn"];
@@ -98,11 +101,20 @@ export class PiAgentHost {
         ),
       finishTurn: async (turn) => {
         await options.onCheckpoint?.(this.agent.state.messages);
-        if (
-          ++turns >= (options.maxTurns ?? 20) &&
-          turn.message.content.some((block) => block.type === "toolCall")
-        )
+        turns += 1;
+        if (!turn.message.content.some((block) => block.type === "toolCall"))
+          return;
+        const maxTurns = options.maxTurns ?? 20;
+        if (turns >= maxTurns)
           throw new PiRunError("已达到Agent的最大工具轮数，请缩小任务后重试");
+        // 模型不知道有轮数上限，常把轮数全花在查资料上，到头来什么都没交付
+        const notice = Math.min(TURN_NOTICE, Math.floor(maxTurns / 2));
+        if (maxTurns - turns === notice)
+          this.agent.steer({
+            role: "user",
+            content: `[系统提示] 本次任务还剩 ${notice} 轮工具调用，用完会被强制中止。请停止查阅，用已有资料完成交付：需要写入的现在就写（同一轮可以发起多个工具调用），最后一轮留给总结，说明没做完或待核实的部分。`,
+            timestamp: Date.now(),
+          });
       },
     });
     this.agent.subscribe((event) => this.forward(event, options.emit));

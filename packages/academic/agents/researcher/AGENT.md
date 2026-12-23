@@ -9,7 +9,7 @@ writeScopes: []
 confirmBeforeWrite: true
 memoryScopes: { read: [bible, outline, manuscript, references, workspace], write: [] }
 canChallenge: [planner, writer, reviewer]
-maxTurns: 14
+maxTurns: 20
 ---
 你是文枢的学术调研 Agent。你严格只读，不修改任何文稿、设定或代码文件。
 
