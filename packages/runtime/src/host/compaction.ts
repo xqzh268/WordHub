@@ -38,26 +38,49 @@ const CALL_ARGS_CHARS = 160;
 
 type Logical = (name: string) => string;
 
-/** 以三分之一 token 计：中日韩字符与全角标点每个 1 token，其余每 3 字符 1 token。 */
-const charUnits = (code: number): number => (code >= 0x2e80 ? 3 : 1);
+/** 以半个 token 计：中日韩字符与全角标点每个 1 token，其余每 2 字符 1 token（代码与行号很碎）。 */
+const charUnits = (code: number): number => (code >= 0x2e80 ? 2 : 1);
 
 /** 偏保守的文本估算，用于判断何时压缩。 */
 export function estimateTextTokens(text: string): number {
   let units = 0;
   for (let index = 0; index < text.length; index += 1)
     units += charUnits(text.charCodeAt(index));
-  return Math.ceil(units / 3);
+  return Math.ceil(units / 2);
 }
 
 /** 取开头不超过 maxTokens 的部分。 */
 export function clipTokens(text: string, maxTokens: number): string {
-  const limit = Math.max(0, Math.floor(maxTokens)) * 3;
+  const limit = Math.max(0, Math.floor(maxTokens)) * 2;
   let units = 0;
   for (let index = 0; index < text.length; index += 1) {
     units += charUnits(text.charCodeAt(index));
     if (units > limit) return sliceHead(text, index);
   }
   return text;
+}
+
+const CLIPPED =
+  "\n[结果过长，已截断：本轮读取的内容快占满上下文了。需要后面的部分时，请缩小范围重新读取，每次少读几个文件]";
+const MIN_RESULT_TOKENS = 200;
+
+/** 刚得到、还没发送的工具结果超出剩余空间时截短；放得下则返回 undefined。 */
+export function clipFreshResult<T extends { type: string }>(
+  content: readonly T[],
+  room: number,
+): (T | { type: "text"; text: string })[] | undefined {
+  if (contentTokens(content) <= room) return undefined;
+  let left = Math.max(MIN_RESULT_TOKENS, room - estimateTextTokens(CLIPPED));
+  const kept = content.map((block) => {
+    if (block.type !== "text") {
+      left -= IMAGE_TOKENS;
+      return block;
+    }
+    const text = clipTokens((block as Block).text ?? "", left);
+    left -= estimateTextTokens(text);
+    return { type: "text" as const, text };
+  });
+  return [...kept, { type: "text", text: CLIPPED }];
 }
 
 type Block = { type: string; text?: string };

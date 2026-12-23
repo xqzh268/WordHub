@@ -17,6 +17,7 @@ import { MODEL_MAX_RETRIES, STREAM_MAX_RETRIES } from "../models/retry.js";
 import type { ReasoningLevel, RuntimeStreamEvent } from "../types.js";
 import {
   buildHandoff,
+  clipFreshResult,
   collectWrites,
   estimateNextInput,
   fallbackRecord,
@@ -56,7 +57,12 @@ export type PiAgentHostOptions = {
   onCheckpoint?: (messages: AgentMessage[]) => void | Promise<void>;
   transformContext?: AgentOptions["transformContext"];
   /** 下一次输入达到 compactAt 时整理成要点再继续；不传则不压缩。 */
-  compaction?: { compactAt: number; contextWindow: number };
+  compaction?: {
+    compactAt: number;
+    /** 单次输入不得超过的量，余下的留给回答与要点。 */
+    inputLimit: number;
+    contextWindow: number;
+  };
   emit: (event: RuntimeStreamEvent) => void | Promise<void>;
 };
 
@@ -131,6 +137,16 @@ export class PiAgentHost {
           },
           signal,
         ),
+      // 一轮可以并行读很多文件，等这一轮结束再压缩就来不及了
+      afterToolCall: async ({ result }) => {
+        if (!options.compaction) return undefined;
+        const content = clipFreshResult(
+          result.content,
+          options.compaction.inputLimit -
+            estimateNextInput(this.agent.state.messages, this.usageFrom),
+        );
+        return content && { content };
+      },
       finishTurn: async (turn) => {
         await options.onCheckpoint?.(this.agent.state.messages);
         // 失败的请求会重发，不占轮数

@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import type { RuntimeStreamEvent } from "../types.js";
 import {
   buildHandoff,
+  clipFreshResult,
   clipTokens,
   collectWrites,
   estimateNextInput,
@@ -58,12 +59,12 @@ const result = (
 const logical = (name: string) => name.replace("_", ".");
 
 describe("压缩用的纯函数", () => {
-  it("中日韩字符与全角标点每个 1 token，其余每 3 字符 1 token", () => {
+  it("中日韩字符与全角标点每个 1 token，其余每 2 字符 1 token", () => {
     expect(estimateTextTokens("长安夜，")).toBe(4);
-    expect(estimateTextTokens("abcdef")).toBe(2);
+    expect(estimateTextTokens("abcdef")).toBe(3);
     expect(estimateTextTokens("长安abcd")).toBe(4);
     expect(clipTokens("长安夜行", 2)).toBe("长安");
-    expect(clipTokens("abcdefgh", 2)).toBe("abcdef");
+    expect(clipTokens("abcdefgh", 2)).toBe("abcd");
   });
 
   it("以最近一次成功的用量为基准，只加其后的消息", () => {
@@ -177,6 +178,21 @@ describe("压缩用的纯函数", () => {
     expect(record).not.toContain("第1份");
   });
 
+  it("刚读到的结果放不下时截短并说明，放得下时不动", () => {
+    const content = [{ type: "text", text: "长".repeat(5000) }];
+    expect(clipFreshResult(content, 5000)).toBeUndefined();
+    const clipped = clipFreshResult(content, 1000)!;
+    const text = clipped
+      .map((block) => ("text" in block ? block.text : ""))
+      .join("");
+    expect(text).toContain("请缩小范围重新读取");
+    expect(estimateTextTokens(text)).toBeLessThanOrEqual(1010);
+    // 已经没有空间时仍留一小段，让模型知道读到了什么
+    expect(clipFreshResult(content, -500)![0]).toMatchObject({
+      text: "长".repeat(200),
+    });
+  });
+
   it("超限说明写明窗口大小", () => {
     expect(overflowMessage(64_000)).toContain("（64K）");
     expect(overflowMessage(1_000_000)).toContain("（1M）");
@@ -235,7 +251,7 @@ function setup(
     systemPrompt: "你是写手",
     maxTurns: 30,
     streamRetryDelayMs: 1,
-    compaction: { compactAt: 4000, contextWindow: 64_000 },
+    compaction: { compactAt: 4000, inputLimit: 51_200, contextWindow: 64_000 },
     tools: [
       tool("look", () => options.resultText ?? "旧资料".repeat(1000)),
       tool("doc.write", () => "已写入a.md，修订rev_1"),
@@ -387,7 +403,13 @@ describe("运行内压缩", () => {
     const run = setup((turn) => (turn <= 6 ? call() : done()), {
       summary: () => fauxAssistantMessage("长".repeat(20_000)),
       resultText: "短",
-      host: { compaction: { compactAt: 60, contextWindow: 64_000 } },
+      host: {
+        compaction: {
+          compactAt: 60,
+          inputLimit: 51_200,
+          contextWindow: 64_000,
+        },
+      },
     });
     await run.host.prompt(origin);
     expect(run.compacted()).toHaveLength(1);
@@ -564,4 +586,40 @@ describe("从压缩后的快照恢复", () => {
     expect(run.requests).toHaveLength(1);
     expect(count(run.requests[0], "旧旧")).toBe(0);
   });
+});
+
+it("一轮并行读多个大文件时，后面的结果截短，给要点留出空间", async () => {
+  const run = setup(
+    (turn) =>
+      turn === 1
+        ? fauxAssistantMessage(
+            ["a", "b", "c", "d"].map((path) => fauxToolCall("look", { path })),
+            { stopReason: "toolUse" },
+          )
+        : done(),
+    {
+      resultText: "长".repeat(4000),
+      host: {
+        compaction: {
+          compactAt: 6000,
+          inputLimit: 10_000,
+          contextWindow: 14_000,
+        },
+      },
+    },
+  );
+  await run.host.prompt(origin);
+  const results = run.summaries[0]!.flatMap((message) =>
+    message.role === "toolResult" ? [JSON.stringify(message.content)] : [],
+  );
+  expect(results).toHaveLength(4);
+  expect(results.map((text) => text.includes("结果过长"))).toEqual([
+    false,
+    false,
+    true,
+    true,
+  ]);
+  expect(run.compacted()[0]!.beforeTokens).toBeLessThan(11_000);
+  expect(run.compacted()[0]!.method).toBe("summary");
+  expect(run.text()).toBe("写完了");
 });

@@ -35,10 +35,10 @@ export function createRunHost(
       ? {
           compaction: {
             contextWindow: activeModel.contextWindow,
-            compactAt: contextLimits({
+            ...contextLimits({
               contextWindow: activeModel.contextWindow,
               maxOutputTokens: activeModel.maxTokens,
-            }).compactAt,
+            }),
           },
         }
       : {}),

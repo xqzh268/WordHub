@@ -239,7 +239,13 @@ it("上下文超限不按限流或断流重试", async () => {
   };
   await expect(
     fixture()
-      .host({ compaction: { compactAt: 38_400, contextWindow: 64_000 } })
+      .host({
+        compaction: {
+          compactAt: 38_400,
+          inputLimit: 51_200,
+          contextWindow: 64_000,
+        },
+      })
       .prompt("你好"),
   ).rejects.toThrow("装不下这次任务");
   expect(requests).toHaveLength(1);
