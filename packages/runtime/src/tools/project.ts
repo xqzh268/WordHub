@@ -16,6 +16,7 @@ import {
 } from "@wordhub/store";
 import { createBuiltinTools, type WriteToolInput } from "./builtin.js";
 import type { AgentDefinition } from "../types.js";
+import { guardRowPlaceholders } from "../latex/placeholder.js";
 import { biblePath } from "./bible-path.js";
 import { verifyCitations } from "./citations.js";
 import type { AcademicMount } from "../academic/config.js";
@@ -99,9 +100,10 @@ export function projectTools(input: {
     )
       throw new Error("学术 Agent 只能写入项目内的 .tex 正文文件");
     await safeProjectTarget(input.projectPath, normalized, true);
+    const { source, changed } = guardRowPlaceholders(value.content);
     const saved = await writer.writeText({
       relativePath: normalized,
-      content: value.content,
+      content: source,
       expectedHash: value.expectedHash as Hash,
       conflictPolicy: "reject",
       contentType: "text/plain",
@@ -115,10 +117,14 @@ export function projectTools(input: {
       projectId: input.projectId,
       path: normalized,
       revisionId: saved.revision.id,
-      content: value.content,
+      content: source,
       format: "latex",
     });
-    return { contentHash: saved.contentHash, path: normalized };
+    return {
+      contentHash: saved.contentHash,
+      path: normalized,
+      guardedPlaceholders: changed,
+    };
   };
   const author: Actor = {
     type: "agent",

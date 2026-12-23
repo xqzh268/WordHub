@@ -121,7 +121,7 @@ export type BuiltinToolRuntime = {
     path: string;
     content: string;
     expectedHash: string | null;
-  }): Promise<{ contentHash: string }>;
+  }): Promise<{ contentHash: string; guardedPlaceholders?: number }>;
   questionAsk?(input: {
     target: string;
     question: string;
@@ -698,7 +698,7 @@ export function createBuiltinTools(
         expectedHash: params.expectedHash,
       });
       return textResult(
-        `已写入 ${params.path}，新内容哈希 ${result.contentHash}`,
+        `已写入 ${params.path}，新内容哈希 ${result.contentHash}${result.guardedPlaceholders ? `。已把 ${result.guardedPlaceholders} 处表格行首的 […] 写成 {[…]}，否则会被 \\\\ 当成长度参数而无法编译` : ""}`,
         result,
       );
     },
