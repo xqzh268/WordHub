@@ -56,6 +56,7 @@ const {
 } = process.env;
 
 let app;
+const pageErrors = [];
 async function launch({ mock = true } = {}) {
   app = await _electron.launch({
     executablePath: electronBinary,
@@ -70,6 +71,9 @@ async function launch({ mock = true } = {}) {
   });
   const page = await app.firstWindow({ timeout: 15000 });
   page.setDefaultTimeout(15000);
+  page.on("pageerror", (error) =>
+    pageErrors.push(String(error?.stack || error)),
+  );
   await page.waitForFunction(
     async () =>
       (await window.wordhub?.invoke("workspace.getSnapshot", undefined))
@@ -578,6 +582,33 @@ try {
   pass(
     "读取项目外绝对路径时界面警告，结果带 readOutsideProject 与路径（不含内容）",
   );
+
+  // 7.5 实时预览载入损坏的草稿 PDF 时保留上一份文档；旧代码会在替换时提前销毁
+  // 旧文档，后续缩放触发 PdfPage.getPage 同步抛错并卸载整个 React 树（白屏）。
+  await renderedPageColor(page, [255, 0, 0]);
+  await page.getByTestId("latex-tree").click();
+  await fileItem(page, "main.tex").click();
+  await waitForEditorContent(page, mainDraft);
+  await page.getByTestId("latex-live").check();
+  await page
+    .locator('[data-testid="latex-pdf-status"][data-status="draft"]')
+    .waitFor();
+  rendered = await renderedPageColor(page, [255, 0, 0]);
+  await editor.fill(article("%FAKE-BAD-PDF"));
+  const pdfStatus = page.getByTestId("latex-pdf-status");
+  await page
+    .locator('[data-testid="latex-pdf-status"][data-status="error"]')
+    .waitFor();
+  assert.match(await pdfStatus.innerText(), /保留上次结果/u);
+  rendered = await renderedPageColor(page, [255, 0, 0]);
+  await page.getByRole("button", { name: "放大" }).click();
+  await page.getByText("110%", { exact: true }).waitFor();
+  rendered = await renderedPageColor(page, [255, 0, 0]);
+  assert.equal(await rendered.status.getAttribute("data-status"), "error");
+  assert.ok((await page.locator("body").innerText()).trim().length > 0);
+  assert.deepEqual(pageErrors, []);
+  await page.getByTestId("latex-live").uncheck();
+  pass("实时预览载入损坏 PDF 时保留上次画面，缩放后页面未白屏且无未捕获异常");
 
   // 8. 重启后仍用显式选择的编译入口；信任仍在，撤销后再次拒绝。
   await page.getByTestId("latex-tree").click();

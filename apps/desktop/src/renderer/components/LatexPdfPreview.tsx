@@ -183,18 +183,20 @@ export function LatexPdfPreview({
       return;
     }
     let disposed = false;
+    let displayed: PDFDocumentProxy | undefined;
     const edit = edits.get(artifact);
     const loadingTask = getDocument({ data: artifact.data.slice() });
     void loadingTask.promise
-      .then((document) => {
+      .then((next) => {
+        displayed = next;
         if (disposed) {
-          void document.destroy();
+          void next.destroy();
           return;
         }
-        if (edit) frames.set(document, edit);
-        setDocument(document);
-        setPageCount(document.numPages);
-        setPageNumber((p) => Math.min(p, document.numPages));
+        if (edit) frames.set(next, edit);
+        setDocument(next);
+        setPageCount(next.numPages);
+        setPageNumber((p) => Math.min(p, next.numPages));
       })
       .catch((cause: unknown) => {
         if (!disposed) {
@@ -204,9 +206,19 @@ export function LatexPdfPreview({
       });
     return () => {
       disposed = true;
-      void loadingTask.destroy();
+      // 新 PDF 就绪前保留当前文档；它由下面的文档生命周期在替换后销毁。
+      if (!displayed) void loadingTask.destroy();
     };
   }, [artifact, frames, edits, session]);
+
+  // 文档被替换或预览卸载时才销毁。若在加载新 PDF 期间提前销毁旧文档，
+  // 页面组件向旧文档调用 getPage 会同步抛错并卸载整个 React 树。
+  useEffect(() => {
+    if (!document) return;
+    return () => {
+      void document.destroy();
+    };
+  }, [document]);
 
   useEffect(() => {
     if (scope.current && sourceJump) {
@@ -560,8 +572,14 @@ function PdfPage({
     if (!visible) return;
     let disposed = false;
     let task: RenderTask | undefined;
-    void pdf
-      .getPage(number)
+    let loading: Promise<Awaited<ReturnType<PDFDocumentProxy["getPage"]>>>;
+    try {
+      loading = pdf.getPage(number);
+    } catch {
+      // 文档已销毁时 getPage 同步抛错；新文档就绪后会重新渲染此页。
+      return;
+    }
+    void loading
       .then((page) => {
         const canvas = window.document.createElement("canvas");
         if (disposed || !canvasRef.current) return;

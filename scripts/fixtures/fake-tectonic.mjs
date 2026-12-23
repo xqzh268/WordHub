@@ -5,6 +5,7 @@
 //   %FAKE-SLOW            挂起 30 秒（用于测试停止与取代）
 //   %FAKE-READ <绝对路径>  输出 Tectonic 读取项目外文件时的警告行
 //   %FAKE-PDF-TWO-PAGES   生成蓝、绿两页 PDF，默认生成红色单页 PDF
+//   %FAKE-BAD-PDF         退出码 0，但输出损坏的 PDF 字节
 //   %FAKE-OFFLINE-PACKAGE 需要 --only-cached，并由缓存标记文件控制命中或缺失
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -79,7 +80,12 @@ const finish = () => {
   const colors = source.includes("%FAKE-PDF-TWO-PAGES")
     ? ["0 0 1", "0 1 0"]
     : ["1 0 0"];
-  writeFileSync(path.join(outDir, `${stem}.pdf`), pdfWithColoredPages(colors));
+  writeFileSync(
+    path.join(outDir, `${stem}.pdf`),
+    source.includes("%FAKE-BAD-PDF")
+      ? "not a real pdf\n"
+      : pdfWithColoredPages(colors),
+  );
   writeFileSync(path.join(outDir, `${stem}.log`), "fake log\n");
   console.log("note: fake engine finished");
   process.exit(0);
