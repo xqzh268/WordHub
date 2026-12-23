@@ -1,6 +1,6 @@
 // M7.5：用真实模型在独立的论文项目里分步写作，数据目录可跨次复用，便于接着上次继续。
 // 用法：node scripts/thesis-live.mjs --paper <论文目录> --data <数据目录> [--mount <只读资料目录>]
-//        [--prompt <指令>]... [--compile <导出的 PDF>] [--report <报告.json>]
+//        [--context <把测试模型的窗口设成多少 token>] [--prompt <指令>]... [--compile <导出的 PDF>] [--report <报告.json>]
 // 审批自动通过，所以只能指向测试用论文目录；挂载目录由应用保证只读，脚本另行核对没有变化。
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -25,6 +25,7 @@ const { values: args } = parseArgs({
     paper: { type: "string" },
     data: { type: "string" },
     mount: { type: "string" },
+    context: { type: "string" },
     prompt: { type: "string", multiple: true, default: [] },
     compile: { type: "string" },
     report: { type: "string" },
@@ -90,7 +91,10 @@ function summarize(slice) {
         output: 0,
         costUsd: 0,
         retries: 0,
+        compactions: [],
         failedTools: 0,
+        repeatedWrites: 0,
+        writes: new Set(),
         end: "",
       });
     const run = runs.get(event.run_id);
@@ -101,6 +105,23 @@ function summarize(slice) {
     if (event.type === "run.tool_finished" && payload.ok === false)
       run.failedTools += 1;
     if (event.type === "run.stream_retry") run.retries += 1;
+    if (event.type === "run.context_compacted")
+      run.compactions.push({
+        reason: payload.reason,
+        method: payload.method,
+        before: payload.beforeTokens,
+        after: payload.afterTokens,
+        summary: payload.summary,
+      });
+    // 压缩后忘了已经写过，会把同样的内容再提交一次
+    if (
+      event.type === "run.tool_started" &&
+      /\.(write|propose)$/u.test(payload.tool)
+    ) {
+      const key = JSON.stringify([payload.tool, payload.args]);
+      run.repeatedWrites += run.writes.has(key) ? 1 : 0;
+      run.writes.add(key);
+    }
     if (event.type === "run.usage") {
       const usage = payload.usage ?? {};
       run.requests += 1;
@@ -115,7 +136,7 @@ function summarize(slice) {
       run.end =
         event.type.slice(4) + (payload.error ? `：${payload.error}` : "");
   }
-  return [...runs.values()];
+  return [...runs.values()].map(({ writes, ...run }) => run);
 }
 
 const before = mountState();
@@ -164,6 +185,13 @@ try {
       label: path.basename(mount),
     });
   }
+
+  if (args.context)
+    await invoke("settings.setModelContext", {
+      provider: channel.id,
+      model: channel.model,
+      contextWindow: Number(args.context),
+    });
 
   for (const prompt of args.prompt) {
     const began = Date.now();
@@ -222,7 +250,7 @@ try {
     );
     for (const run of runs)
       console.log(
-        `  ${run.agent} ${run.end || "未结束"}｜请求 ${run.requests}｜单次输入最大 ${run.maxInput}｜输出 ${run.output}｜断流重发 ${run.retries}｜工具失败 ${run.failedTools}｜$${run.costUsd.toFixed(4)}｜${Object.entries(
+        `  ${run.agent} ${run.end || "未结束"}｜请求 ${run.requests}｜单次输入最大 ${run.maxInput}｜输出 ${run.output}｜断流重发 ${run.retries}｜压缩 ${run.compactions.map((item) => `${item.before}→${item.after}(${item.method})`).join("、") || 0}｜重复写入 ${run.repeatedWrites}｜工具失败 ${run.failedTools}｜$${run.costUsd.toFixed(4)}｜${Object.entries(
           run.tools,
         )
           .map(([tool, count]) => `${tool}×${count}`)
