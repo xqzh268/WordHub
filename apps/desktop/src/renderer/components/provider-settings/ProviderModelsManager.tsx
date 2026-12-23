@@ -56,6 +56,35 @@ export function ProviderModelsManager({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [tests, setTests] = useState<
+    Record<string, { ok?: boolean; text: string }>
+  >({});
+
+  /** 逐个手动触发：批量测试容易触发限流并产生费用。 */
+  const testModel = async (modelId: string) => {
+    const report = (result: { ok?: boolean; text: string }) =>
+      setTests((current) => ({ ...current, [modelId]: result }));
+    report({ text: "测试中…" });
+    try {
+      const result = await window.wordhub?.invoke("settings.testConnection", {
+        provider: provider.id,
+        model: modelId,
+      });
+      report(
+        result?.ok
+          ? {
+              ok: true,
+              text:
+                result.latencyMs === undefined
+                  ? "测试成功"
+                  : `测试成功 · ${result.latencyMs} ms`,
+            }
+          : { ok: false, text: result?.message || "测试失败" },
+      );
+    } catch (cause) {
+      report({ ok: false, text: cleanIpcError(cause) });
+    }
+  };
 
   const models = provider.models ?? [];
   const visibleCount = models.filter((m) => m.visible !== false).length;
@@ -165,6 +194,7 @@ export function ProviderModelsManager({
           baseUrl: provider.baseUrl ?? "",
           api: (provider.api as CustomInput["api"]) ?? "openai-completions",
           models: nextModels,
+          origin: provider.origin,
         },
         replace: true,
       });
@@ -529,6 +559,7 @@ export function ProviderModelsManager({
 
       <ul className="pm-list" role="list">
         {rendered.map((model) => {
+          const test = tests[model.id];
           const canDelete =
             Boolean(model.isExtra) ||
             (provider.userDefined && models.length > 1);
@@ -590,9 +621,29 @@ export function ProviderModelsManager({
                     </>
                   )}
                 </div>
+                {test && (
+                  <div
+                    className={`pm-test-result ${test.ok === undefined ? "" : test.ok ? "is-ok" : "is-error"}`}
+                    role="status"
+                    data-testid={`test-model-result-${model.id}`}
+                  >
+                    {test.text}
+                  </div>
+                )}
               </div>
 
               <div className="pm-item-actions">
+                <button
+                  type="button"
+                  className="btn pm-test-btn"
+                  data-testid={`test-model-${model.id}`}
+                  aria-label={`测试模型 ${model.id}`}
+                  title="向该模型发送一次极小请求"
+                  disabled={test !== undefined && test.ok === undefined}
+                  onClick={() => void testModel(model.id)}
+                >
+                  测试
+                </button>
                 <button
                   type="button"
                   className={`icon-btn sm pm-pin-btn ${model.pinned ? "is-pinned" : ""}`}

@@ -1,5 +1,7 @@
 import type { CustomInput, ProviderModelItem, RemoteModel } from "./types";
 
+export { catalogEntryToInput } from "../../../shared/model-input";
+
 /** 思考档位从低到高；“最高档”决定该模型可选的思考强度范围。 */
 const THINK_LEVELS = [
   "minimal",
@@ -64,37 +66,6 @@ export function rowToInputModel(row: ModelRow): CustomInput["models"][number] {
 
 export function toInputModels(rows: ModelRow[]): CustomInput["models"] {
   return rows.filter((row) => !isBlankRow(row)).map(rowToInputModel);
-}
-
-/** 将已保存的目录模型还原成可重新提交的输入对象，避免编辑 extraModels 时丢失原有字段。 */
-export function catalogEntryToInput(
-  model: ProviderModelItem,
-): CustomInput["models"][number] {
-  const levels = (model.supportedReasoning ?? []).filter(
-    (level): level is ThinkLevel => level !== "off",
-  );
-  return {
-    id: model.id,
-    ...(model.label !== model.id ? { label: model.label } : {}),
-    contextWindow: model.contextWindow,
-    ...(model.maxOutputTokens
-      ? { maxOutputTokens: model.maxOutputTokens }
-      : {}),
-    reasoning: model.supportsReasoning,
-    ...(model.supportsImages !== undefined
-      ? { supportsImages: model.supportsImages }
-      : {}),
-    ...(model.supportsReasoning && levels.length
-      ? { reasoningLevels: levels }
-      : {}),
-    ...(model.pricingSource === "user"
-      ? {
-          inputUsdPerMillion: model.pricing.inputUsdPerMillion,
-          outputUsdPerMillion: model.pricing.outputUsdPerMillion,
-          cacheReadUsdPerMillion: model.pricing.cacheReadUsdPerMillion,
-        }
-      : {}),
-  };
 }
 
 /** 将远程拉取的模型转为输入对象，仅回填接口返回的价格（目录同名价格交给后端匹配）。 */

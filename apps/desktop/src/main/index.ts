@@ -1,3 +1,4 @@
+import { replaceFile } from "@wordhub/store";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import {
@@ -32,6 +33,13 @@ import {
   removeAttachmentFile,
   saveAttachmentFile,
 } from "./attachments.js";
+import {
+  findEntry,
+  importEntries,
+  readCcSwitch,
+  redactedError,
+  scanResult,
+} from "./cc-switch.js";
 import { ElectronCredentialStore } from "./credentials.js";
 import { AppUpdaterService } from "./updater.js";
 
@@ -167,6 +175,13 @@ function activateProject(project: OpenProject): void {
   projectName = project.name;
   linkedFolder = project.folderPath;
   activeSessionId = project.sessionId;
+}
+
+function listProviders() {
+  return worker.request<CommandResults["settings.providers"]>({
+    type: "settings.providers",
+    projectPath: linkedFolder ?? undefined,
+  });
 }
 
 const LATEX_COMMANDS: ReadonlySet<WorkspaceCommand> = new Set([
@@ -791,10 +806,7 @@ function registerIpc(): void {
         return { deleted: true } as CommandResults["settings.deleteCredential"];
       }
       if (command === "settings.providers") {
-        return await worker.request<CommandResults["settings.providers"]>({
-          type: "settings.providers",
-          projectPath: linkedFolder ?? undefined,
-        });
+        return await listProviders();
       }
       if (command === "settings.addProvider") {
         const payload =
@@ -855,6 +867,70 @@ function registerIpc(): void {
           api: payload.api,
           provider: payload.provider,
           apiKey,
+        });
+      }
+      if (command === "settings.probeEndpoint") {
+        const payload =
+          request.payload as CommandPayloads["settings.probeEndpoint"];
+        const apiKey =
+          payload.apiKey?.trim() ||
+          (payload.provider
+            ? await credentials.get(payload.provider).catch(() => undefined)
+            : undefined);
+        return await worker.request<CommandResults["settings.probeEndpoint"]>({
+          type: "settings.probeEndpoint",
+          baseUrl: payload.baseUrl,
+          model: payload.model,
+          provider: payload.provider,
+          apiKey,
+        });
+      }
+      if (command === "settings.providerBalance") {
+        const payload =
+          request.payload as CommandPayloads["settings.providerBalance"];
+        // 已保存的密钥会在请求前同步给后台进程，这里不用再带。
+        return await worker.request<CommandResults["settings.providerBalance"]>(
+          {
+            type: "settings.providerBalance",
+            provider: payload.provider,
+            projectPath: linkedFolder ?? undefined,
+          },
+        );
+      }
+      if (command === "settings.scanCcSwitch")
+        return scanResult(readCcSwitch(), await listProviders());
+      if (command === "settings.ccSwitchModels") {
+        const payload =
+          request.payload as CommandPayloads["settings.ccSwitchModels"];
+        const { candidate, secret } = findEntry(readCcSwitch(), payload.key);
+        try {
+          return await worker.request<
+            CommandResults["settings.ccSwitchModels"]
+          >({
+            type: "settings.fetchModels",
+            baseUrl: candidate.baseUrl,
+            api: candidate.api,
+            apiKey: secret,
+          });
+        } catch (error) {
+          throw redactedError(error, secret);
+        }
+      }
+      if (command === "settings.importCcSwitch") {
+        const payload =
+          request.payload as CommandPayloads["settings.importCcSwitch"];
+        return await importEntries(readCcSwitch(), payload.items, {
+          encryptionAvailable: () => credentials.encryptionAvailable(),
+          providers: listProviders,
+          addProvider: (custom, replace) =>
+            worker.request({ type: "settings.addProvider", custom, replace }),
+          removeProvider: (id) =>
+            worker.request({
+              type: "settings.removeProvider",
+              id,
+              projectPath: linkedFolder ?? undefined,
+            }),
+          setSecret: (provider, secret) => credentials.set(provider, secret),
         });
       }
       if (command === "settings.models") {
@@ -982,7 +1058,7 @@ function registerIpc(): void {
             flag: "wx",
           });
           try {
-            await fs.rename(temporaryPath, outputPath);
+            await replaceFile(temporaryPath, outputPath);
           } finally {
             await fs.rm(temporaryPath, { force: true });
           }

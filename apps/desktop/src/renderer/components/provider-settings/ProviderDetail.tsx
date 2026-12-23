@@ -1,4 +1,13 @@
-import { Eye, EyeOff, KeyRound, Pencil, Trash2 } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Wallet,
+} from "lucide-react";
+import type { CommandResults } from "@wordhub/contracts";
 import { useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import { apiProtocolLabel } from "../../lib/models";
@@ -10,6 +19,16 @@ function authStatusLabel(auth: ProviderItem["auth"]) {
   if (auth.source === "stored credential")
     return { text: "密钥已加密保存", tone: "is-ok" };
   return { text: `使用环境变量 ${auth.source ?? ""}`.trim(), tone: "is-ok" };
+}
+
+function balanceText(balance: CommandResults["settings.providerBalance"]) {
+  if (!balance.supported) return "该服务商没有可用的余额接口";
+  if (balance.remaining === undefined)
+    return balance.message ?? "接口没有返回余额";
+  const amount = `${Number(balance.remaining.toFixed(4))} ${balance.unit ?? ""}`;
+  return [`剩余 ${amount.trim()}`, balance.planName, balance.message]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function ProviderDetail({
@@ -42,6 +61,12 @@ export function ProviderDetail({
   } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [savingUrl, setSavingUrl] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [checkingBalance, setCheckingBalance] = useState(false);
+  const [balance, setBalance] = useState<{
+    ok?: boolean;
+    text: string;
+  } | null>(null);
 
   const authBadge = authStatusLabel(provider.auth);
   const hasCustomBaseUrl =
@@ -122,6 +147,54 @@ export function ProviderDetail({
     }
   };
 
+  const queryBalance = async () => {
+    setCheckingBalance(true);
+    setBalance({ text: "查询中…" });
+    try {
+      const result = await window.wordhub?.invoke("settings.providerBalance", {
+        provider: provider.id,
+      });
+      setBalance(
+        result
+          ? {
+              ok:
+                result.supported && result.remaining === undefined
+                  ? false
+                  : undefined,
+              text: balanceText(result),
+            }
+          : null,
+      );
+    } catch (cause) {
+      setBalance({ ok: false, text: cleanIpcError(cause) });
+    } finally {
+      setCheckingBalance(false);
+    }
+  };
+
+  /** 对同一来源再导入一次：地址、协议、密钥以 CC Switch 为准，模型不变。 */
+  const updateFromCcSwitch = async (key: string) => {
+    setUpdating(true);
+    setConnNote(null);
+    try {
+      const done = await window.wordhub?.invoke("settings.importCcSwitch", {
+        items: [{ key, models: [] }],
+      });
+      const result = done?.results[0];
+      setConnNote(
+        result?.ok
+          ? { ok: true, text: "已从 CC Switch 更新地址、协议和密钥" }
+          : { ok: false, text: result?.message ?? "更新失败" },
+      );
+      setBalance(null);
+      await onChanged();
+    } catch (cause) {
+      setConnNote({ ok: false, text: cleanIpcError(cause) });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   const toggleEnabled = async (enabled: boolean) => {
     setConnNote(null);
     try {
@@ -171,6 +244,15 @@ export function ProviderDetail({
               {provider.userDefined ? "自定义" : "预设"}
             </span>
             <span className="tag">{apiProtocolLabel(provider.api)}</span>
+            {provider.origin && (
+              <span
+                className="tag"
+                data-testid="provider-origin"
+                title={`来源配置：${provider.origin.key}`}
+              >
+                来自 CC Switch
+              </span>
+            )}
             {!provider.enabled && (
               <span className="tag tag-danger">已停用</span>
             )}
@@ -188,6 +270,22 @@ export function ProviderDetail({
             />
             <span>启用</span>
           </label>
+          {provider.origin && (
+            <button
+              type="button"
+              className="btn"
+              data-testid="ccs-update"
+              title="重新读取 CC Switch 中的地址、协议和密钥，模型不变"
+              disabled={updating || !encryption}
+              onClick={() => {
+                if (provider.origin)
+                  void updateFromCcSwitch(provider.origin.key);
+              }}
+            >
+              <RefreshCw size={12} className={updating ? "spin" : ""} />
+              <span>{updating ? "更新中…" : "从 CC Switch 更新"}</span>
+            </button>
+          )}
           {provider.userDefined && (
             <button
               type="button"
@@ -280,6 +378,31 @@ export function ProviderDetail({
             onClick={() => void saveSecret()}
           >
             保存
+          </button>
+        </div>
+
+        <div className="detail-subcard-row">
+          <span className="detail-subcard-label">
+            <Wallet size={13} />
+            <span>余额</span>
+          </span>
+          {balance && (
+            <span
+              className={`detail-balance ${balance.ok === false ? "is-error" : ""}`}
+              role="status"
+              data-testid="provider-balance"
+            >
+              {balance.text}
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn detail-delete-key-btn"
+            data-testid="provider-balance-btn"
+            disabled={checkingBalance || !provider.auth.configured}
+            onClick={() => void queryBalance()}
+          >
+            查询余额
           </button>
         </div>
 

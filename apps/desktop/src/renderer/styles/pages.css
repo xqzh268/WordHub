@@ -108,6 +108,8 @@
 .detail-auth-badge.is-ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
 .detail-auth-badge.is-warn { background: var(--accent-soft); color: var(--accent-ink); }
 .detail-delete-key-btn { margin-left: auto; height: 25px; padding: 0 10px; font-size: 11.5px; }
+.detail-balance { min-width: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.detail-balance.is-error { color: var(--danger); }
 .secret-input-wrap { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; }
 .secret-input-wrap .text-input { padding-right: 34px; }
 .secret-eye-btn { position: absolute; right: 5px; }
@@ -160,6 +162,42 @@
 .remote-model-option .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remote-model-meta { margin-left: auto; flex: none; font-size: 11px; color: var(--ink-3); }
 
+/* 接口协议检测 */
+.probe-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.probe-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.probe-note { min-width: 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere; }
+.probe-results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-canvas); }
+.probe-results li { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; padding: 7px 10px; font-size: 12.5px; color: var(--ink-1); }
+.probe-results li + li { border-top: 1px solid var(--line); }
+.probe-results .section-note { min-width: 0; overflow-wrap: anywhere; }
+
+/* 从 CC Switch 导入 */
+.ccs-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ccs-source { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ccs-source .section-note { min-width: 0; overflow-wrap: anywhere; }
+.ccs-empty { display: flex; flex-direction: column; gap: 4px; padding: 18px 4px; font-size: 12.5px; line-height: 1.7; color: var(--ink-3); }
+.ccs-empty strong { font-size: 13px; color: var(--ink-1); }
+.ccs-list { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.ccs-item { display: flex; flex-direction: column; gap: 8px; padding: 10px 4px; min-width: 0; }
+.ccs-item + .ccs-item { border-top: 1px solid var(--line); }
+.ccs-item-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
+.ccs-item-head > input { flex: none; margin-top: 4px; }
+.ccs-item-info { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ccs-item-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--ink-1); }
+.ccs-item-title strong { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ccs-item-meta { display: flex; gap: 2px 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-3); }
+.ccs-item-meta code { min-width: 0; overflow-wrap: anywhere; }
+.ccs-models { display: flex; flex-direction: column; gap: 8px; margin-left: 23px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); min-width: 0; }
+.ccs-skipped { font-size: 12px; color: var(--ink-3); }
+.ccs-skipped summary { cursor: pointer; }
+.ccs-skipped ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.ccs-skipped li { display: flex; justify-content: space-between; gap: 2px 12px; flex-wrap: wrap; padding: 5px 4px; overflow-wrap: anywhere; }
+.ccs-footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ccs-hint { font-size: 12px; color: var(--accent-ink); }
+.ccs-results { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ccs-results ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.ccs-results li { overflow-wrap: anywhere; }
+
 /* 服务商详情模型目录管理 */
 .provider-models-section { display:flex; flex-direction:column; gap:12px; padding:16px 0 0; border-top:1px solid var(--line); min-width:0; }
 .provider-models-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -186,6 +224,10 @@
 .pm-item-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .pm-pin-btn.is-pinned { color: var(--accent); background: var(--accent-soft); }
 .pm-del-btn:hover { color: var(--danger); background: var(--danger-soft); }
+.pm-test-btn { height: 24px; padding: 0 9px; font-size: 11.5px; }
+.pm-test-result { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere; }
+.pm-test-result.is-ok { color: var(--ok); }
+.pm-test-result.is-error { color: var(--danger); }
 .pm-truncated-note { padding: 10px; text-align: center; font-size: 12px; color: var(--ink-3); }
 
 /* 可搜索分组模型选择器（设置页 / 侧栏 / Agent 表单共用） */

@@ -2,6 +2,7 @@ import { Check, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import { apiProtocolLabel } from "../../lib/models";
+import { CcSwitchImportPanel } from "./CcSwitchImportPanel";
 import { CustomProviderForm } from "./CustomProviderForm";
 import type { ProviderPresetItem } from "./types";
 
@@ -16,6 +17,8 @@ const POPULAR_PRESETS = new Set([
   "zai-coding-cn",
 ]);
 
+type AddMode = "preset" | "custom" | "ccswitch";
+
 export function AddProviderPanel({
   presets,
   encryption,
@@ -23,17 +26,19 @@ export function AddProviderPanel({
   onAddPreset,
   onInspectExisting,
   onCustomSaved,
+  onImported,
   onClose,
 }: {
   presets: ProviderPresetItem[];
   encryption: boolean;
-  initialMode?: "preset" | "custom";
+  initialMode?: AddMode;
   onAddPreset: (presetId: string) => Promise<void>;
   onInspectExisting: (providerId: string) => void;
   onCustomSaved: (providerId: string) => Promise<void>;
+  onImported: (providerId: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<"preset" | "custom">(initialMode);
+  const [mode, setMode] = useState<AddMode>(initialMode);
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
@@ -114,6 +119,19 @@ export function AddProviderPanel({
           }}
         >
           自定义服务商…
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "ccswitch"}
+          data-testid="add-mode-ccswitch"
+          className={`add-mode-tab ${mode === "ccswitch" ? "is-active" : ""}`}
+          onClick={() => {
+            setError("");
+            setMode("ccswitch");
+          }}
+        >
+          从 CC Switch 导入
         </button>
       </div>
 
@@ -210,6 +228,12 @@ export function AddProviderPanel({
             )}
           </div>
         </div>
+      ) : mode === "ccswitch" ? (
+        <CcSwitchImportPanel
+          encryption={encryption}
+          onImported={onImported}
+          onInspect={onInspectExisting}
+        />
       ) : (
         <CustomProviderForm
           encryption={encryption}
