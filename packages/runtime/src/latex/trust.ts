@@ -1,10 +1,10 @@
+import { replaceFile } from "@wordhub/store";
 import { randomUUID } from "node:crypto";
 import {
   mkdir,
   readFile,
   readdir,
   realpath,
-  rename,
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
@@ -76,7 +76,7 @@ export class LatexTrustStore {
     await mkdir(this.storageRoot, { recursive: true });
     const temporary = `${this.file}.${randomUUID()}.tmp`;
     await writeFile(temporary, JSON.stringify(data, null, 2), "utf8");
-    await rename(temporary, this.file);
+    await replaceFile(temporary, this.file);
   }
 
   /** 串行执行读改写，避免并发请求互相覆盖。 */

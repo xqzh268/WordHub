@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync as nodeExistsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { replaceFile } from "@wordhub/store";
 import type {
   AppInstallMode,
   AppUpdatePrefsPatch,
@@ -345,7 +346,7 @@ export class AppUpdaterService {
       autoCheckOnStartup: this.state.autoCheckOnStartup,
     };
     await writeFile(tmpPath, JSON.stringify(payload, null, 2), "utf8");
-    await rename(tmpPath, filePath);
+    await replaceFile(tmpPath, filePath);
   }
 
   getState(): AppUpdateState {

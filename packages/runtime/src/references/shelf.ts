@@ -1,5 +1,6 @@
+import { replaceFile } from "@wordhub/store";
 import { randomBytes } from "node:crypto";
-import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   assertId,
@@ -228,7 +229,7 @@ async function writeLibraryFile(
   const temporary = `${target}.${process.pid}.tmp`;
   try {
     await writeFile(temporary, JSON.stringify(data, null, 2), "utf8");
-    await rename(temporary, target);
+    await replaceFile(temporary, target);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;
@@ -355,7 +356,7 @@ async function writeAnnotations(
   const temporary = `${file}.${process.pid}.tmp`;
   try {
     await writeFile(temporary, JSON.stringify(data, null, 2), "utf8");
-    await rename(temporary, file);
+    await replaceFile(temporary, file);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;

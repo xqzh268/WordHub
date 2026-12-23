@@ -1,5 +1,6 @@
+import { replaceFile } from "@wordhub/store";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { CommandResults } from "@wordhub/contracts";
 
@@ -71,7 +72,7 @@ export function saveProjectPrefs(
           JSON.stringify(next, null, 2) + "\n",
           "utf8",
         );
-        await rename(temporary, file);
+        await replaceFile(temporary, file);
       } finally {
         await rm(temporary, { force: true });
       }

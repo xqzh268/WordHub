@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   DEFAULT_PROJECT_KIND,
@@ -12,6 +12,7 @@ import {
   WordHubStore,
   createId,
   type ProjectRecord,
+  replaceFile,
 } from "@wordhub/store";
 
 type ProjectInput = {
@@ -300,7 +301,7 @@ export class ProjectService {
     await mkdir(path.dirname(file), { recursive: true });
     const temporary = `${file}.${randomUUID()}.tmp`;
     await writeFile(temporary, JSON.stringify(value, null, 2), "utf8");
-    await rename(temporary, file);
+    await replaceFile(temporary, file);
   }
   close(): void {
     for (const store of this.stores.values()) store.close();

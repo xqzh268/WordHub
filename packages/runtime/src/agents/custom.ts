@@ -1,7 +1,8 @@
+import { replaceFile } from "@wordhub/store";
 import { ACADEMIC_PROJECT_TYPE, manuscriptGlob } from "@wordhub/academic";
 import type { ProjectKind } from "@wordhub/contracts";
 import { CHAPTER_GLOB, NOVEL_PROJECT_TYPE } from "@wordhub/novel";
-import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { ModelResolver } from "../models/resolver.js";
@@ -342,7 +343,7 @@ export async function saveProjectAgent(
   const temporary = `${target}.${process.pid}.tmp`;
   try {
     await writeFile(temporary, markdown, "utf8");
-    await rename(temporary, target);
+    await replaceFile(temporary, target);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;

@@ -1,3 +1,4 @@
+import { replaceFile } from "@wordhub/store";
 import { createHash } from "node:crypto";
 import {
   lstat,
@@ -5,7 +6,6 @@ import {
   readFile,
   readdir,
   realpath,
-  rename,
   rm,
   stat,
   writeFile,
@@ -103,7 +103,7 @@ export async function writeMeta(
       ),
       "utf8",
     );
-    await rename(temporary, target);
+    await replaceFile(temporary, target);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;
@@ -219,7 +219,7 @@ export async function importReference(
       JSON.stringify(meta, null, 2),
       "utf8",
     );
-    await rename(temporary, target);
+    await replaceFile(temporary, target);
   } catch (error) {
     await rm(temporary, { recursive: true, force: true }).catch(
       () => undefined,
