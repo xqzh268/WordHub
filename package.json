@@ -59,6 +59,7 @@
     "test:attachments:e2e": "node scripts/attachments-e2e.mjs",
     "test:continuity:live": "node scripts/m8-continuity-live-e2e.mjs",
     "test:providers:live": "node scripts/providers-live-e2e.mjs",
+    "test:thesis:live": "node scripts/thesis-live.mjs",
     "test:m1:e2e": "node scripts/m1-restart-e2e.mjs",
     "test:project-kind:e2e": "node scripts/project-kind-e2e.mjs",
     "test:academic-workspace:e2e": "node scripts/academic-workspace-e2e.mjs",

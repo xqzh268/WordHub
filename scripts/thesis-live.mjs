@@ -236,12 +236,26 @@ try {
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, target);
+    // 真实模式只认应用自己下载并校验过的引擎
+    const engine = await invoke("latex.engineStatus");
+    if (engine.state !== "ready") {
+      console.log("安装 LaTeX 引擎……");
+      await invoke("latex.installEngine");
+    }
     const trust = page.getByTestId("latex-trust-button");
     if (await trust.isVisible().catch(() => false)) await trust.click();
     await page.getByTestId("latex-compile").click();
+    const status = page.getByTestId("latex-compile-status");
     await page
-      .locator('[data-testid="latex-compile-status"][data-status="succeeded"]')
-      .waitFor({ timeout: 240_000 });
+      .locator(
+        '[data-testid="latex-compile-status"]:not([data-status="idle"], [data-status="running"])',
+      )
+      .waitFor({ timeout: 120_000 })
+      .catch(() => undefined);
+    if ((await status.getAttribute("data-status")) !== "succeeded")
+      throw new Error(
+        `编译未成功：${await page.getByTestId("latex-panel").innerText()}`,
+      );
     await page.getByTestId("latex-export-pdf").click();
     await page.getByText(/PDF 已导出/u).waitFor();
     console.log(`PASS 编译并导出 ${fs.statSync(target).size} 字节`);
