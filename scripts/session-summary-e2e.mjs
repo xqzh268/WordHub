@@ -54,6 +54,7 @@ const requests = [];
 let summaryMode = "ok";
 const relay = http.createServer(async (request, response) => {
   let raw = "";
+  request.setEncoding("utf8"); // 否则汉字跨块时会被拆成乱码
   for await (const chunk of request) raw += chunk;
   const body = raw ? JSON.parse(raw) : {};
   const text = JSON.stringify([body.system, body.messages]);

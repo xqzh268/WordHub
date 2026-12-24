@@ -95,7 +95,13 @@ async function send(prompt) {
   await page.getByTestId("stop").waitFor({ state: "detached" });
   return relay.requests.slice(from).find((text) => !isSummary(text)) ?? "";
 }
-const newSession = () => page.locator('button[aria-label="新会话"]').click();
+/** 等上一个会话的答复从页面消失；否则慢机器上 send 会把旧答复数进去，一直等不到新的。 */
+const switched = () =>
+  page.waitForFunction(() => !document.body.innerText.includes("知道了。"));
+const newSession = async () => {
+  await page.locator('button[aria-label="新会话"]').click();
+  await switched();
+};
 const countOf = (text, part) => text.split(part).length - 1;
 const row = (id, status = "active") =>
   page.locator(`[data-testid="decision-${id}"][data-status="${status}"]`);
@@ -211,6 +217,7 @@ try {
   );
   await page.reload();
   await page.locator(".session-row", { hasText: "旧会话" }).click();
+  await switched();
   await send("@纲领 继续四。");
   await page.getByText(/会话摘要 · 已整理 \d+ 轮 · 1 条/u).waitFor();
   const { summary } = await invoke("session.summary", other);
@@ -256,14 +263,20 @@ try {
     });
   const long = `@纲领 ${"请记住这段长文。".repeat(400)}结尾标记。`;
   const crowded = await send(long);
+  const kept = {
+    本轮指令完整:
+      crowded.includes("请记住这段长文。".repeat(400)) &&
+      crowded.includes("结尾标记"),
+    约定保留: crowded.includes(EDITED),
+    较新的决定优先:
+      crowded.includes("第 40 号剧情决定") &&
+      !crowded.includes("第 1 号剧情决定"),
+    写明省略条数: /\d+ 条/u.test(memory(crowded).decisions ?? ""),
+  };
   check(
     "小窗口下本轮指令完整，约定保留，较新的决定优先，并写明省略条数",
-    crowded.includes("请记住这段长文。".repeat(400)) &&
-      crowded.includes("结尾标记") &&
-      crowded.includes(EDITED) &&
-      crowded.includes("第 40 号剧情决定") &&
-      !crowded.includes("第 1 号剧情决定") &&
-      /\d+ 条/u.test(memory(crowded).decisions ?? ""),
+    Object.values(kept).every(Boolean),
+    `${JSON.stringify(kept)} 请求 ${crowded.length} 字符`,
   );
   check(
     "清单写明多少条未带入",
@@ -289,6 +302,7 @@ try {
   await openProject(folders[1]);
   await setSmallModel();
   await page.getByText(/项目决定 · /u).waitFor({ state: "detached" });
+  await switched();
   check("其他项目看不到", !(await send("@纲领 另一个项目。")).includes(EDITED));
 } catch (error) {
   check("脚本异常", false, String(error?.stack ?? error));

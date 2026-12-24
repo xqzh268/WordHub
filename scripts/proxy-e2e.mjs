@@ -28,6 +28,7 @@ const check = (name, ok, detail = "") => {
 let breakNext = false;
 const relay = http.createServer(async (request, response) => {
   let raw = "";
+  request.setEncoding("utf8"); // 否则汉字跨块时会被拆成乱码
   for await (const chunk of request) raw += chunk;
   const { pathname } = new URL(request.url, "http://relay");
   if (request.method === "GET" && pathname === "/v1/models") {

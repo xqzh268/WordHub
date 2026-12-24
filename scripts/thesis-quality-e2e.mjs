@@ -32,6 +32,7 @@ const check = (name, ok, detail = "") => {
 
 const relay = http.createServer(async (request, response) => {
   let raw = "";
+  request.setEncoding("utf8"); // 否则汉字跨块时会被拆成乱码
   for await (const chunk of request) raw += chunk;
   const text = JSON.stringify((raw ? JSON.parse(raw) : {}).messages ?? []);
   const hash = /内容哈希：(sha256:[a-f0-9]{64})/u.exec(text)?.[1];

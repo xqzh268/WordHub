@@ -31,6 +31,7 @@ const check = (name, ok, detail = "") => {
 const requests = [];
 const relay = http.createServer(async (request, response) => {
   let raw = "";
+  request.setEncoding("utf8"); // 否则汉字跨块时会被拆成乱码
   for await (const chunk of request) raw += chunk;
   const { messages = [] } = raw ? JSON.parse(raw) : {};
   const text = JSON.stringify(messages);

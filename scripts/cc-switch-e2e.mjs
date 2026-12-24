@@ -44,6 +44,7 @@ const REMOTE_MODELS = [
 const hits = [];
 const relay = http.createServer(async (req, res) => {
   let raw = "";
+  req.setEncoding("utf8"); // 否则汉字跨块时会被拆成乱码
   for await (const chunk of req) raw += chunk;
   const key =
     req.headers["x-api-key"] ??
