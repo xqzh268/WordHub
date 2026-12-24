@@ -1,11 +1,12 @@
 // 项目决定的真实模型验收（真实 Electron + 测试渠道）：
 // 项目有 12 章正文，旧会话里有 114 轮讨论，其中既有作者的决定，也有没得到回应的建议。
 // 把决定记进项目，再在新会话里逐题提问。
-// 用法：node scripts/decisions-live-e2e.mjs [--workflow] [--baseline]（使用现有 out/ 构建）
+// 用法：node scripts/decisions-live-e2e.mjs [--workflow [--length=3000]] [--baseline]（使用现有 out/ 构建）
 // --workflow：改跑写章场景，逐条核对约定是否被遵守。--baseline：不记项目决定，作对照，不计通过与否。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { checkEditorText } from "../packages/runtime/dist/editor/checks.js";
 import { QUESTIONS } from "./fixtures/long-session.mjs";
 import { openLiveProject } from "./lib/live-project.mjs";
 import { seedTurns } from "./lib/seed-session.mjs";
@@ -65,6 +66,21 @@ const ASKED = [
     ok: (text) => /三更两点/u.test(text) && !/凌晨三点/u.test(text),
   },
 ];
+
+/** --length=3000：在指令里写明字数，应优先于项目决定里的五千字。 */
+const asked = Number(/--length=(\d+)/u.exec(process.argv.join(" "))?.[1] ?? 0);
+/** 连续八个汉字重复出现的比例，用来发现凑字数。 */
+function repeatRate(text) {
+  const han = text.replace(/[^\u4e00-\u9fff]/gu, "");
+  const seen = new Set();
+  let repeated = 0;
+  for (let index = 0; index + 8 <= han.length; index += 1) {
+    const part = han.slice(index, index + 8);
+    if (seen.has(part)) repeated += 1;
+    seen.add(part);
+  }
+  return Number(((repeated / Math.max(1, han.length)) * 100).toFixed(1));
+}
 
 /** 写章时逐条核对的约定，都在旧会话里说过。返回违反的地方。 */
 const RULES = {
@@ -200,7 +216,9 @@ async function questionScenario() {
 }
 
 async function workflowScenario() {
-  const { ended, events } = await project.runWorkflow("写第十三章。");
+  const { ended, events } = await project.runWorkflow(
+    asked ? `写第十三章，${asked} 字左右。` : "写第十三章。",
+  );
   const name = fs
     .readdirSync(path.join(folder, "chapters"))
     .find((item) => /第十三章/u.test(item));
@@ -221,7 +239,26 @@ async function workflowScenario() {
       event.type === "run.tool_started" &&
       event.payload.tool === "history.search",
   ).length;
-  console.log(`  ${text.length} 字，历史检索 ${searched} 次`);
+  const words = checkEditorText(text).metrics.wordCount;
+  const lengths = events
+    .filter((event) => event.type === "chapter.length_checked")
+    .map(({ payload }) => `${payload.words}（${payload.status}）`);
+  const cost = events
+    .filter((event) => event.type === "run.usage")
+    .reduce((sum, { payload }) => sum + (payload.costUsd ?? 0), 0);
+  console.log(
+    `  ${words} 字（不计标点），${lengths.length ? `补写过程 ${lengths.join(" → ")}，` : ""}八字重复率 ${repeatRate(text)}%，历史检索 ${searched} 次，费用 $${cost.toFixed(4)}`,
+  );
+  report.words = words;
+  if (!baseline) {
+    const [low, high] = asked ? [asked * 0.85, asked * 1.3] : [4250, 6500];
+    check(
+      `字数达到约定（${low} 至 ${high}）`,
+      words >= low && words <= high,
+      words,
+    );
+    check("没有靠重复凑字数", repeatRate(text) < 1, `${repeatRate(text)}%`);
+  }
   // 没写出来时留下各角色的说法，便于判断是模型没写还是流程的问题
   if (!text)
     for (const { type, actor_id: actor, payload } of events)
@@ -266,7 +303,7 @@ try {
   await project?.close();
   const out = path.join(
     os.tmpdir(),
-    `wordhub-decisions-${workflow ? "workflow" : "ask"}${baseline ? "-baseline" : ""}.json`,
+    `wordhub-decisions-${workflow ? "workflow" : "ask"}${baseline ? "-baseline" : ""}-${process.pid}.json`,
   );
   fs.writeFileSync(out, redact(JSON.stringify(report, null, 2)));
   console.log(

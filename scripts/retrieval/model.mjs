@@ -2,12 +2,18 @@
 import { redact, resolveTestChannel } from "../lib/test-channel.mjs";
 
 /** 返回 { text, tools }；tools 是模型请求的工具调用。 */
-export async function ask({ system, prompt, tools }) {
+export async function ask({
+  system,
+  prompt,
+  tools,
+  maxTokens = 4000,
+  timeout = 40_000,
+}) {
   const channel = resolveTestChannel();
   for (let attempt = 0; ; attempt += 1) {
     const response = await fetch(`${channel.baseUrl}/v1/messages`, {
       method: "POST",
-      signal: AbortSignal.timeout(40_000),
+      signal: AbortSignal.timeout(timeout),
       headers: {
         "content-type": "application/json",
         "x-api-key": channel.key,
@@ -16,7 +22,7 @@ export async function ask({ system, prompt, tools }) {
       },
       body: JSON.stringify({
         model: channel.model,
-        max_tokens: 4000,
+        max_tokens: maxTokens,
         ...(system ? { system } : {}),
         ...(tools ? { tools } : {}),
         messages: [{ role: "user", content: prompt }],
