@@ -362,12 +362,14 @@ export function Composer() {
             title={`${target.name} 使用的模型与思考强度${modelKey ? `：${modelKey}` : ""}`}
           >
             <i style={{ background: target.color }} aria-hidden="true" />
-            {target.name} ·{" "}
-            {(modelKey
-              ? modelKey.slice(modelKey.indexOf("/") + 1)
-              : target.model
-            ).replace(/^deepseek-/u, "DeepSeek ")}{" "}
-            · 思考 {agentReasoning[target.id] ?? target.reasoning}
+            <span>
+              {target.name} ·{" "}
+              {(modelKey
+                ? modelKey.slice(modelKey.indexOf("/") + 1)
+                : target.model
+              ).replace(/^deepseek-/u, "DeepSeek ")}{" "}
+              · 思考 {agentReasoning[target.id] ?? target.reasoning}
+            </span>
           </span>
           <span className="composer-spacer" />
           <span className="composer-hint">

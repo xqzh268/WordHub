@@ -33,6 +33,31 @@ try {
   await page.waitForSelector(".app");
   await page.evaluate(() => document.fonts.ready);
 
+  // 模型名很长时，侧栏的角色名不能被挤成两行。
+  await page.evaluate(async () => {
+    const id = "vendor-very-long-model-name-20261224-preview";
+    await window.wordhub.invoke("settings.addProvider", {
+      custom: {
+        id: "long-gw",
+        label: "长名称服务商",
+        baseUrl: "http://127.0.0.1:9/v1",
+        api: "anthropic-messages",
+        models: [{ id, contextWindow: 200_000, maxOutputTokens: 8192 }],
+      },
+    });
+    for (const agentId of ["planner", "writer"])
+      await window.wordhub.invoke("settings.setAgentModel", {
+        agentId,
+        model: { provider: "long-gw", id, reasoning: "off" },
+      });
+  });
+  await page.reload();
+  await page.locator(".approval", { hasText: "Agent请求写入" }).waitFor();
+  await page
+    .getByTestId("agent-model-writer")
+    .filter({ hasText: "very-long" })
+    .waitFor();
+
   for (const [width, height] of [
     [1080, 720],
     [1440, 940],
@@ -86,7 +111,42 @@ try {
         const texts = [
           ...document.querySelectorAll(".entry-notice .notice, .task-name"),
         ].map((node) => node.getBoundingClientRect().left - lineX);
+        // 圆点中心最上层必须是圆点自己，否则就是被竖线压住。
+        const covered = [...document.querySelectorAll(".task-dot")].filter(
+          (node) => {
+            node.scrollIntoView({ block: "center" });
+            const rect = node.getBoundingClientRect();
+            return (
+              document.elementFromPoint(
+                rect.left + rect.width / 2,
+                rect.top + rect.height / 2,
+              ) !== node
+            );
+          },
+        ).length;
+        const agents = [...document.querySelectorAll(".agent-line")].map(
+          (line) => {
+            const name = line.querySelector(".agent-name");
+            const model = line.querySelector(".agent-model");
+            const lineBox = line.getBoundingClientRect();
+            const nameBox = name.getBoundingClientRect();
+            const modelBox = model.getBoundingClientRect();
+            return {
+              name: name.textContent,
+              wrapped:
+                nameBox.height >
+                Number.parseFloat(getComputedStyle(name).fontSize) * 2,
+              overflow:
+                modelBox.right > lineBox.right + 0.5 ||
+                nameBox.right > modelBox.left + 0.5,
+            };
+          },
+        );
+        const stage = document.querySelector(".paper-stage");
         return {
+          paperOverflowX: stage ? stage.scrollWidth - stage.clientWidth : -1,
+          covered,
+          agents,
           dotCount: dots.length,
           maxDotOffset: dots.length ? Math.max(...dots) : 0,
           minTextGap: texts.length ? Math.min(...texts) : 99,
@@ -95,6 +155,18 @@ try {
       const label = `${width}x${height} ${theme}`;
       if (geometry.dotCount === 0)
         problems.push(`${label}: 演示数据里没有任务圆点，无法检查对齐`);
+      if (geometry.paperOverflowX > 1)
+        problems.push(`${label}: 纸面横向溢出 ${geometry.paperOverflowX}px`);
+      if (geometry.covered)
+        problems.push(`${label}: ${geometry.covered} 个任务圆点被竖线压住`);
+      if (!geometry.agents.length)
+        problems.push(`${label}: 侧栏没有角色，无法检查折行`);
+      for (const agent of geometry.agents) {
+        if (agent.wrapped)
+          problems.push(`${label}: 侧栏“${agent.name}”被挤成两行`);
+        if (agent.overflow)
+          problems.push(`${label}: 侧栏“${agent.name}”的模型名超出或压住名称`);
+      }
       if (geometry.maxDotOffset > 0.75)
         problems.push(
           `${label}: 任务圆点中心偏离竖线 ${geometry.maxDotOffset.toFixed(1)}px`,

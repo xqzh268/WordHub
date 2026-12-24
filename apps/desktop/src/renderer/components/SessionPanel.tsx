@@ -175,7 +175,12 @@ export function SessionPanel() {
                     }
                     aria-label={`${agent.name}的模型`}
                   >
-                    {shortModel(shownId)} · {shownReasoning}
+                    <span className="agent-model-id">
+                      {shortModel(shownId)}
+                    </span>
+                    <span className="agent-model-level">
+                      {` · ${shownReasoning}`}
+                    </span>
                   </button>
                 </div>
                 {pickerFor === agent.id && configured && (

@@ -9,7 +9,8 @@ export function pickReasoning(supported: string[], current: string): string {
 }
 
 /** 侧栏紧凑显示：去掉常见前缀，如 deepseek-v4-pro → v4-pro。 */
-export const shortModel = (id: string): string => id.replace(/^deepseek-/u, "");
+export const shortModel = (id: string): string =>
+  id.replace(/^(?:deepseek|claude)-/u, "");
 
 /** 格式化上下文长度，如 1000000 -> "1M"、128000 -> "128K"。 */
 export function formatContextWindow(tokens?: number): string {

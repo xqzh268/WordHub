@@ -43,15 +43,18 @@
 .session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent); }
 
-.agent-line { display: flex; align-items: center; gap: 4px; }
-.agent-line .agent-row { flex: 1; min-width: 0; }
-.agent-model-btn { margin-left: 0; padding: 3px 6px; border-radius: var(--r-sm); white-space: nowrap; cursor: pointer; }
+.agent-line { display: flex; align-items: center; gap: 2px; }
+/* 角色名完整显示，空间不够时只截断模型名 */
+.agent-line .agent-row { flex: 1 0 auto; width: auto; padding-right: 2px; }
+.agent-model-btn { display: flex; min-width: 0; margin-left: 0; padding: 3px 4px; border-radius: var(--r-sm); white-space: nowrap; cursor: pointer; }
+.agent-model-id { overflow: hidden; text-overflow: ellipsis; }
+.agent-model-level { flex: none; white-space: pre; }
 .agent-model-btn:hover { background: var(--bg-hover); color: var(--ink-2); }
 .agent-picker { display: grid; gap: 6px; padding: 4px 8px 8px 40px; }
 .agent-picker .text-input { width: 100%; font-size: 11px; }
 .agent-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: var(--r-sm); text-align: left; transition: background-color var(--dur-fast) var(--ease-out); }
 .agent-row:not(:disabled):hover { background: var(--bg-hover); }
-.agent-name { font-size: 13px; color: var(--ink-2); }
+.agent-name { flex: none; white-space: nowrap; font-size: 13px; color: var(--ink-2); }
 .agent-model { margin-left: auto; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-4); }
 .pulse-dot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
 .agent-row.add { color: var(--ink-4); }
