@@ -240,14 +240,22 @@ async function workflowScenario() {
       event.payload.tool === "history.search",
   ).length;
   const words = checkEditorText(text).metrics.wordCount;
-  const lengths = events
-    .filter((event) => event.type === "chapter.length_checked")
-    .map(({ payload }) => `${payload.words}（${payload.status}）`);
+  const checks = events.filter(
+    (event) => event.type === "chapter.length_checked",
+  );
+  const { from, status, reason } = checks.at(-1)?.payload ?? {};
+  const seconds = checks.length
+    ? Math.round(
+        (Date.parse(checks.at(-1).occurred_at) -
+          Date.parse(checks[0].occurred_at)) /
+          1000,
+      )
+    : 0;
   const cost = events
     .filter((event) => event.type === "run.usage")
     .reduce((sum, { payload }) => sum + (payload.costUsd ?? 0), 0);
   console.log(
-    `  ${words} 字（不计标点），${lengths.length ? `补写过程 ${lengths.join(" → ")}，` : ""}八字重复率 ${repeatRate(text)}%，历史检索 ${searched} 次，费用 $${cost.toFixed(4)}`,
+    `  ${words} 字（不计标点），${status ? `核对结果 ${status}${from ? `，由 ${from} 字补写，用时 ${seconds} 秒` : ""}${reason ? `，${reason}` : ""}，` : ""}八字重复率 ${repeatRate(text)}%，历史检索 ${searched} 次，费用 $${cost.toFixed(4)}`,
   );
   report.words = words;
   if (!baseline) {
