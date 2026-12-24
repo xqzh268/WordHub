@@ -1609,6 +1609,9 @@ async function runUtilitySpike(): Promise<void> {
   app.quit();
 }
 
+/** 测试在后台运行时不显示窗口，以免打断正在用电脑的人。 */
+const HIDDEN_WINDOW = process.env.WORDHUB_HIDDEN_WINDOW === "1";
+
 async function createWindow(): Promise<void> {
   // 必须在加载页面之前设置：页面启动时的请求会拉起后台进程，晚了会落到默认存储目录。
   worker.setStorageRoot(app.getPath("userData"));
@@ -1637,6 +1640,8 @@ async function createWindow(): Promise<void> {
       ),
       contextIsolation: true,
       sandbox: true,
+      // 隐藏的窗口默认会放慢定时器和动画
+      backgroundThrottling: !HIDDEN_WINDOW,
     },
   });
   // 渲染进程只加载应用自身页面；外链一律拒绝，避免被注入内容带走窗口。
@@ -1645,7 +1650,8 @@ async function createWindow(): Promise<void> {
     if (!url.startsWith(process.env.ELECTRON_RENDERER_URL ?? "file://"))
       event.preventDefault();
   });
-  mainWindow.once("ready-to-show", () => mainWindow?.show());
+  if (!HIDDEN_WINDOW)
+    mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
