@@ -13,10 +13,16 @@ export function projectStorage(userData) {
   return path.join(dir, name);
 }
 
-/** turns 是 [作者, 助手] 的数组；ids 为 { projectId, sessionId }。 */
-export function seedTurns(storageDir, ids, turns) {
+/** turns 是 [作者, 助手] 的数组；ids 为 { projectId, sessionId }。会话不存在时按 title 新建。 */
+export function seedTurns(storageDir, ids, turns, title) {
   const store = new WordHubStore(storageDir);
   try {
+    if (title)
+      store.createSession({
+        projectId: ids.projectId,
+        id: ids.sessionId,
+        title,
+      });
     for (const [user, assistant] of turns) {
       const run = store.startRun({ ...ids, prompt: user });
       const base = {

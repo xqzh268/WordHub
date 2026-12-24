@@ -46,6 +46,8 @@
     "test:ccswitch:e2e": "node scripts/cc-switch-e2e.mjs",
     "test:proxy:e2e": "node scripts/proxy-e2e.mjs",
     "test:compaction:e2e": "node scripts/compaction-e2e.mjs",
+    "eval:retrieval": "node scripts/retrieval/run.mjs",
+    "eval:retrieval:live": "node scripts/retrieval/live.mjs",
     "test:summary:e2e": "node scripts/session-summary-e2e.mjs",
     "test:summary:live": "node scripts/session-summary-live-e2e.mjs",
     "test:quality:e2e": "node scripts/thesis-quality-e2e.mjs",
