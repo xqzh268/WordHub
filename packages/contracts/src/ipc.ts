@@ -1,4 +1,5 @@
 import type { SessionSummaryState, SessionTurnSource } from "./session-summary.js";
+import type { DecisionKind, ProjectDecision } from "./decisions.js";
 import type { AliasLink } from "./aliases.js";
 import type { ChatAttachment, ChatAttachmentKind } from "./attachments.js";
 import type { ChapterSummary, NovelFact } from "./facts.js";
@@ -21,6 +22,9 @@ export type WorkspaceCommand =
   | "session.summary.rebuild"
   | "session.summary.setEntry"
   | "session.summary.source"
+  | "decision.list"
+  | "decision.add"
+  | "decision.update"
   | "chat.list"
   | "chat.saveAttachment"
   | "chat.readAttachment"
@@ -633,6 +637,25 @@ export interface CommandPayloads {
   /** active=false 作废一条，true 恢复作者作废的条目。 */
   "session.summary.setEntry": { projectId: string; sessionId: string; entryId: string; active: boolean };
   "session.summary.source": { projectId: string; sessionId: string; runId: string };
+  "decision.list": { projectId: string };
+  /** sessionId 是作者当前所在的会话；source 由后台按 runId 取作者原话核对，手动新增时省略。 */
+  "decision.add": {
+    projectId: string;
+    sessionId: string;
+    kind: DecisionKind;
+    text: string;
+    /** 来自某一轮作者消息；entryId 表示从该会话摘要的条目升级。 */
+    source?: { runId: string; entryId?: string };
+  };
+  /** 只传要改的字段；status 为 retired 撤回，active 恢复。 */
+  "decision.update": {
+    projectId: string;
+    sessionId: string;
+    id: string;
+    text?: string;
+    kind?: DecisionKind;
+    status?: "active" | "retired";
+  };
   "chat.list": { projectId: string; sessionId: string };
   "chat.saveAttachment": {
     projectId: string;
@@ -895,6 +918,9 @@ export interface CommandResults {
   "session.summary.rebuild": { started: boolean };
   "session.summary.setEntry": SessionSummaryState;
   "session.summary.source": SessionTurnSource;
+  "decision.list": { decisions: ProjectDecision[] };
+  "decision.add": { decisions: ProjectDecision[]; id: string };
+  "decision.update": { decisions: ProjectDecision[] };
   "chat.list": { events: unknown[]; items: unknown[] };
   "chat.saveAttachment": ChatAttachment;
   "chat.readAttachment": {
