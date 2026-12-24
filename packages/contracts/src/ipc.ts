@@ -1,3 +1,4 @@
+import type { SessionSummaryState, SessionTurnSource } from "./session-summary.js";
 import type { AliasLink } from "./aliases.js";
 import type { ChatAttachment, ChatAttachmentKind } from "./attachments.js";
 import type { ChapterSummary, NovelFact } from "./facts.js";
@@ -16,6 +17,10 @@ export type WorkspaceCommand =
   | "session.list"
   | "session.create"
   | "session.rename"
+  | "session.summary"
+  | "session.summary.rebuild"
+  | "session.summary.setEntry"
+  | "session.summary.source"
   | "chat.list"
   | "chat.saveAttachment"
   | "chat.readAttachment"
@@ -622,6 +627,12 @@ export interface CommandPayloads {
   "session.list": { projectId: string };
   "session.create": { projectId: string; title: string; sessionId?: string };
   "session.rename": { projectId?: string; sessionId: string; title: string };
+  "session.summary": { projectId: string; sessionId: string };
+  /** 丢弃现有摘要，从头整理；在后台进行，进度见 session.summary 事件。 */
+  "session.summary.rebuild": { projectId: string; sessionId: string };
+  /** active=false 作废一条，true 恢复作者作废的条目。 */
+  "session.summary.setEntry": { projectId: string; sessionId: string; entryId: string; active: boolean };
+  "session.summary.source": { projectId: string; sessionId: string; runId: string };
   "chat.list": { projectId: string; sessionId: string };
   "chat.saveAttachment": {
     projectId: string;
@@ -720,7 +731,7 @@ export interface CommandPayloads {
     turns: Array<{ role: "user" | "character"; text: string; basis?: string[] }>;
   };
   "project.prefs.get": { projectId: string };
-  "project.prefs.set": { projectId: string; autoReviewOnFinalize?: boolean; runBudgetUsd?: number | null };
+  "project.prefs.set": { projectId: string; autoReviewOnFinalize?: boolean; autoSessionSummary?: boolean; runBudgetUsd?: number | null };
   "run.start": { prompt: string; rawPrompt?: string; agentId?: string; mentions?: string[]; projectPath?: string; projectId?: string; sessionId?: string; runId?: string; attachments?: ChatAttachment[] };
   "run.estimate": { prompt: string; rawPrompt?: string; agentId?: string; projectPath?: string; workflow?: WorkflowId };
   "run.abort": { runId: string };
@@ -880,6 +891,10 @@ export interface CommandResults {
   "session.list": { sessions: Array<{ id: string; projectId: string; title: string; createdAt: string; updatedAt: string }> };
   "session.create": { session: { id: string; projectId: string; title: string; createdAt: string; updatedAt: string } };
   "session.rename": { sessionId: string };
+  "session.summary": SessionSummaryState;
+  "session.summary.rebuild": { started: boolean };
+  "session.summary.setEntry": SessionSummaryState;
+  "session.summary.source": SessionTurnSource;
   "chat.list": { events: unknown[]; items: unknown[] };
   "chat.saveAttachment": ChatAttachment;
   "chat.readAttachment": {
@@ -971,8 +986,9 @@ export interface CommandResults {
     model: string;
   };
   "graph.simulateSave": { path: string };
-  "project.prefs.get": { autoReviewOnFinalize: boolean; runBudgetUsd: number | null };
-  "project.prefs.set": { autoReviewOnFinalize: boolean; runBudgetUsd: number | null };
+  /** autoSessionSummary 默认开启。 */
+  "project.prefs.get": { autoReviewOnFinalize: boolean; autoSessionSummary: boolean; runBudgetUsd: number | null };
+  "project.prefs.set": { autoReviewOnFinalize: boolean; autoSessionSummary: boolean; runBudgetUsd: number | null };
   "run.start": { runId: string; projectId?: string; sessionId?: string };
   "run.estimate": { inputTokens: number; outputTokens: number; costUsd: number; unpricedModels?: string[]; tasks: unknown[]; workflow?: string; label?: string };
   "run.abort": { runId: string; aborted: boolean };
