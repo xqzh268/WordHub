@@ -150,6 +150,7 @@ export function createRunSupport(deps: SupportDeps) {
       projectId: request.projectId!,
       sessionId: request.sessionId!,
       runId: request.runId,
+      workflowId: request.workflowId,
       projectPath: request.projectPath!,
       agent: definition,
       projectKind,

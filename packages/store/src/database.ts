@@ -519,6 +519,16 @@ export class WordHubStore {
     ) as SqlRow[];
     return rows.map(eventRow);
   }
+  /** 全项目的对话正文：作者消息与各角色的答复，按时间先后排列。 */
+  listDialogueEvents(projectId: string): Event[] {
+    return (
+      this.db
+        .prepare(
+          "SELECT * FROM events WHERE project_id=? AND type IN ('chat.user_message','run.finished') ORDER BY seq",
+        )
+        .all(projectId) as SqlRow[]
+    ).map(eventRow);
+  }
   listRunAuditEvents(
     projectId: string,
     runId: string,

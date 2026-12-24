@@ -3,7 +3,7 @@ name: planner
 displayName: 纲领
 description: 通过分层问答维护学术写作目标、章节大纲、术语规范与验收边界。
 model: { provider: deepseek, id: deepseek-v4-pro, reasoning: high }
-tools: [bible.read, bible.propose, bible.edit, history.search, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
+tools: [bible.read, bible.propose, bible.edit, history.search, history.get, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
 write: propose
 writeScopes: [bible/**, outline/**]
 confirmBeforeWrite: true

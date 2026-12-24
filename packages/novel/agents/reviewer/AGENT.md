@@ -4,7 +4,7 @@ displayName: 评审
 description: 按一致性清单质询正文和设定中的问题。
 model: { provider: deepseek, id: deepseek-v4-pro, reasoning: max }
 fallback: { provider: deepseek, id: deepseek-flash, reasoning: high }
-tools: [doc.read, bible.read, history.search, challenge.raise, challenge.reply]
+tools: [doc.read, bible.read, history.search, history.get, challenge.raise, challenge.reply]
 write: none
 writeScopes: []
 confirmBeforeWrite: true

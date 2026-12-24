@@ -3,7 +3,7 @@ name: researcher
 displayName: 调研
 description: 只读检索项目资料、已有文稿与参考文献，为写作和评审整理带锚点的证据摘要。
 model: { provider: deepseek, id: deepseek-v4-pro, reasoning: high }
-tools: [doc.read, latex.read, bible.read, history.search, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
+tools: [doc.read, latex.read, bible.read, history.search, history.get, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
 write: none
 writeScopes: []
 confirmBeforeWrite: true

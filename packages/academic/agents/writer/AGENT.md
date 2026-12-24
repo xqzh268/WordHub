@@ -3,7 +3,7 @@ name: writer
 displayName: 写手
 description: 依据大纲、术语规范与调研证据，在受控文稿目录内撰写学术章节正文。
 model: { provider: deepseek, id: deepseek-v4-pro, reasoning: high }
-tools: [doc.read, doc.write, latex.read, latex.write, latex.edit, bible.read, history.search, challenge.reply, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
+tools: [doc.read, doc.write, latex.read, latex.write, latex.edit, bible.read, history.search, history.get, challenge.reply, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
 write: write
 writeScopes: [manuscript/**, chapters/**/*.tex]
 confirmBeforeWrite: false

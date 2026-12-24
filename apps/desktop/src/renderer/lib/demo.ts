@@ -105,7 +105,7 @@ export const demoSessions = (): Session[] => [
           {
             id: "d6-search",
             name: "history.search",
-            label: "检索对话记录",
+            label: "检索对话与文稿",
             status: "done",
             target: "“武侯”",
           },

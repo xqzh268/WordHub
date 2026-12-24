@@ -92,7 +92,7 @@ export function describeUpstream(events: readonly PayloadEvent[]): {
         : {
             ...report,
             text,
-            note: `全文见事件 seq=${report.seq}，可用 history.search 按文中短语查完整原文`,
+            note: `全文可用 history.get 读取（seq=${report.seq}），或用 history.search 查文中的词`,
           };
     }),
   };

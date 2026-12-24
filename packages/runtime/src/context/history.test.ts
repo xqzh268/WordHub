@@ -364,7 +364,7 @@ describe("M8.0会话历史选择", () => {
       for (const mark of ["提问开头", "提问结尾", "答复开头", "答复结尾"])
         expect(selected.text).toContain(mark);
       expect(selected.text).toMatch(
-        /（答复过长，中间省略约 \d+ 字；完整内容可用 history\.search 按短语查找）/u,
+        /（答复过长，中间省略约 \d+ 字；完整内容可用 history\.search 查找）/u,
       );
       // 孤立的代理项经 UTF-8 往返会变成替换符。
       expect(Buffer.from(selected.text).toString()).toBe(selected.text);

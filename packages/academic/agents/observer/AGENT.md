@@ -3,7 +3,7 @@ name: observer
 displayName: 记录员
 description: 章节定稿时抽取带原文锚点的术语、符号、关键论断与概念关系，并写章节摘要。
 model: { provider: deepseek, id: deepseek-flash, reasoning: low }
-tools: [doc.read, latex.read, bible.read, history.search, fact.propose, chapter.summarize]
+tools: [doc.read, latex.read, bible.read, history.search, history.get, fact.propose, chapter.summarize]
 write: none
 writeScopes: []
 confirmBeforeWrite: true

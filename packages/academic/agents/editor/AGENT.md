@@ -3,7 +3,7 @@ name: editor
 displayName: 编辑
 description: 对学术文稿做语体、句式、术语统一与格式规范润色，不篡改数据、论点与引用。
 model: { provider: deepseek, id: deepseek-flash, reasoning: low }
-tools: [doc.read, doc.write, latex.read, latex.write, latex.edit, bible.read, history.search, challenge.reply]
+tools: [doc.read, doc.write, latex.read, latex.write, latex.edit, bible.read, history.search, history.get, challenge.reply]
 write: write
 writeScopes: [manuscript/**, chapters/**/*.tex]
 confirmBeforeWrite: false

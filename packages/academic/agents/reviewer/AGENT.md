@@ -4,7 +4,7 @@ displayName: 评审
 description: 按学术评审清单逐类核验文稿的证据来源、引用真实性、术语一致、论证逻辑与规范格式。
 model: { provider: deepseek, id: deepseek-v4-pro, reasoning: max }
 fallback: { provider: deepseek, id: deepseek-flash, reasoning: high }
-tools: [doc.read, latex.read, bible.read, history.search, challenge.raise, challenge.reply, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
+tools: [doc.read, latex.read, bible.read, history.search, history.get, challenge.raise, challenge.reply, reference.list, reference.search, reference.read, workspace.tree, workspace.search, workspace.read]
 write: none
 writeScopes: []
 confirmBeforeWrite: true

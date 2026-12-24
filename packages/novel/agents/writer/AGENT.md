@@ -3,7 +3,7 @@ name: writer
 displayName: 写手
 description: 按照设定集和章节大纲生成小说正文。
 model: { provider: deepseek, id: deepseek-v4-pro, reasoning: high }
-tools: [doc.read, doc.write, bible.read, history.search, challenge.reply, reference.list, reference.search, reference.read]
+tools: [doc.read, doc.write, bible.read, history.search, history.get, challenge.reply, reference.list, reference.search, reference.read]
 write: write
 writeScopes: [chapters/**]
 confirmBeforeWrite: false

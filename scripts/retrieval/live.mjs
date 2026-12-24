@@ -46,6 +46,12 @@ if (labelled.length !== EXPECT.size) throw new Error("题目与标注不一致")
 const only = /--only=(\w+)/u.exec(process.argv.join(" "))?.[1];
 const questions = labelled.filter(({ source }) => !only || source === only);
 
+/** 写明问的是哪里：对话里多是建议而非定稿，不说清楚角色会答“查不到”。 */
+const PREFIX = {
+  history: "我们以前讨论过这件事，把当时的说法找出来：",
+  reference: "在参考库里找：",
+};
+
 const root = path.resolve(import.meta.dirname, "../..");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-retrieval-live-"));
 const userData = path.join(temp, "appdata");
@@ -116,7 +122,7 @@ try {
     await page
       .getByTestId("composer-input")
       .fill(
-        `@写手 只读，不要修改文件。${question.source === "reference" ? "在参考库里找：" : ""}${question.ask}查不到就只回答“查不到”。`,
+        `@写手 只读，不要修改文件。${PREFIX[question.source] ?? ""}${question.ask}查不到就只回答“查不到”。`,
       );
     await page.getByTestId("send").click();
     let done;

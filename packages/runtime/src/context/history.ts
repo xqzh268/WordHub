@@ -63,7 +63,7 @@ export function composeSessionHistoryText(
 function excerptText(text: string, maxChars: number, label: string): string {
   if (text.length <= maxChars) return text;
   const notice = (omitted: number) =>
-    `\n（${label}过长，中间省略约 ${omitted} 字；完整内容可用 history.search 按短语查找）\n`;
+    `\n（${label}过长，中间省略约 ${omitted} 字；完整内容可用 history.search 查找）\n`;
   // 省略字数不会超过全文长度，按全文长度预留说明文字的空间。
   const room = Math.max(0, maxChars - notice(text.length).length);
   const head = sliceHead(text, Math.ceil(room * 0.6));

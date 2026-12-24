@@ -39,6 +39,7 @@ export async function ask({ system, prompt, tools }) {
     // 渠道偶尔几分钟没有可用账号，多等一会儿。
     if (attempt >= 12 || (response.status >= 400 && response.status < 429))
       throw new Error(`模型请求失败 ${response.status}：${detail}`);
+    console.error(`请求失败（${response.status}：${detail}），稍后重试`);
     await new Promise((resolve) =>
       setTimeout(resolve, Math.min(30_000, 5000 * (attempt + 1))),
     );

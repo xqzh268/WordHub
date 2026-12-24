@@ -1,10 +1,8 @@
-// 评测主体：建好语料项目，用录制的查询词跑产品里的正式工具与候选方案，统计指标。
+// 评测主体：建好语料项目，用录制的查询词跑产品里的正式工具，统计指标。
 // 正式工具由调用方传入（脚本用构建产物，单测用源码），改了检索实现，数字会跟着变。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { indexOr, passages } from "./candidates.mjs";
 import {
   chapterFile,
   chapterRevisions,
@@ -35,7 +33,6 @@ async function buildProjects(
   root,
 ) {
   const store = new WordHubStore(path.join(root, "store"));
-  const documents = { novel: [], thesis: [] };
   const project = (id, kind = "novel") => {
     const folder = path.join(root, id);
     fs.mkdirSync(folder, { recursive: true });
@@ -46,7 +43,7 @@ async function buildProjects(
   let clock = Date.UTC(2026, 0, 1);
   const append = (projectId, sessionId, type, payload) => {
     clock += 1000;
-    const event = store.appendEvent({
+    store.appendEvent({
       schemaVersion: 1,
       projectId,
       sessionId,
@@ -56,12 +53,6 @@ async function buildProjects(
       occurredAt: new Date(clock).toISOString(),
       visibility: "room",
       payload,
-    });
-    documents[projectId]?.push({
-      id: event.id,
-      file: payload.relativePath,
-      where: payload.relativePath ?? `第 ${event.seq} 条`,
-      text: payload.text,
     });
   };
   const talk = (projectId, sessions) => {
@@ -75,6 +66,12 @@ async function buildProjects(
     }
   };
 
+  const write = (base, name, text) => {
+    const target = path.join(base, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+  };
+
   const folder = project("novel");
   chapterRevisions.forEach((revisions, index) => {
     for (const text of revisions)
@@ -82,16 +79,13 @@ async function buildProjects(
         relativePath: chapterFile(index + 1),
         text,
       });
+    write(folder, chapterFile(index + 1), revisions.at(-1));
   });
   talk("novel", SESSIONS.history);
   project("thesis", "academic");
   talk("thesis", SESSIONS.thesis);
-  project("decoy");
-  for (const text of DECOY)
-    append("decoy", "decoy-s1", "revision.committed", {
-      relativePath: "chapters/第一章.md",
-      text,
-    });
+  write(project("decoy"), chapterFile(1), DECOY.join("\n"));
+  talk("decoy", { 干扰: DECOY.map((text) => [text, text]) });
   for (const book of referenceBooks) {
     const file = path.join(root, `${book.title}.txt`);
     fs.writeFileSync(file, book.body);
@@ -115,49 +109,15 @@ async function buildProjects(
       return content.map((block) => block.text ?? "").join("");
     };
   };
-  const db = new DatabaseSync(path.join(root, "store", "wordhub.sqlite"), {
-    readOnly: true,
-  });
-  const referencePassages = passages(
-    referenceBooks.flatMap((book) =>
-      book.body.split(/\n{2,}(?=第.章|[一二三四]、)/u).map((text, index) => ({
-        id: `${book.title}-${index}`,
-        where: `《${book.title}》${text.split("\n")[0]}`,
-        text,
-      })),
-    ),
-  );
-  const novelPassages = passages(documents.novel);
-  const thesisPassages = passages(documents.thesis);
-  const novelIndex = indexOr(db, "novel");
-  const thesisIndex = indexOr(db, "thesis");
   const history = toolOf("novel", "history.search");
   return {
-    retrievers: {
-      现状: {
-        chapter: history,
-        history,
-        thesis: toolOf("thesis", "history.search"),
-        reference: toolOf("novel", "reference.search"),
-      },
-      // 参考库没有全文索引，两个候选都按段落检索。
-      "沿用索引＋排序摘录": {
-        chapter: novelIndex,
-        history: novelIndex,
-        thesis: thesisIndex,
-        reference: referencePassages,
-      },
-      按段落检索: {
-        chapter: novelPassages,
-        history: novelPassages,
-        thesis: thesisPassages,
-        reference: referencePassages,
-      },
+    search: {
+      chapter: history,
+      history,
+      thesis: toolOf("thesis", "history.search"),
+      reference: toolOf("novel", "reference.search"),
     },
-    close: () => {
-      db.close();
-      store.close();
-    },
+    close: () => store.close(),
   };
 }
 
@@ -178,69 +138,64 @@ function summarize(rows) {
   };
 }
 
-/** 返回 { [方案]: { rows, total, bySource, byKind, leaks, ms } }。 */
+const isEmpty = (text) =>
+  !text || text === "[]" || /^(错误：|没有找到)/u.test(text);
+
+/** 返回 { rows, total, bySource, byKind, leaks, longest, ms }；longest 是单次返回的最大字符数。 */
 export async function evaluate(deps) {
   const queries = loadQueries();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wordhub-retrieval-"));
-  const { retrievers, close } = await buildProjects(deps, root);
+  const { search, close } = await buildProjects(deps, root);
   try {
-    const report = {};
-    for (const [name, search] of Object.entries(retrievers)) {
-      const rows = [];
-      let elapsed = 0;
-      let calls = 0;
-      for (const question of QUESTIONS) {
-        const run = search[question.source];
-        const outputs = [];
-        for (const query of queries[question.id].calls) {
-          const started = performance.now();
-          // 工具报错与没有结果一样，模型拿不到答案。
-          outputs.push(
-            await Promise.resolve()
-              .then(() => run(query))
-              .catch((error) => `错误：${error.message}`),
-          );
-          elapsed += performance.now() - started;
-          calls += 1;
-        }
-        const empty = outputs.every(
-          (text) => !text || text === "[]" || text.startsWith("错误："),
+    const rows = [];
+    let elapsed = 0;
+    let calls = 0;
+    let longest = 0;
+    for (const question of QUESTIONS) {
+      const outputs = [];
+      for (const query of queries[question.id].calls) {
+        const started = performance.now();
+        // 工具报错与没有结果一样，模型拿不到答案。
+        const text = await search[question.source](query).catch(
+          (error) => `错误：${error.message}`,
         );
-        const has = (text) =>
-          Boolean(question.answer) && text.includes(question.answer);
-        rows.push({
-          id: question.id,
-          source: question.source,
-          kind: question.kind,
-          usable: outputs.some((text) => has(text.slice(0, USABLE_CHARS))),
-          found: outputs.some(has),
-          empty,
-          chars: outputs.reduce((sum, text) => sum + text.length, 0),
-          leaked: outputs.some((text) =>
-            DECOY.some((line) => text.includes(line)),
-          ),
-        });
+        elapsed += performance.now() - started;
+        calls += 1;
+        if (question.source !== "reference")
+          longest = Math.max(longest, text.length);
+        outputs.push(text);
       }
-      report[name] = {
-        rows,
-        total: summarize(rows),
-        bySource: Object.fromEntries(
-          Object.keys(SOURCES).map((source) => [
-            source,
-            summarize(rows.filter((row) => row.source === source)),
-          ]),
+      const has = (text) =>
+        Boolean(question.answer) && text.includes(question.answer);
+      rows.push({
+        id: question.id,
+        source: question.source,
+        kind: question.kind,
+        usable: outputs.some((text) => has(text.slice(0, USABLE_CHARS))),
+        found: outputs.some(has),
+        empty: outputs.every(isEmpty),
+        chars: outputs.reduce((sum, text) => sum + text.length, 0),
+        leaked: outputs.some((text) =>
+          DECOY.some((line) => text.includes(line)),
         ),
-        byKind: Object.fromEntries(
-          ["word", "para"].map((kind) => [
-            kind,
-            summarize(rows.filter((row) => row.kind === kind)),
-          ]),
-        ),
-        leaks: rows.filter((row) => row.leaked).length,
-        ms: elapsed / calls,
-      };
+      });
     }
-    return report;
+    const group = (key, values) =>
+      Object.fromEntries(
+        values.map((value) => [
+          value,
+          summarize(rows.filter((row) => row[key] === value)),
+        ]),
+      );
+    return {
+      rows,
+      total: summarize(rows),
+      bySource: group("source", Object.keys(SOURCES)),
+      byKind: group("kind", ["word", "para"]),
+      leaks: rows.filter((row) => row.leaked).length,
+      longest,
+      ms: elapsed / calls,
+    };
   } finally {
     close();
     await fs.promises
@@ -250,15 +205,10 @@ export async function evaluate(deps) {
 }
 
 /** 写进仓库的基线：只留与机器无关的数字，每题记录是否可用命中。 */
-export const toBaseline = (report) =>
-  Object.fromEntries(
-    Object.entries(report).map(([name, { rows, total, bySource, leaks }]) => [
-      name,
-      {
-        total,
-        bySource,
-        leaks,
-        usable: rows.filter((row) => row.usable).map((row) => row.id),
-      },
-    ]),
-  );
+export const toBaseline = ({ rows, total, bySource, leaks, longest }) => ({
+  total,
+  bySource,
+  leaks,
+  longest,
+  usable: rows.filter((row) => row.usable).map((row) => row.id),
+});

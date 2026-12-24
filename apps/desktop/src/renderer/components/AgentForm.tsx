@@ -14,8 +14,8 @@ const readToolOptionsFor = (
 ): Array<{ name: string; label: string }> => [
   { name: "doc.read", label: academic ? "读文稿" : "读章节" },
   { name: "bible.read", label: academic ? "读术语与设定" : "读设定集" },
-  { name: "history.search", label: "搜对话记录" },
-  { name: "history.get", label: "查看历史详情" },
+  { name: "history.search", label: "搜对话与文稿" },
+  { name: "history.get", label: "读历史原文" },
   { name: "question.ask", label: "向我提问" },
   // 一个勾选对应参考库的三个只读工具（列出、检索、阅读）
   { name: "reference.read", label: "查阅参考库" },

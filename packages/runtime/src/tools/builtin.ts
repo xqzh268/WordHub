@@ -10,6 +10,7 @@ import {
 import { canonicalChapterPath, NOVEL_REVIEW_CHECKLIST } from "@wordhub/novel";
 import { type ChallengeCategory, type Citation } from "./citations.js";
 import type { EditToolInput } from "./edits.js";
+import { HISTORY_PAGE_CHARS } from "./history-search.js";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { type Static, Type } from "typebox";
 
@@ -47,10 +48,11 @@ export type BuiltinToolRuntime = {
   ): Promise<{ revisionId: string; contentHash: string }>;
   searchHistory(
     query: string,
-  ): Promise<Array<{ type: string; seq: number; text?: string }>>;
+  ): Promise<{ text: string; shown: number; total: number }>;
+  /** 返回某条记录的出处与全文。 */
   getHistory?(
     seq: number,
-  ): Promise<{ type: string; seq: number; text?: string } | undefined>;
+  ): Promise<{ where: string; text: string } | undefined>;
   challengeRaise?(input: {
     threadId?: string;
     target: string;
@@ -181,7 +183,17 @@ const editParameters = Type.Object({
   ),
 });
 const searchParameters = Type.Object({
-  query: Type.String({ minLength: 1, maxLength: 200 }),
+  query: Type.String({
+    minLength: 1,
+    maxLength: 200,
+    description: "几个可能出现在原文里的词，用空格隔开，例如“木匣 木料”",
+  }),
+});
+const historyGetParameters = Type.Object({
+  seq: Type.Integer({ minimum: 1, description: "history.search 给出的编号" }),
+  offset: Type.Optional(
+    Type.Integer({ minimum: 0, description: "从第几个字符开始，默认 0" }),
+  ),
 });
 const buildChallengeParameters = (
   kind: ProjectKind = "novel",
@@ -499,14 +511,21 @@ export function createBuiltinTools(
   const historySearch: AgentTool<typeof searchParameters> = {
     name: "history.search",
     label: "检索历史",
-    description: "按短语检索项目事件中可检索的用户消息和结果。",
+    description:
+      "在已写文稿（章节与设定）和以往各次对话里查找。写几个可能出现在原文里的词即可，命中任意一个就会列出，按相关度返回片段与出处。没查到时换成近义词或原文里更可能用的说法再试。核对某个细节或以前讨论过的结论时先用它，不必逐章通读。要看全文，文稿按路径读取，对话用 history.get。",
     parameters: searchParameters,
     execute: async (_id: string, params: Static<typeof searchParameters>) => {
-      const results = await runtime.searchHistory(params.query);
-      return textResult(JSON.stringify(results, null, 2), {
-        query: params.query,
-        count: results.length,
-      });
+      const { text, shown, total } = await runtime.searchHistory(params.query);
+      const more =
+        total > shown
+          ? `\n（共 ${total} 段相关，按相关度列出 ${shown} 段；要更准可以加词）`
+          : "";
+      return textResult(
+        shown
+          ? `${text}${more}`
+          : "没有找到。换成近义词，或原文里更可能用的说法再试。",
+        { query: params.query, count: shown },
+      );
     },
   };
   const biblePropose: AgentTool<typeof writeParameters> = {
@@ -543,18 +562,24 @@ export function createBuiltinTools(
       );
     },
   };
-  const historyGet: AgentTool<typeof pathParameters> = {
+  const historyGet: AgentTool<typeof historyGetParameters> = {
     name: "history.get",
-    label: "读取历史事件",
-    description: "读取指定序号的历史事件摘要。",
-    parameters: Type.Object({ path: Type.String({ pattern: "^[0-9]+$" }) }),
-    execute: async (_id: string, params: Static<typeof pathParameters>) => {
-      const result = runtime.getHistory
-        ? await runtime.getHistory(Number(params.path))
-        : undefined;
-      return textResult(result ? JSON.stringify(result) : "未找到该历史事件", {
-        seq: Number(params.path),
-      });
+    label: "读取历史原文",
+    description: `按 history.search 给出的编号（seq）读取那条对话的全文，每次最多 ${HISTORY_PAGE_CHARS} 字，更长的用 offset 接着读。`,
+    parameters: historyGetParameters,
+    execute: async (_id, { seq, offset = 0 }) => {
+      const found = await runtime.getHistory?.(seq);
+      if (!found)
+        return textResult(`没有编号为 ${seq} 的对话`, { isError: true });
+      const end = Math.min(found.text.length, offset + HISTORY_PAGE_CHARS);
+      const rest =
+        end < found.text.length
+          ? `\n（全文 ${found.text.length} 字，接着读用 offset=${end}）`
+          : "";
+      return textResult(
+        `【${found.where}】\n${found.text.slice(offset, end)}${rest}`,
+        { seq },
+      );
     },
   };
   const challengeRaise: AgentTool<typeof challengeParameters> = {

@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { importReference } from "../../packages/runtime/src/references/index.ts";
 import { projectTools } from "../../packages/runtime/src/tools/project.ts";
 import { WordHubStore } from "../../packages/store/src/index.ts";
-import { bestWindow, latestOnly, passages, terms } from "./candidates.mjs";
 import { QUESTIONS, verifyLabels } from "./dataset.mjs";
 import { evaluate, toBaseline } from "./evaluate.mjs";
 
@@ -40,37 +39,13 @@ describe("检索评测集", () => {
       projectTools,
       importReference,
     });
-    const now = toBaseline(report).现状;
-    const baseline = read("baseline.json").现状;
+    const now = toBaseline(report);
+    const baseline = read("baseline.json");
     expect(now.leaks).toBe(0);
+    // 4,000 字符的片段加一句说明
+    expect(now.longest).toBeLessThan(4100);
     // 改进检索后用 npm run eval:retrieval -- --write 更新基线。
     const lost = baseline.usable.filter((id) => !now.usable.includes(id));
     expect(lost).toEqual([]);
-  });
-});
-
-describe("候选方案的取词与摘录", () => {
-  it("中文取双字，英文数字取整词", () => {
-    expect(terms("木匣是 K12 吗")).toEqual(["木匣", "匣是", "k12", "吗"]);
-  });
-
-  it("单字查询也能命中", () => {
-    const search = passages([{ id: "1", where: "第三章", text: "篙断了。" }]);
-    expect(search("篙")).toBe("【第三章】篙断了。");
-    expect(search("橹")).toBe("");
-  });
-
-  it("摘录命中最多的一段", () => {
-    const text = `${"无关。".repeat(200)}木匣里只剩半块虎符。${"无关。".repeat(200)}`;
-    expect(bestWindow(text, ["木匣", "虎符"], 100)).toContain("虎符");
-  });
-
-  it("同一文件只留最后一次修订", () => {
-    const list = [
-      { id: "1", file: "a", text: "旧" },
-      { id: "2", text: "对话" },
-      { id: "3", file: "a", text: "新" },
-    ];
-    expect(latestOnly(list).map((item) => item.id)).toEqual(["2", "3"]);
   });
 });

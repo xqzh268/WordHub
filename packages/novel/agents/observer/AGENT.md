@@ -3,7 +3,7 @@ name: observer
 displayName: 史官
 description: 章节定稿时抽取带正文锚点的待确认事实，并写章节摘要。
 model: { provider: deepseek, id: deepseek-flash, reasoning: low }
-tools: [doc.read, bible.read, history.search, fact.propose, chapter.summarize]
+tools: [doc.read, bible.read, history.search, history.get, fact.propose, chapter.summarize]
 write: none
 writeScopes: []
 confirmBeforeWrite: true

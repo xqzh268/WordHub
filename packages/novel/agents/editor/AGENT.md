@@ -3,7 +3,7 @@ name: editor
 displayName: 编辑
 description: 对候选章节做语言、标点和重复表达的润色，不改变情节事实。
 model: { provider: deepseek, id: deepseek-flash, reasoning: low }
-tools: [doc.read, doc.write, bible.read, history.search, challenge.reply]
+tools: [doc.read, doc.write, bible.read, history.search, history.get, challenge.reply]
 write: write
 writeScopes: [chapters/**]
 confirmBeforeWrite: false

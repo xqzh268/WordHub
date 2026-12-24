@@ -131,9 +131,7 @@ describe("WordHub runtime", () => {
         revisionId: `proposal:${path}`,
         contentHash: "sha256:test",
       }),
-      searchHistory: async (query) => [
-        { type: "chat.user_message", seq: 1, text: query },
-      ],
+      searchHistory: async (query) => ({ text: query, shown: 1, total: 1 }),
     });
     expect(tools.map((tool) => tool.name)).toEqual([
       "doc.read",

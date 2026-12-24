@@ -19,6 +19,11 @@ import type { AgentDefinition } from "../types.js";
 import { guardRowPlaceholders } from "../latex/placeholder.js";
 import { biblePath } from "./bible-path.js";
 import { editFile } from "./edits.js";
+import {
+  dialogueDocuments,
+  manuscriptDocuments,
+  searchPassages,
+} from "./history-search.js";
 import { verifyCitations } from "./citations.js";
 import type { AcademicMount } from "../academic/config.js";
 import {
@@ -38,6 +43,8 @@ export function projectTools(input: {
   projectId: string;
   sessionId: string;
   runId: string;
+  /** 所属工作流的运行，查找时与本轮一样排除。 */
+  workflowId?: string;
   projectPath: string;
   agent: AgentDefinition;
   projectKind?: ProjectKind;
@@ -226,12 +233,20 @@ export function projectTools(input: {
     });
     return { revisionId: revision.id, contentHash: revision.contentHash };
   };
-  const summary = (event: ReturnType<WordHubStore["listEvents"]>[number]) => ({
-    type: event.type,
-    seq: event.seq,
-    text:
-      typeof event.payload.text === "string" ? event.payload.text : undefined,
-  });
+  const dialogue = (seq?: number) =>
+    dialogueDocuments(
+      input.store
+        .listDialogueEvents(input.projectId)
+        .filter((event) => seq === undefined || event.seq === seq),
+      {
+        excludeRunIds: [input.runId, input.workflowId],
+        sessionTitles: new Map(
+          input.store
+            .listSessions(input.projectId)
+            .map(({ id, title }) => [id, title]),
+        ),
+      },
+    );
   const tools = createBuiltinTools(
     {
       documentDirectory: documentPrefix,
@@ -367,13 +382,18 @@ export function projectTools(input: {
           }
         : {}),
       searchHistory: async (query) =>
-        input.store.searchEvents(input.projectId, query).map(summary),
-      getHistory: async (seq) => {
-        const event = input.store
-          .listEvents(input.projectId)
-          .find((event) => event.seq === seq);
-        return event ? summary(event) : undefined;
-      },
+        searchPassages(
+          [
+            ...(await manuscriptDocuments(input.projectPath, [
+              documentDir,
+              CHAPTER_DIRECTORY,
+              ".wordhub/bible",
+            ])),
+            ...dialogue(),
+          ],
+          query,
+        ),
+      getHistory: async (seq) => dialogue(seq)[0],
       challengeRaise: async (value) => {
         await verifyCitations(
           input.projectPath,

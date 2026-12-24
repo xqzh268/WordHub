@@ -7,6 +7,7 @@ describe("toolTarget", () => {
     expect(toolTarget({ path: "chapters/第一章.md" })).toBe(
       "chapters/第一章.md",
     );
+    expect(toolTarget({ seq: 12, offset: 0 })).toBe("第 12 条");
     expect(toolTarget({ referenceId: "ref-1", chapterId: "0003" })).toBe(
       "0003",
     );
