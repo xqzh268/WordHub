@@ -748,6 +748,36 @@ export function createWorkflowService(deps: {
               active.children.delete(runId);
             }
             if (
+              node.kind === "write" &&
+              store.getTask(task.id)?.status === "succeeded" &&
+              !store
+                .listEvents(request.projectId!, request.sessionId)
+                .some(
+                  (event) =>
+                    event.type === "file.updated" &&
+                    event.payload.workflowId === request.runId,
+                )
+            ) {
+              // 写手只回了话、没有落笔：后面的角色无稿可改，如实收在这里。
+              const reason = "没有写入文稿，请看它的说明后再发起";
+              store.updateTask(task.id, {
+                status: "failed",
+                checkpoint: { runId, error: reason },
+              });
+              deps.append(
+                store,
+                request,
+                "task.failed",
+                { type: "system", id: "coordinator" },
+                {
+                  taskId: task.id,
+                  kind: node.kind,
+                  assignedAgent: node.agent,
+                  reason,
+                },
+              );
+            }
+            if (
               !isAcademic &&
               node.kind === "edit" &&
               store.getTask(task.id)?.status === "succeeded"

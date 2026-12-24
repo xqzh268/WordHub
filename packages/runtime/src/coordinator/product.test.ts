@@ -16,6 +16,40 @@ const RAISE = {
   ],
 };
 describe("产品工作流入口", () => {
+  it("写手只回话、没有写入文稿时如实失败，编辑与评审不空跑", async () => {
+    const roles: string[] = [];
+    const f = await fixture((context) => {
+      roles.push(
+        /任务角色：(\w+)/u.exec(JSON.stringify(context.messages))?.[1] ?? "",
+      );
+      return fauxAssistantMessage("大纲里没有这一章，请先补充。", {
+        stopReason: "stop",
+      });
+    });
+    try {
+      await f.executor.handle({
+        type: "run",
+        runId: "no-draft",
+        prompt: "写第九章",
+        projectPath: f.project,
+        mode: "mock",
+      });
+      await waitFor(() =>
+        f.messages.some(
+          (m) => m.type === "workflow.finished" || m.type === "workflow.failed",
+        ),
+      );
+      expect(f.messages.some((m) => m.type === "workflow.failed")).toBe(true);
+      expect([...new Set(roles)]).toEqual(["write"]);
+      expect(f.messages.find((m) => m.type === "task.failed")).toMatchObject({
+        kind: "write",
+        assignedAgent: "writer",
+      });
+    } finally {
+      f.executor.close();
+    }
+  });
+
   it("次要质询已解决时，阻塞质询仍经两轮回应、裁决和返工", async () => {
     let minorRaised = false;
     let minorAccepted = false;
