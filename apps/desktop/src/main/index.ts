@@ -1609,8 +1609,13 @@ async function runUtilitySpike(): Promise<void> {
   app.quit();
 }
 
-/** 测试在后台运行时不显示窗口，以免打断正在用电脑的人。 */
+/** 测试在后台运行时把窗口放到屏幕外，不抢焦点。完全隐藏的窗口不绘制，截图会超时。 */
 const HIDDEN_WINDOW = process.env.WORDHUB_HIDDEN_WINDOW === "1";
+if (HIDDEN_WINDOW)
+  app.commandLine.appendSwitch(
+    "disable-features",
+    "CalculateNativeWinOcclusion",
+  );
 
 async function createWindow(): Promise<void> {
   // 必须在加载页面之前设置：页面启动时的请求会拉起后台进程，晚了会落到默认存储目录。
@@ -1622,6 +1627,7 @@ async function createWindow(): Promise<void> {
     minWidth: 1080,
     minHeight: 720,
     show: false,
+    ...(HIDDEN_WINDOW ? { x: -10_000, y: 0, skipTaskbar: true } : {}),
     backgroundColor: initial.background,
     title: "文枢 · WordHub",
     titleBarStyle: "hidden",
@@ -1640,7 +1646,7 @@ async function createWindow(): Promise<void> {
       ),
       contextIsolation: true,
       sandbox: true,
-      // 隐藏的窗口默认会放慢定时器和动画
+      // 看不见的窗口默认会放慢定时器和动画
       backgroundThrottling: !HIDDEN_WINDOW,
     },
   });
@@ -1650,8 +1656,9 @@ async function createWindow(): Promise<void> {
     if (!url.startsWith(process.env.ELECTRON_RENDERER_URL ?? "file://"))
       event.preventDefault();
   });
-  if (!HIDDEN_WINDOW)
-    mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.once("ready-to-show", () =>
+    HIDDEN_WINDOW ? mainWindow?.showInactive() : mainWindow?.show(),
+  );
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
