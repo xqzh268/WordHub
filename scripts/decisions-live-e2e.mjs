@@ -1,13 +1,15 @@
 // 项目决定的真实模型验收（真实 Electron + 测试渠道）：
 // 项目有 12 章正文，旧会话里有 114 轮讨论，其中既有作者的决定，也有没得到回应的建议。
 // 把决定记进项目，再在新会话里逐题提问。
-// 用法：node scripts/decisions-live-e2e.mjs [--workflow [--length=3000]] [--baseline]（使用现有 out/ 构建）
+// 用法：node scripts/decisions-live-e2e.mjs [--workflow [--length=3000] [--headless]] [--baseline]（使用现有 out/ 构建）
+// --headless：不启动界面，直接用后台运行时跑写章场景。
 // --workflow：改跑写章场景，逐条核对约定是否被遵守。--baseline：不记项目决定，作对照，不计通过与否。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkEditorText } from "../packages/runtime/dist/editor/checks.js";
 import { QUESTIONS } from "./fixtures/long-session.mjs";
+import { openHeadlessProject } from "./lib/headless-project.mjs";
 import { openLiveProject } from "./lib/live-project.mjs";
 import { seedTurns } from "./lib/seed-session.mjs";
 import { redact, requireTestChannel } from "./lib/test-channel.mjs";
@@ -21,6 +23,7 @@ import {
 const channel = requireTestChannel("项目决定真实验证");
 const baseline = process.argv.includes("--baseline");
 const workflow = process.argv.includes("--workflow");
+const headless = process.argv.includes("--headless");
 
 /** [类别, 文字, 修改后的文字]。修改过的两条，旧说法在旧会话里也出现过。 */
 const DECISIONS = [
@@ -298,7 +301,7 @@ async function workflowScenario() {
 }
 
 try {
-  project = await openLiveProject({
+  project = await (headless ? openHeadlessProject : openLiveProject)({
     folder,
     userData: path.join(temp, "appdata"),
   });

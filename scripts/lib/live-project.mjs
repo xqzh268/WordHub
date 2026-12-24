@@ -9,11 +9,26 @@ import { cleanAppEnv, prepareChannel, redact } from "./test-channel.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const WORKFLOW_ENDS = [
+export const WORKFLOW_ENDS = [
   "workflow.finished",
   "workflow.failed",
   "workflow.cancelled",
 ];
+
+/** 读项目事件库里 seq 大于 after 的事件。 */
+export function readEvents(storage, after) {
+  const db = new DatabaseSync(path.join(storage, "wordhub.sqlite"), {
+    readOnly: true,
+  });
+  try {
+    return db
+      .prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq")
+      .all(after)
+      .map((row) => ({ ...row, payload: JSON.parse(row.payload_json) }));
+  } finally {
+    db.close();
+  }
+}
 
 export async function openLiveProject({ folder, userData }) {
   const channelEnv = prepareChannel(userData);
@@ -54,19 +69,7 @@ export async function openLiveProject({ folder, userData }) {
   const { projectId } = await invoke("workspace.getSnapshot");
   const storage = projectStorage(userData);
 
-  const events = (after = 0) => {
-    const db = new DatabaseSync(path.join(storage, "wordhub.sqlite"), {
-      readOnly: true,
-    });
-    try {
-      return db
-        .prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq")
-        .all(after)
-        .map((row) => ({ ...row, payload: JSON.parse(row.payload_json) }));
-    } finally {
-      db.close();
-    }
-  };
+  const events = (after = 0) => readEvents(storage, after);
   const newSession = () => page.locator('button[aria-label="新会话"]').click();
 
   async function submit(prompt) {
