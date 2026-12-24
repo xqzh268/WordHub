@@ -13,6 +13,8 @@ export type RunMessage = {
   afterTokens?: number;
   summary?: string;
   tool?: string;
+  toolCallId?: string;
+  args?: unknown;
   error?: string;
   reason?: string;
   text?: string;

@@ -170,6 +170,52 @@ describe("WordHub M1 store", () => {
     ).toContain("run.interrupted");
   });
 
+  it("工具步骤带对象与失败状态，同一次调用重新开始时不重复", () => {
+    const step = (seq: number, type: string, payload: object) => ({
+      id: `e${seq}`,
+      seq,
+      schemaVersion: 1 as const,
+      projectId: "p",
+      sessionId: "s",
+      runId: "r",
+      type,
+      actor: { type: "agent" as const, id: "editor" },
+      occurredAt: new Date().toISOString(),
+      visibility: "room" as const,
+      payload: payload as Record<string, unknown>,
+    });
+    const items = projectChat([
+      step(1, "run.started", {}),
+      step(2, "run.tool_started", {
+        tool: "history.search",
+        toolCallId: "c1",
+        args: { query: "木匣" },
+      }),
+      step(3, "run.tool_finished", { toolCallId: "c1", ok: false }),
+      step(4, "run.tool_started", {
+        tool: "doc.write",
+        toolCallId: "c2",
+        args: { path: "chapters/第一章.md" },
+      }),
+      step(5, "run.tool_started", {
+        tool: "doc.write",
+        toolCallId: "c2",
+        args: { path: "chapters/第一章.md" },
+      }),
+      step(6, "run.tool_finished", { toolCallId: "c2", ok: true }),
+    ]);
+    const agent = items.find((item) => item.kind === "agent");
+    expect(agent?.kind === "agent" && agent.tools).toEqual([
+      { id: "c1", name: "history.search", status: "error", target: "“木匣”" },
+      {
+        id: "c2",
+        name: "doc.write",
+        status: "done",
+        target: "chapters/第一章.md",
+      },
+    ]);
+  });
+
   it("将审批过期和运行中断投影为可见恢复消息", () => {
     const events = [
       {

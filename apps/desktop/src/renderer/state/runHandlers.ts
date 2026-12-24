@@ -1,8 +1,13 @@
-import { addRunUsage, contextCompactedNotice } from "@wordhub/contracts";
+import {
+  addRunUsage,
+  contextCompactedNotice,
+  toolTarget,
+} from "@wordhub/contracts";
 import type { Ctx } from "./context";
 import { readContextManifest } from "./contextManifest";
 import type { RunMessage } from "./messages";
 import { toolLabel } from "../lib/agents";
+import type { ToolStep } from "./types";
 import { uid } from "./util";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
@@ -82,17 +87,19 @@ export function handleRun(
       break;
     case "run.tool_execution_start":
       if (runId) {
+        const step: ToolStep = {
+          id: message.toolCallId ?? uid("t"),
+          name: message.tool ?? "tool",
+          label: toolLabel(message.tool ?? "tool"),
+          status: "running",
+          target: toolTarget(message.args),
+        };
+        // 审批恢复后会以同一编号重新开始，不重复列出
         patchRun(runId, (item) => ({
           ...item,
-          tools: [
-            ...item.tools,
-            {
-              id: uid("t"),
-              name: message.tool ?? "tool",
-              label: toolLabel(message.tool ?? "tool"),
-              status: "running",
-            },
-          ],
+          tools: item.tools.some((tool) => tool.id === step.id)
+            ? item.tools.map((tool) => (tool.id === step.id ? step : tool))
+            : [...item.tools, step],
         }));
       }
       break;
@@ -115,13 +122,19 @@ export function handleRun(
       if (runId) {
         patchRun(runId, (item) => {
           const index = item.tools.findLastIndex(
-            (tool) => tool.name === message.tool && tool.status === "running",
+            (tool) =>
+              tool.status === "running" &&
+              (message.toolCallId
+                ? tool.id === message.toolCallId
+                : tool.name === message.tool),
           );
           if (index < 0) return item;
           return {
             ...item,
             tools: item.tools.map((tool, i) =>
-              i === index ? { ...tool, status: "done" } : tool,
+              i === index
+                ? { ...tool, status: message.ok === false ? "error" : "done" }
+                : tool,
             ),
           };
         });

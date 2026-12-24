@@ -423,6 +423,34 @@ describe("运行生命周期", () => {
     ]);
   });
 
+  it("工具按调用编号收尾，记下对象与失败；恢复后同一次调用不重复列出", () => {
+    emit({ type: "run.started", runId: "r1" });
+    const start = (toolCallId: string, path: string) =>
+      emit({
+        type: "run.tool_execution_start",
+        runId: "r1",
+        tool: "doc.read",
+        toolCallId,
+        args: { path },
+      });
+    start("c1", "chapters/第一章.md");
+    start("c2", "chapters/第二章.md");
+    emit({
+      type: "run.tool_execution_end",
+      runId: "r1",
+      tool: "doc.read",
+      toolCallId: "c1",
+      ok: false,
+    });
+    start("c2", "chapters/第二章.md");
+    expect(
+      ofKind("agent")[0]?.tools.map(({ target, status }) => [target, status]),
+    ).toEqual([
+      ["chapters/第一章.md", "error"],
+      ["chapters/第二章.md", "running"],
+    ]);
+  });
+
   it("run.finished 收尾并清除当前运行，空正文用事件里的文本补上", () => {
     emit({ type: "run.started", runId: "r1" });
     emit({

@@ -13,3 +13,4 @@ export * from "./usage.js";
 export * from "./compaction.js";
 export * from "./quality.js";
 export * from "./session-summary.js";
+export * from "./tool-target.js";

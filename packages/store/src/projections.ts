@@ -8,12 +8,15 @@ import {
   ledgerCheckedNotice,
   sanitizeApprovalEdits,
   sanitizeChatAttachments,
+  toolTarget,
 } from "@wordhub/contracts";
 
 export type ProjectedTool = {
   id: string;
   name: string;
   status: "running" | "done" | "error";
+  /** 读写的路径或查询词。 */
+  target?: string;
 };
 export type ProjectedContext = {
   id: string;
@@ -653,12 +656,18 @@ export function applyChatEvent(
     if (Number.isSafeInteger(discarded) && discarded > 0)
       run.text = run.text.slice(0, -discarded);
   } else if (event.type === "run.tool_started") {
-    run.tools.push({
+    const target = toolTarget(payload.args);
+    const step: ProjectedTool = {
       id:
         typeof payload.toolCallId === "string" ? payload.toolCallId : event.id,
       name: typeof payload.tool === "string" ? payload.tool : "tool",
       status: "running",
-    });
+      ...(target ? { target } : {}),
+    };
+    // 审批恢复后会以同一编号重新开始，不重复列出。
+    const index = run.tools.findIndex((tool) => tool.id === step.id);
+    if (index < 0) run.tools.push(step);
+    else run.tools[index] = step;
   } else if (event.type === "run.tool_finished") {
     const toolId =
       typeof payload.toolCallId === "string" ? payload.toolCallId : undefined;
@@ -667,7 +676,7 @@ export function applyChatEvent(
       .find((tool) =>
         toolId ? tool.id === toolId : tool.status === "running",
       );
-    if (target) target.status = "done";
+    if (target) target.status = payload.ok === false ? "error" : "done";
   } else if (event.type === "run.finished") {
     run.status = "done";
     if (typeof payload.text === "string" && !run.text) run.text = payload.text;

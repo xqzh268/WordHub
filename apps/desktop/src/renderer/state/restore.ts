@@ -210,6 +210,8 @@ export function restoreItems(raw: unknown): ChatItem[] {
                 : current.status === "running"
                   ? "running"
                   : "done") as "running" | "done" | "error",
+              target:
+                typeof current.target === "string" ? current.target : undefined,
             },
           ];
         })

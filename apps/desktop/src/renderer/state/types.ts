@@ -15,8 +15,8 @@ export type ToolStep = {
   name: string;
   label: string;
   status: "running" | "done" | "error";
-  detail?: string;
-  durationMs?: number;
+  /** 这一步的对象：读写的路径或查询词。 */
+  target?: string;
 };
 
 export type AgentStatus =

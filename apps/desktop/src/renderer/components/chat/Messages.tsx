@@ -18,7 +18,7 @@ import { Seal } from "../Seal";
 import { AttachmentPreviewModal } from "./AttachmentPreview";
 import { ContextPanel } from "./ContextPanel";
 import { MarkdownMessage } from "./MarkdownMessage";
-import { ToolRow } from "./ToolRow";
+import { ToolSteps } from "./ToolSteps";
 
 type AgentItem = Extract<ChatItem, { kind: "agent" }>;
 
@@ -216,13 +216,7 @@ export function AgentMessage({ item }: { item: AgentItem }) {
           )}
         </header>
 
-        {item.tools.length > 0 && (
-          <ul className="tools" role="list">
-            {item.tools.map((tool) => (
-              <ToolRow key={tool.id} tool={tool} />
-            ))}
-          </ul>
-        )}
+        {item.tools.length > 0 && <ToolSteps tools={item.tools} />}
 
         {thinking && item.tools.every((tool) => tool.status !== "running") && (
           <p className="thinking">
