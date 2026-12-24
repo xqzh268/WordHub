@@ -11,7 +11,9 @@ import type { ProjectService } from "../projects/service.js";
 import type { ModelSettings } from "../models/settings.js";
 import { estimateRun } from "../budget/estimate.js";
 import { configureRunBudget } from "../budget/hard-limit.js";
+import type { ChapterExpander } from "./expand.js";
 import { decideNext } from "./graph.js";
+import { createLengthGate } from "./length.js";
 import {
   createQualityGate,
   isFollowUpTask,
@@ -44,10 +46,12 @@ export function createWorkflowService(deps: {
   intake?: { start(request: RunRequest): Promise<void> };
   academicIntake?: { start(request: RunRequest): Promise<void> };
   checkLatex: LatexService["check"];
+  expandChapter: ChapterExpander;
   /** 中止工作流正在执行的 Agent 运行。 */
   abortRun: (runId: string) => void;
 }) {
   const quality = createQualityGate(deps);
+  const chapterLength = createLengthGate(deps);
   const driving = new Map<
     string,
     { controller: AbortController; children: Set<string> }
@@ -503,6 +507,9 @@ export function createWorkflowService(deps: {
       return false;
     }
   };
+  /** 核对或补写出错时保留已写好的稿子，照常往下走。 */
+  const keepDraft = (error: unknown) =>
+    console.error("[wordhub-worker] 章节字数核对失败", error);
   const cancel = (store: WordHubStore, request: RunRequest) => {
     const reason = "工作流已停止";
     for (const task of store.listTasks(request.runId)) {
@@ -559,6 +566,7 @@ export function createWorkflowService(deps: {
           ).files.some((file) => /^chapters\/.+\.tex$/iu.test(file.path))
         : false;
     try {
+      await chapterLength.settle({ store, request }).catch(keepDraft);
       while (!stopped.has(request.runId)) {
         const tasks = store.listTasks(request.runId);
         const next = decideNext({
@@ -714,23 +722,23 @@ export function createWorkflowService(deps: {
               : "";
             const nodePrompt = () =>
               `${request.prompt}\n任务节点：${node.id}。任务角色：${node.kind}。只执行本节点职责。${latexInstructions}${node.kind === "research" ? "你严格只读：先查阅设定、大纲、参考库与已有文稿，输出带来源锚点的调研摘要，不修改任何文件。代码/实验依据要注明版本、环境、命令、输入与结果，缺项标为未知。" : ""}${node.kind === "edit" ? `读取写手已写入的文稿，在同一文件润色；先读取最新正文及哈希。${styleHint}` : ""}${node.kind === "challenge.reply" ? "下方已提供完整质询线程，不要搜索线程ID。必须用其中的threadId调用challenge.reply回应；接受时先用doc.write或latex.write把修订落盘，反驳时说明证据。成功回应后立即总结。" : ""}${node.id.startsWith("challenge-") && node.kind === "review" ? "复核下方质询与写手回复。已解决则调用challenge.reply，使用原threadId和disposition=accept；仍有矛盾则用原threadId再次调用challenge.raise。不得创建新线程代替复核。" : ""}${node.kind === "observe" ? `定稿文稿：${finalizeChapterPath ?? "见任务描述中的章号或路径"}。按${observerRole}职责：用fact.propose提出带逐字原文锚点的待确认记录，最后用chapter.summarize写本节摘要，然后停止。` : ""}${node.kind === "rework" ? "依据已裁决的质询修改文稿，先读取最新正文和设定，再使用匹配格式的受控写入工具写回同一路径并等待审批。" : ""}\n质询与裁决上下文：${JSON.stringify(threads)}\n上游产物（只给引用，不含正文；需要正文时用 doc.read 或 latex.read 读取该路径的最新文件）：${JSON.stringify(describeUpstream(upstreamEvents))}\n文稿路径以doc.read读取${documentDir}目录清单为准；LaTeX 章节路径以 workspace.tree 和 latex.read 返回为准。沿用实际文件名；成功写入一次后简要报告并停止调用工具。`;
+            const child: RunRequest = {
+              ...request,
+              runId,
+              workflow: undefined,
+              workflowId: request.runId,
+              nodeId: node.id,
+              taskId: task.id,
+              taskKind: node.kind,
+              agentId: node.agent,
+              rawPrompt: undefined,
+              internal: true,
+            };
             try {
               const prompt = isFollowUpTask(node.kind)
                 ? await quality.prompt(qualityContext, node)
                 : nodePrompt();
-              await deps.run({
-                ...request,
-                runId,
-                workflow: undefined,
-                workflowId: request.runId,
-                nodeId: node.id,
-                taskId: task.id,
-                taskKind: node.kind,
-                agentId: node.agent,
-                prompt,
-                rawPrompt: undefined,
-                internal: true,
-              });
+              await deps.run({ ...child, prompt });
             } catch (error) {
               // Agent运行通常已持久化错误与任务失败；修正任务在启动前出错时在这里补记。
               if (
@@ -777,6 +785,14 @@ export function createWorkflowService(deps: {
                 },
               );
             }
+            if (
+              !isAcademic &&
+              node.kind === "write" &&
+              store.getTask(task.id)?.status === "succeeded"
+            )
+              await chapterLength
+                .ensure({ store, request }, child, active.controller.signal)
+                .catch(keepDraft);
             if (
               !isAcademic &&
               node.kind === "edit" &&

@@ -78,7 +78,8 @@ const FOUR_CHAR_IDIOMS = [
 const wordPattern = /[\p{Script=Han}A-Za-z0-9]/gu;
 const dialoguePattern = /“([^”]*)”|「([^」]*)」|『([^』]*)』|"([^"]*)"/gu;
 
-const countWords = (text: string): number =>
+/** 字数口径：汉字、字母和数字，不计标点与空白。 */
+export const countWords = (text: string): number =>
   [...text.matchAll(wordPattern)].length;
 
 const countOccurrences = (text: string, term: string): number => {

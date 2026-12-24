@@ -1,4 +1,9 @@
-import { latexCheckedNotice, ledgerCheckedNotice } from "@wordhub/contracts";
+import {
+  chapterLengthId,
+  chapterLengthNotice,
+  latexCheckedNotice,
+  ledgerCheckedNotice,
+} from "@wordhub/contracts";
 import type { Ctx } from "./context";
 import type { RunMessage } from "./messages";
 import type { ChatItem } from "./types";
@@ -81,6 +86,20 @@ export function handleWorkflow(
         ...items,
         { kind: "notice", id: uid("quality"), at: Date.now(), ...shown },
       ]);
+      break;
+    }
+    case "chapter.length_checked": {
+      const id = chapterLengthId(runId, message.path);
+      patchItems((items) => {
+        const index = items.findIndex((item) => item.id === id);
+        const notice: ChatItem = {
+          kind: "notice",
+          id,
+          at: items[index]?.at ?? Date.now(),
+          ...chapterLengthNotice(message),
+        };
+        return index < 0 ? [...items, notice] : items.with(index, notice);
+      });
       break;
     }
     case "task.created":

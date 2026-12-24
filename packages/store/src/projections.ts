@@ -1,5 +1,7 @@
 import {
   addRunUsage,
+  chapterLengthId,
+  chapterLengthNotice,
   type ApprovalEdit,
   type ChatAttachment,
   contextCompactedNotice,
@@ -261,6 +263,20 @@ export function applyChatEvent(
         : ledgerCheckedNotice(payload)),
       eventId: event.id,
     });
+    return state;
+  }
+  if (event.type === "chapter.length_checked") {
+    const id = chapterLengthId(event.runId, payload.path);
+    const index = state.items.findIndex((item) => item.id === id);
+    const item: ProjectedChatItem = {
+      kind: "notice",
+      id,
+      at: state.items[index]?.at ?? timestamp(event.occurredAt),
+      ...chapterLengthNotice(payload),
+      eventId: event.id,
+    };
+    if (index < 0) state.items.push(item);
+    else state.items[index] = item;
     return state;
   }
   if (event.type === "editor.check") {

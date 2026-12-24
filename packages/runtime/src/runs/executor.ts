@@ -42,6 +42,7 @@ import {
   SUMMARY_WAIT_MS,
 } from "../context/summary/service.js";
 import { createDecisionService } from "../decisions/service.js";
+import { createChapterExpander } from "../coordinator/expand.js";
 import { createWorkflowService } from "../coordinator/product.js";
 import {
   createAcademicIntakeService,
@@ -323,11 +324,10 @@ export function createRunExecutor(options: ExecutorOptions) {
   });
   const { resolveAgent, buildRunContext, createAgentTools } = support;
   const resolveAgentModel = async (
-    agentId: string,
-    projectPath: string,
+    input: Parameters<ModelSettings["resolve"]>[0],
     mode?: "live" | "mock",
   ) => {
-    const resolved = await modelSettings.resolve({ agentId, projectPath });
+    const resolved = await modelSettings.resolve(input);
     const runtimeModels = mode === "mock" ? mockModels : models;
     const model = runtimeModels.getModel(
       resolved.ref.provider,
@@ -341,12 +341,13 @@ export function createRunExecutor(options: ExecutorOptions) {
     return {
       models: runtimeModels,
       config: resolved.config,
+      definition: resolved.definition,
       model,
       reasoning: resolved.ref.reasoning,
     };
   };
   const resolveDraftModel = (projectPath: string, mode?: "live" | "mock") =>
-    resolveAgentModel("planner", projectPath, mode);
+    resolveAgentModel({ agentId: "planner", projectPath }, mode);
   const redactError = (text: string) => redactKeys(text, syncedKeys);
   const summaries = createSessionSummaries({
     projects: projectService,
@@ -354,7 +355,10 @@ export function createRunExecutor(options: ExecutorOptions) {
     post,
     summarizeMock: options.summarizeMock,
     resolveModel: async (projectPath, mode) => {
-      const resolved = await resolveAgentModel("observer", projectPath, mode);
+      const resolved = await resolveAgentModel(
+        { agentId: "observer", projectPath },
+        mode,
+      );
       const entry = resolved.config.providers
         .find((item) => item.id === resolved.model.provider)
         ?.models.find((item) => item.id === resolved.model.id);
@@ -468,6 +472,11 @@ export function createRunExecutor(options: ExecutorOptions) {
     intake,
     academicIntake,
     checkLatex: options.checkLatex ?? latex.check,
+    expandChapter: createChapterExpander({
+      append: appendRunEvent,
+      resolveModel: (request) => resolveAgentModel(request, request.mode),
+      buildContext: support.buildContext,
+    }),
     abortRun: (runId) => void handle({ type: "abort", runId }),
   });
   const decideChallenge = async (

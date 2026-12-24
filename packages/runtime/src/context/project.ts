@@ -613,10 +613,14 @@ export async function projectContext(input: {
   supportsImages?: boolean;
   /** 实际使用的模型的窗口；不传时按固定预算。 */
   window?: ModelWindow;
+  /** 调用方已算好的总预算，优先于 window。 */
+  maxTokens?: number;
 }) {
-  const maxTokens = input.window
-    ? contextLimits(input.window).initialTokens
-    : DEFAULT_CONTEXT_MAX_TOKENS;
+  const maxTokens =
+    input.maxTokens ??
+    (input.window
+      ? contextLimits(input.window).initialTokens
+      : DEFAULT_CONTEXT_MAX_TOKENS);
   const scale = maxTokens / DEFAULT_CONTEXT_MAX_TOKENS;
   const scaled = (tokens: number) => Math.round(tokens * scale);
   const layers = (await collectProjectContextLayers(input)).map((layer) =>

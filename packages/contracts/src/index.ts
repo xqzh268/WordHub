@@ -12,6 +12,7 @@ export * from "./update.js";
 export * from "./usage.js";
 export * from "./compaction.js";
 export * from "./quality.js";
+export * from "./chapter-length.js";
 export * from "./session-summary.js";
 export * from "./tool-target.js";
 export * from "./decisions.js";

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Model } from "@earendil-works/pi-ai";
 import type { Api } from "@earendil-works/pi-ai";
 import { sanitizeApprovalEdits } from "@wordhub/contracts";
-import { safeProjectTarget, timestamp } from "@wordhub/store";
+import { safeProjectTarget } from "@wordhub/store";
 import type { ModelRef } from "../types.js";
 import { sliceHead } from "../context/builder.js";
 import { contextLimits } from "../context/window.js";
@@ -14,6 +14,7 @@ import {
 } from "../tools/permissions.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import type { HostState, RunHostDeps } from "./run-types.js";
+import { recordRunUsage } from "./usage.js";
 
 /** 写入事件的要点长度上限。 */
 const SUMMARY_MAX_CHARS = 20_000;
@@ -332,26 +333,12 @@ export function createRunHost(
       if (event.type === "usage") {
         const usage = event.usage;
         state.lastUsage = usage;
-        deps.store.recordUsage({
-          runId: deps.request.runId,
-          model: activeModel.id,
-          inputTokens: usage.input,
-          outputTokens: usage.output,
-          costUsd: usage.cost.total,
-          createdAt: timestamp(),
-        });
-        deps.appendRunEvent(
+        recordRunUsage(
           deps.store,
           deps.request,
-          "run.usage",
-          { type: "system", id: "usage" },
-          {
-            inputTokens: usage.input,
-            outputTokens: usage.output,
-            reasoningTokens: usage.reasoning,
-            costUsd: usage.cost.total,
-            usage,
-          },
+          deps.appendRunEvent,
+          activeModel.id,
+          usage,
         );
       }
     },

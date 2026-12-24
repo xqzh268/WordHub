@@ -17,6 +17,12 @@ import type { ModelWindow } from "../context/window.js";
 import { projectTools } from "../tools/project.js";
 import type { AgentDefinition } from "../types.js";
 
+type ContextOptions = {
+  supportsImages?: boolean;
+  window?: ModelWindow;
+  maxTokens?: number;
+};
+
 type SupportDeps = {
   post: (message: Record<string, unknown>) => void;
   modelSettings: ModelSettings;
@@ -71,15 +77,15 @@ export function createRunSupport(deps: SupportDeps) {
       fallbackRef: resolved.definition.fallback,
     };
   }
-  async function buildRunContext(
+  async function buildContext(
     request: Extract<RuntimeRequest, { type: "run" }>,
     store: WordHubStore,
     definition: AgentDefinition,
-    options: { supportsImages?: boolean; window?: ModelWindow } = {},
+    options: ContextOptions = {},
   ) {
     const { projectKind, academicConfig, documentDir } =
       await resolveProjectRuntime(request.projectPath);
-    const context = await projectContext({
+    return projectContext({
       store,
       projectId: request.projectId!,
       sessionId: request.sessionId!,
@@ -92,9 +98,16 @@ export function createRunSupport(deps: SupportDeps) {
       documentDir,
       academicConfig,
       attachments: request.attachments,
-      supportsImages: options.supportsImages,
-      window: options.window,
+      ...options,
     });
+  }
+  async function buildRunContext(
+    request: Extract<RuntimeRequest, { type: "run" }>,
+    store: WordHubStore,
+    definition: AgentDefinition,
+    options?: ContextOptions,
+  ) {
+    const context = await buildContext(request, store, definition, options);
     const manifest = context.manifest.map((item) => ({
       id: item.id,
       kind: item.kind,
@@ -191,7 +204,8 @@ export function createRunSupport(deps: SupportDeps) {
       sessionId: request.sessionId!,
       runId: request.runId,
       type,
-      taskId: runContexts.get(request.runId)?.taskId,
+      // 写手运行结束后补写的事件，仍归到写手的任务
+      taskId: runContexts.get(request.runId)?.taskId ?? request.taskId,
       actor,
       occurredAt: timestamp(),
       idempotencyKey,
@@ -216,5 +230,11 @@ export function createRunSupport(deps: SupportDeps) {
     return event;
   }
 
-  return { resolveAgent, buildRunContext, createAgentTools, appendRunEvent };
+  return {
+    resolveAgent,
+    buildContext,
+    buildRunContext,
+    createAgentTools,
+    appendRunEvent,
+  };
 }

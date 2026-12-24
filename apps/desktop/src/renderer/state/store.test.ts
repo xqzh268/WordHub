@@ -508,6 +508,106 @@ describe("运行生命周期", () => {
     expect(shown(replayed)).toEqual(shown(ofKind("notice")));
   });
 
+  it("章节补写进度只占一行，费用计入写手，实时显示与重启回放一致", () => {
+    const path = "chapters/第十三章.md";
+    const usage = (input: number, total: number) => ({
+      type: "run.usage",
+      runId: "writer-run",
+      payload: {
+        usage: { input, output: 10, totalTokens: input + 10, cost: { total } },
+      },
+    });
+    const length = (payload: Record<string, unknown>, runId = "flow") => ({
+      type: "chapter.length_checked",
+      runId,
+      payload: { path, target: 5000, ...payload },
+    });
+    const part = (part: number) =>
+      length({ words: 2205, status: "expanding", part, parts: 2 });
+    const events = [
+      {
+        type: "run.started",
+        runId: "writer-run",
+        payload: { agentId: "writer" },
+      },
+      usage(100, 0.01),
+      { type: "run.finished", runId: "writer-run", payload: { text: "写好" } },
+      part(1),
+      usage(200, 0.02),
+      {
+        type: "task.created",
+        runId: "flow",
+        payload: { taskId: "t1", kind: "edit", assignedAgent: "editor" },
+      },
+      part(2),
+      usage(300, 0.03),
+      length({ words: 3900, status: "short", reason: "已补写一遍" }),
+      length({ words: 4686, status: "met" }, "flow2"),
+    ];
+    const snapshots = events.map(({ type, runId, payload }) => {
+      emit({ type, runId, ...payload });
+      return state().sessions.flatMap((session) =>
+        session.items.flatMap((item) =>
+          item.kind === "notice" ? [item.text] : [],
+        ),
+      );
+    });
+    expect(snapshots[3]).toEqual([
+      "第十三章现有 2,205 字，目标约 5,000 字，正在补写第 1 段，共 2 段",
+    ]);
+    expect(snapshots[6]).toEqual([
+      "第十三章现有 2,205 字，目标约 5,000 字，正在补写第 2 段，共 2 段",
+    ]);
+    const replayed = restoreItems(
+      projectChat(
+        events.map(
+          ({ type, runId, payload }, index) =>
+            ({
+              id: `e${index}`,
+              seq: index + 1,
+              schemaVersion: 1,
+              projectId: "p1",
+              sessionId: "s1",
+              runId,
+              type,
+              actor: { type: "system", id: "coordinator" },
+              occurredAt: new Date().toISOString(),
+              visibility: "room",
+              payload,
+            }) satisfies Event,
+        ),
+      ),
+    );
+    const shown = (items: ChatItem[]) =>
+      items.map((item) =>
+        item.kind === "notice"
+          ? [item.id, item.text, item.tone]
+          : item.kind === "task"
+            ? [item.label, item.status]
+            : item.kind === "agent" && [item.text, item.status, item.usage],
+      );
+    const live = state().sessions.flatMap((session) => session.items);
+    expect(shown(live)).toEqual([
+      [
+        "写好",
+        "done",
+        { input: 600, output: 30, total: 630, cost: expect.closeTo(0.06) },
+      ],
+      [
+        `length_flow_${path}`,
+        "第十三章共 3,900 字，仍少于约定的约 5,000 字（已补写一遍）",
+        "warn",
+      ],
+      ["编辑 · 润色", "ready"],
+      [
+        `length_flow2_${path}`,
+        "第十三章共 4,686 字，达到约定（约 5,000 字）",
+        undefined,
+      ],
+    ]);
+    expect(shown(replayed)).toEqual(shown(live));
+  });
+
   it("停止工作流后清除当前运行并说明", () => {
     emit({ type: "workflow.started", runId: "flow", label: "写一节" });
     expect(state().activeRunId).toBe("flow");
