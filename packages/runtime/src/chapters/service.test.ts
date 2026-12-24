@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type ChapterInfo,
   chapterNumberFromName,
@@ -196,21 +196,22 @@ describe("章节监听", () => {
     await wait(120);
     expect(seen).toEqual([]); // 基线不触发
 
+    // 只等条件成立，不赌固定时长：CI 机器忙时一轮轮询可能远超 30 毫秒
+    const until = (assertion: () => void) =>
+      vi.waitFor(assertion, { timeout: 10_000, interval: 30 });
+
     await writeFile(path.join(folder, "chapters", "第二章.md"), "二", "utf8");
-    await wait(200);
-    expect(seen.at(-1)).toEqual(["第一章.md", "第二章.md"]);
+    await until(() => expect(seen.at(-1)).toEqual(["第一章.md", "第二章.md"]));
 
     const file = path.join(folder, "chapters", "第一章.md");
+    const before = seen.length;
     await writeFile(file, "一（改）", "utf8");
     const later = new Date(Date.now() + 5000);
     await utimes(file, later, later);
-    const before = seen.length;
-    await wait(200);
-    expect(seen.length).toBeGreaterThan(before);
+    await until(() => expect(seen.length).toBeGreaterThan(before));
 
     await rm(path.join(folder, "chapters", "第二章.md"));
-    await wait(200);
-    expect(seen.at(-1)).toEqual(["第一章.md"]);
+    await until(() => expect(seen.at(-1)).toEqual(["第一章.md"]));
     stop();
   });
 
