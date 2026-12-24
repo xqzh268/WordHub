@@ -8,7 +8,11 @@ import {
 import type { SummaryEntry } from "@wordhub/contracts";
 import { WordHubStore } from "@wordhub/store";
 import { describe, expect, it } from "vitest";
-import { fixture, waitFor } from "../../coordinator/test-helpers.js";
+import {
+  fixture,
+  waitFor,
+  writerDraft,
+} from "../../coordinator/test-helpers.js";
 import { saveProjectPrefs } from "../../projects/prefs.js";
 import type { RuntimeRequest } from "../../runs/executor-types.js";
 import type { AgentDefinition } from "../../types.js";
@@ -191,7 +195,10 @@ describe("运行接入摘要", () => {
       const text = JSON.stringify(context);
       if (!isSummary(text)) {
         seen.push(text);
-        return fauxAssistantMessage("完成。", { stopReason: "stop" });
+        return (
+          writerDraft(context) ??
+          fauxAssistantMessage("完成。", { stopReason: "stop" })
+        );
       }
       summaries += 1;
       await options.holdSummary;

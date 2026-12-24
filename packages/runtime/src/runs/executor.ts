@@ -41,6 +41,7 @@ import {
   createSessionSummaries,
   SUMMARY_WAIT_MS,
 } from "../context/summary/service.js";
+import { createDecisionService } from "../decisions/service.js";
 import { createWorkflowService } from "../coordinator/product.js";
 import {
   createAcademicIntakeService,
@@ -360,6 +361,7 @@ export function createRunExecutor(options: ExecutorOptions) {
       return { ...resolved, priceKnown: entry?.pricingSource !== "unknown" };
     },
   });
+  const decisions = createDecisionService({ projects: projectService, post });
   /** 工作流的各子任务共用一次等待时限。 */
   const summaryDeadlines = new Map<string, number>();
   const waitForSummary = (
@@ -774,6 +776,7 @@ export function createRunExecutor(options: ExecutorOptions) {
   });
   const handle = createRequestHandler({
     summaries,
+    decisions,
     latex,
     ready,
     storageRoot: options.storageRoot,

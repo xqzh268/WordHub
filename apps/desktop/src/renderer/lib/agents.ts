@@ -186,6 +186,7 @@ const TOOL_LABELS: Record<string, string> = {
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name;
 
 const TASK_KIND_LABELS: Record<string, string> = {
+  "agent.run": "答复",
   research: "调研",
   write: "撰写",
   edit: "润色",

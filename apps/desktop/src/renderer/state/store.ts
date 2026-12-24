@@ -8,9 +8,12 @@ import {
   type ChapterInfo,
   type ChapterSummary,
   CHAT_ATTACHMENT_LIMITS,
+  type CommandPayloads,
   type CommandResults,
   type KnowledgeEntry,
   type NovelFact,
+  type ProjectDecision,
+  type ProjectDecisionsMessage,
   type ProjectKind,
   type SessionSummaryMessage,
   type SessionSummaryState,
@@ -36,6 +39,7 @@ import { prepareAttachmentFile } from "../lib/attachments";
 import { cleanIpcError } from "../lib/errors";
 import { handleApproval } from "./approvalHandlers";
 import { handleIntake } from "./intakeHandlers";
+import { createLatestReader } from "./latestReader";
 import { PREFS_KEY, type Prefs, type ReadingFont, loadPrefs } from "./prefs";
 import { restoreItems } from "./restore";
 import { handleRun } from "./runHandlers";
@@ -135,6 +139,8 @@ export type State = Prefs & {
   activeSessionId: string;
   /** 各会话的滚动摘要，键见 summaryKey。 */
   sessionSummaries: Record<string, SessionSummaryState>;
+  /** 各项目的决定，键为项目编号；含已撤回的。 */
+  decisions: Record<string, ProjectDecision[]>;
   paper: PaperDoc | null;
   /** 磁盘上的项目章节/文稿，按章号排序。 */
   chapters: ChapterInfo[];
@@ -204,6 +210,15 @@ export type State = Prefs & {
   ): Promise<void>;
   /** 返回是否已开始整理。 */
   rebuildSessionSummary(sessionId: string): Promise<boolean>;
+  refreshDecisions(): Promise<void>;
+  /** 记到当前会话名下，返回新编号。失败时抛出，由发起处就地显示。 */
+  addDecision(
+    input: Pick<CommandPayloads["decision.add"], "kind" | "text" | "source">,
+  ): Promise<string>;
+  updateDecision(
+    id: string,
+    patch: Pick<CommandPayloads["decision.update"], "kind" | "text" | "status">,
+  ): Promise<void>;
   openProject(
     target: { kind: ProjectKind } | { projectId: string },
   ): Promise<boolean>;
@@ -260,6 +275,14 @@ export const useWorkbench = create<State>((set, get) => {
         sessionSummaries: { ...state.sessionSummaries, [key]: summary },
       })),
   );
+  const decisions = createLatestReader<[string], ProjectDecision[]>(
+    async (projectId) =>
+      (await window.wordhub?.invoke("decision.list", { projectId }))?.decisions,
+    (list, projectId) =>
+      set((state) => ({
+        decisions: { ...state.decisions, [projectId]: list },
+      })),
+  );
 
   return {
     ...loadPrefs(),
@@ -274,6 +297,7 @@ export const useWorkbench = create<State>((set, get) => {
     sessions: initialSessions,
     activeSessionId: initialSessions[0]!.id,
     sessionSummaries: {},
+    decisions: {},
     paper: isDemo ? DEMO_CHAPTER : null,
     chapters: [],
     activeChapter: null,
@@ -687,7 +711,7 @@ export const useWorkbench = create<State>((set, get) => {
         });
         update(loading, {
           history: undefined,
-          items: restoreItems(chat.items),
+          items: restoreItems(chat.items, chat.events),
         });
       } catch {
         update(loading, { history: { status: "failed" } });
@@ -721,6 +745,36 @@ export const useWorkbench = create<State>((set, get) => {
       );
       void summaries.refresh(projectId, sessionId);
       return started;
+    },
+
+    async refreshDecisions() {
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub || get().demo) return;
+      await decisions.refresh(projectId);
+    },
+
+    async addDecision(input) {
+      const { project, activeSessionId: sessionId } = get();
+      if (!project.id || !window.wordhub) throw new Error("项目尚未连接");
+      const added = await window.wordhub.invoke("decision.add", {
+        projectId: project.id,
+        sessionId,
+        ...input,
+      });
+      decisions.accept(added.decisions, project.id);
+      return added.id;
+    },
+
+    async updateDecision(id, patch) {
+      const { project, activeSessionId: sessionId } = get();
+      if (!project.id || !window.wordhub) throw new Error("项目尚未连接");
+      const updated = await window.wordhub.invoke("decision.update", {
+        projectId: project.id,
+        sessionId,
+        id,
+        ...patch,
+      });
+      decisions.accept(updated.decisions, project.id);
     },
 
     async openProject(target) {
@@ -769,7 +823,9 @@ export const useWorkbench = create<State>((set, get) => {
                 ? undefined
                 : { status: "unloaded" },
             items:
-              session.id === result.sessionId ? restoreItems(chat?.items) : [],
+              session.id === result.sessionId
+                ? restoreItems(chat?.items, chat?.events)
+                : [],
           })),
           activeSessionId: result.sessionId,
           paper:
@@ -838,6 +894,7 @@ export const useWorkbench = create<State>((set, get) => {
           id: uid("u"),
           at: now,
           text: trimmed,
+          runId,
           ...(pending.length ? { attachments: pending } : {}),
         },
         {
@@ -1107,7 +1164,7 @@ export const useWorkbench = create<State>((set, get) => {
                       : { status: "unloaded" as const },
                   items:
                     session.id === snapshot.activeSessionId
-                      ? restoreItems(chat.items)
+                      ? restoreItems(chat.items, chat.events)
                       : [],
                 })),
                 paper:
@@ -1161,6 +1218,11 @@ export const useWorkbench = create<State>((set, get) => {
         const { projectId, sessionId } = event.payload as SessionSummaryMessage;
         if (sessionId && projectId === get().project.id)
           void get().refreshSessionSummary(sessionId);
+        return;
+      }
+      if (message.type === "decisions.changed") {
+        const { projectId } = event.payload as ProjectDecisionsMessage;
+        if (projectId === get().project.id) void get().refreshDecisions();
         return;
       }
       const runId = message.runId;

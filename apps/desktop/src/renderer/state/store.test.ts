@@ -251,6 +251,110 @@ describe("会话摘要", () => {
   });
 });
 
+describe("项目决定", () => {
+  const list = (id: string) => ({ decisions: [{ id }] });
+  const ids = (projectId: string) =>
+    state().decisions[projectId]?.map((item) => item.id);
+  const deferred = () => {
+    let resolve!: (value: unknown) => void;
+    invoke.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    return (value: unknown) => resolve(value);
+  };
+
+  it("收到变化消息后重新读取，不改动会话；其他项目的不理会", async () => {
+    invoke.mockResolvedValue(list("D1"));
+    const { sessions } = state();
+    emit({ type: "decisions.changed", projectId: "p2" });
+    expect(invoke).not.toHaveBeenCalled();
+    emit({ type: "decisions.changed", projectId: "p1" });
+    await vi.waitFor(() => expect(ids("p1")).toEqual(["D1"]));
+    expect(invoke.mock.calls).toEqual([["decision.list", { projectId: "p1" }]]);
+    expect(state().sessions).toBe(sessions);
+  });
+
+  it("读取期间切换了项目，迟到的结果只写回原项目", async () => {
+    const resolve = deferred();
+    const pending = state().refreshDecisions();
+    useWorkbench.setState({
+      project: { id: "p2", name: "乙", folder: "D:/乙" },
+    });
+    invoke.mockResolvedValueOnce({ decisions: [] });
+    await state().refreshDecisions();
+    resolve(list("D1"));
+    await pending;
+    expect(ids("p2")).toEqual([]);
+    expect(ids("p1")).toEqual(["D1"]);
+  });
+
+  it("操作返回的列表不会被更早发出的读取覆盖", async () => {
+    const resolve = deferred();
+    const pending = state().refreshDecisions();
+    invoke.mockResolvedValueOnce({ ...list("D2"), id: "D2" });
+    await expect(
+      state().addDecision({
+        kind: "decision",
+        text: "凶手是裴照",
+        source: { runId: "r1", entryId: "K1" },
+      }),
+    ).resolves.toBe("D2");
+    expect(invoke).toHaveBeenLastCalledWith("decision.add", {
+      projectId: "p1",
+      sessionId: "s1",
+      kind: "decision",
+      text: "凶手是裴照",
+      source: { runId: "r1", entryId: "K1" },
+    });
+    invoke.mockRejectedValueOnce(new Error("后台重启"));
+    resolve(list("D1"));
+    await pending;
+    expect(ids("p1")).toEqual(["D2"]);
+  });
+
+  it("命令不可用时保持为空；操作失败时抛出原因，列表不变", async () => {
+    invoke.mockRejectedValue(new Error("未知命令"));
+    await state().refreshDecisions();
+    expect(state().decisions).toEqual({});
+    expect(items()).toEqual([]);
+    await expect(
+      state().updateDecision("D1", { status: "retired" }),
+    ).rejects.toThrow("未知命令");
+    expect(state().decisions).toEqual({});
+  });
+
+  it("作者消息带着自己的 runId：发送时就有，重启回放后一致", async () => {
+    invoke.mockResolvedValue(undefined);
+    await state().send("@写手 每章五千字");
+    const sent = ofKind("user")[0]!;
+    expect(sent.runId).toBe(ofKind("agent")[0]?.runId);
+    const events = [
+      {
+        id: "e1",
+        seq: 1,
+        type: "chat.user_message",
+        runId: sent.runId,
+        actor: { type: "user", id: "user" },
+        payload: { text: sent.text },
+        occurredAt: "2026-12-24T08:00:00.000Z",
+      },
+    ] as unknown as Event[];
+    useWorkbench.setState({
+      sessions: [
+        { id: "s1", title: "会话", items: [], history: { status: "unloaded" } },
+      ],
+    });
+    invoke.mockResolvedValueOnce({ events, items: projectChat(events) });
+    await state().selectSession("s1");
+    expect(ofKind("user")[0]).toMatchObject({
+      text: sent.text,
+      runId: sent.runId,
+    });
+  });
+});
+
 describe("运行生命周期", () => {
   it("run.started 新建气泡并记为当前运行", () => {
     emit({ type: "run.started", runId: "r1", agentId: "writer", model: "m" });

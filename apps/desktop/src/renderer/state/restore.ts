@@ -6,21 +6,42 @@ import { taskLabel, toolLabel } from "../lib/agents";
 import { readContextManifest } from "./contextManifest";
 import type { ChatItem } from "./types";
 
+/** 投影出来的作者消息不带 runId，按事件编号从同一次回放的事件里找回。 */
+function userRunIds(events: unknown): Map<string, string> {
+  const runIds = new Map<string, string>();
+  if (!Array.isArray(events)) return runIds;
+  for (const event of events) {
+    if (!event || typeof event !== "object") continue;
+    const { id, type, runId } = event as Record<string, unknown>;
+    if (
+      type === "chat.user_message" &&
+      typeof id === "string" &&
+      typeof runId === "string" &&
+      runId
+    )
+      runIds.set(id, runId);
+  }
+  return runIds;
+}
+
 /** 把存储投影出来的聊天条目恢复成界面状态；格式不认识的条目直接丢弃。 */
-export function restoreItems(raw: unknown): ChatItem[] {
+export function restoreItems(raw: unknown, events?: unknown): ChatItem[] {
   if (!Array.isArray(raw)) return [];
+  const runIds = userRunIds(events);
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const value = item as Record<string, unknown>;
     if (value.kind === "user" && typeof value.text === "string") {
       const attachments = sanitizeChatAttachments(value.attachments);
       if (!value.text && attachments.length === 0) return [];
+      const runId = runIds.get(String(value.id));
       return [
         {
           kind: "user",
           id: String(value.id),
           at: Number(value.at),
           text: value.text,
+          ...(runId ? { runId } : {}),
           ...(attachments.length ? { attachments } : {}),
         } satisfies ChatItem,
       ];

@@ -1,6 +1,10 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import type { Event } from "@wordhub/contracts";
+import {
+  DECISION_KIND_LABELS,
+  type Event,
+  type ProjectDecision,
+} from "@wordhub/contracts";
 import { safeProjectTarget } from "@wordhub/store";
 
 /** 单次查找返回的字符上限（不含末尾的说明）。 */
@@ -19,7 +23,29 @@ const TEXT_FILE = /\.(?:md|txt|tex)$/iu;
 const CJK_CHAR = /^[\u3400-\u4dbf\u4e00-\u9fff]$/u;
 const WORD_RUNS = /[\u3400-\u4dbf\u4e00-\u9fff]+|[a-z0-9_]+/gu;
 
-export type HistoryDocument = { where: string; text: string };
+/** 作者确认过的定稿排在同等相关的对话之前。 */
+const ACTIVE_DECISION_WEIGHT = 1.25;
+const DECISIONS_KEYWORD = "项目决定";
+
+export type HistoryDocument = {
+  where: string;
+  text: string;
+  /** 相关度的倍数，默认 1。 */
+  weight?: number;
+  /** 查询恰好是这个词时排在最前，不要求正文里出现。 */
+  keyword?: string;
+};
+
+/** 项目决定；撤回的也能查到，但写明不再适用。 */
+export const decisionDocuments = (
+  decisions: readonly ProjectDecision[],
+): HistoryDocument[] =>
+  decisions.map(({ id, kind, text, status }) => ({
+    where: `项目决定 ${id}，${status === "active" ? "作者已确认" : "已撤回，不再适用"}`,
+    text: `${DECISION_KIND_LABELS[kind]}：${text}`,
+    keyword: DECISIONS_KEYWORD,
+    ...(status === "active" ? { weight: ACTIVE_DECISION_WEIGHT } : {}),
+  }));
 
 /**
  * 以往对话。events 按时间先后排列；excludeRunIds 是本轮自己的运行，否则总会先查到刚发出的问题。
@@ -175,8 +201,16 @@ export function searchPassages(
           (count + 1.2 * (0.25 + (0.75 * passages[index]!.length) / average));
     });
   }
-  const cutoff =
-    scores.reduce((a, b) => Math.max(a, b), 0) * MIN_RELATIVE_SCORE;
+  passages.forEach(({ source }, index) => {
+    scores[index]! *= documents[source]!.weight ?? 1;
+  });
+  const top = scores.reduce((a, b) => Math.max(a, b), 0);
+  const cutoff = top * MIN_RELATIVE_SCORE;
+  const phrase = query.replace(/[\s\p{P}]+/gu, "");
+  passages.forEach(({ source }, index) => {
+    const { keyword, weight = 1 } = documents[source]!;
+    if (keyword && keyword === phrase) scores[index] = top + weight;
+  });
   const ranked = passages
     .map((item, index) => ({ item, index }))
     .filter(({ index }) => scores[index]! > 0 && scores[index]! >= cutoff)

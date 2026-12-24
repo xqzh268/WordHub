@@ -136,8 +136,9 @@ export type ContextLayer = {
   omittedTurns?: number;
   /** session-history层中因过长而节选的轮数（只可能是最近一轮）。 */
   excerptedTurns?: number;
-  /** session-summary层：摘要覆盖的轮数、带入的条数与因预算未带入的条数。 */
+  /** session-summary层：摘要覆盖的轮数。 */
   coveredTurns?: number;
+  /** session-summary与project-decisions层：带入的条数与因预算未带入的条数。 */
   entries?: number;
   omittedEntries?: number;
 };

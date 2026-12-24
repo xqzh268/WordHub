@@ -75,6 +75,18 @@ export type RuntimeRequest =
       type: "session.summary.source";
       requestId: string;
     })
+  | (CommandPayloads["decision.list"] & {
+      type: "decision.list";
+      requestId: string;
+    })
+  | (CommandPayloads["decision.add"] & {
+      type: "decision.add";
+      requestId: string;
+    })
+  | (CommandPayloads["decision.update"] & {
+      type: "decision.update";
+      requestId: string;
+    })
   | {
       type: "chat.list";
       projectId: string;

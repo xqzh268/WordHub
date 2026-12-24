@@ -17,9 +17,11 @@ import {
 import { createBuiltinTools, type WriteToolInput } from "./builtin.js";
 import type { AgentDefinition } from "../types.js";
 import { guardRowPlaceholders } from "../latex/placeholder.js";
+import { readDecisions } from "../decisions/state.js";
 import { biblePath } from "./bible-path.js";
 import { editFile } from "./edits.js";
 import {
+  decisionDocuments,
   dialogueDocuments,
   manuscriptDocuments,
   searchPassages,
@@ -236,7 +238,10 @@ export function projectTools(input: {
   const dialogue = (seq?: number) =>
     dialogueDocuments(
       input.store
-        .listDialogueEvents(input.projectId)
+        .listEventsOfTypes(input.projectId, [
+          "chat.user_message",
+          "run.finished",
+        ])
         .filter((event) => seq === undefined || event.seq === seq),
       {
         excludeRunIds: [input.runId, input.workflowId],
@@ -390,6 +395,7 @@ export function projectTools(input: {
               ".wordhub/bible",
             ])),
             ...dialogue(),
+            ...decisionDocuments(readDecisions(input.store, input.projectId)),
           ],
           query,
         ),

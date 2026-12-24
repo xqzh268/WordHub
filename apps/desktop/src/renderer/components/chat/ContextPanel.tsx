@@ -11,6 +11,8 @@ function sourceName(entry: ContextEntry): string {
       return "本会话问答";
     case "session-summary":
       return "会话摘要";
+    case "project-decisions":
+      return "项目决定";
     case "user-attachments":
       return "附件";
     default:
@@ -37,10 +39,11 @@ function detail(entry: ContextEntry): string | undefined {
     return `沿用 ${entry.includedTurns} 轮`;
   if (entry.id === "session-summary")
     return `整理了 ${entry.coveredTurns ?? 0} 轮 · 带入 ${entry.entries ?? 0} 条`;
+  if (entry.id === "project-decisions") return `带入 ${entry.entries ?? 0} 条`;
   return entry.sourcePath || entry.id;
 }
 
-/** 历史与摘要的省略、节选有专门说明，不再重复计为“已裁剪”。 */
+/** 历史、摘要与项目决定的省略、节选有专门说明，不再重复计为“已裁剪”。 */
 const isShortened = (entry: ContextEntry) =>
   !!entry.truncated &&
   !entry.omittedTurns &&
@@ -50,6 +53,7 @@ const isShortened = (entry: ContextEntry) =>
 export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
   const history = entries.find((entry) => entry.id === "session-history");
   const summary = entries.find((entry) => entry.id === "session-summary");
+  const decisions = entries.some((entry) => entry.id === "project-decisions");
   const total = entries.reduce((sum, entry) => sum + entry.estimatedTokens, 0);
   const shortened = entries.filter(isShortened).length;
 
@@ -61,6 +65,7 @@ export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
         {history?.includedTurns !== undefined && (
           <span>沿用 {history.includedTurns} 轮</span>
         )}
+        {decisions && <span>含项目决定</span>}
         {summary && <span>含会话摘要</span>}
         <span>约 {numbers.format(total)} token</span>
         {!!history?.excerptedTurns && (

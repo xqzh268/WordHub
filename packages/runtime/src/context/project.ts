@@ -8,6 +8,7 @@ import {
   FACT_KIND_LABELS,
   type ChatAttachment,
   type Event,
+  type ProjectDecision,
   type ProjectKind,
   projectFacts,
   projectSummaries,
@@ -48,6 +49,12 @@ import {
   SESSION_HISTORY_MAX_TURNS,
   SESSION_HISTORY_TOKEN_BUDGET,
 } from "./history.js";
+import { readDecisions } from "../decisions/state.js";
+import {
+  PROJECT_DECISIONS_TOKEN_BUDGET,
+  projectDecisionsItem,
+  withoutDecided,
+} from "./decisions.js";
 import { loadProjectPrefs } from "../projects/prefs.js";
 import { listLatexFiles } from "../latex/files.js";
 import {
@@ -550,10 +557,11 @@ export async function collectProjectContextLayers(input: {
 /** 附件截断时留给项目资料与会话历史的空间。 */
 const ATTACHMENT_RESERVED_TOKENS = 1500;
 
-/** 摘要层：没有摘要或设置关闭时不带入。 */
+/** 摘要层：没有摘要或设置关闭时不带入；已成为项目决定的条目不再重复。 */
 async function sessionSummaryLayer(
   events: readonly Event[],
   input: { sessionId: string; projectPath: string },
+  decisions: readonly ProjectDecision[],
   tokenBudget: number,
 ): Promise<{ item: ContextManifestItem; throughSeq?: number } | undefined> {
   const { content } = readSummary(events, input.sessionId);
@@ -563,7 +571,13 @@ async function sessionSummaryLayer(
     () => false,
   );
   if (!enabled) return undefined;
-  const summary = composeSummary(content, tokenBudget);
+  const summary = composeSummary(
+    {
+      ...content,
+      entries: withoutDecided(content.entries, decisions),
+    },
+    tokenBudget,
+  );
   return {
     item: {
       id: "session-summary",
@@ -628,14 +642,21 @@ export async function projectContext(input: {
   const promptTokens = budget.promptTokens;
   const attachmentTokens = budget.attachmentTokens;
   const events = input.store.listEvents(input.projectId, input.sessionId);
-  // 约定比资料更不能丢，先于项目资料占用预算；本轮指令与附件已在上面扣除。
+  const decisions = readDecisions(input.store, input.projectId);
+  // 定稿与约定比资料更不能丢，先于项目资料占用预算；本轮指令与附件已在上面扣除。
+  const decided = projectDecisionsItem(
+    decisions,
+    Math.min(scaled(PROJECT_DECISIONS_TOKEN_BUDGET), budget.remainingTokens),
+  );
+  const afterDecisions =
+    budget.remainingTokens - (decided?.estimatedTokens ?? 0);
   const summary = await sessionSummaryLayer(
     events,
     input,
-    Math.min(scaled(SESSION_SUMMARY_TOKEN_BUDGET), budget.remainingTokens),
+    decisions,
+    Math.min(scaled(SESSION_SUMMARY_TOKEN_BUDGET), afterDecisions),
   );
-  const available =
-    budget.remainingTokens - (summary?.item.estimatedTokens ?? 0);
+  const available = afterDecisions - (summary?.item.estimatedTokens ?? 0);
   const unshared = fitContextLayers(layers, available);
   // 资料用不完的空间都可给历史；资料占满时也为历史保底，避免最近一轮被挤掉。
   const historyBudget = Math.min(
@@ -676,6 +697,7 @@ export async function projectContext(input: {
         }
       : undefined;
   const manifest = [
+    ...(decided ? [decided] : []),
     ...fitted.manifest,
     ...(summary ? [summary.item] : []),
     ...(historyItem ? [historyItem] : []),

@@ -1,84 +1,29 @@
 import type {
+  ProjectDecision,
   SessionSummaryState,
-  SessionTurnSource,
   SummaryEntry,
 } from "@wordhub/contracts";
 import { ChevronRight } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
-import { summaryKey } from "../../state/sessionSummary";
 import { useWorkbench } from "../../state/store";
-import {
-  groupEntries,
-  inactiveNote,
-  summaryHeadline,
-  summaryMeta,
-} from "./summaryView";
+import { promotionOf } from "./decisionView";
+import { groupEntries, inactiveNote, summaryMeta } from "./summaryView";
+import { TurnSource } from "./TurnSource";
 
 type Location = { projectId: string; sessionId: string };
 
-/** 只订阅当前会话的摘要，流式输出时不重新渲染。 */
-export const SessionSummary = memo(function SessionSummary() {
-  const projectId = useWorkbench((s) => s.project.id);
-  const sessionId = useWorkbench((s) => s.activeSessionId);
-  const online = useWorkbench(
-    (s) => s.worker === "ready" || s.worker === "busy",
-  );
-  const state = useWorkbench((s) =>
-    projectId
-      ? s.sessionSummaries[summaryKey(projectId, sessionId)]
-      : undefined,
-  );
-
-  // 切换会话、打开项目、后台恢复，以及从设置页回来时都重新读取
-  useEffect(() => {
-    void useWorkbench.getState().refreshSessionSummary(sessionId);
-  }, [projectId, sessionId, online]);
-
-  if (!projectId || !state) return null;
-  return (
-    <SummaryBar
-      key={summaryKey(projectId, sessionId)}
-      projectId={projectId}
-      sessionId={sessionId}
-      state={state}
-    />
-  );
-});
-
-function SummaryBar({
-  state,
-  ...location
-}: Location & { state: SessionSummaryState }) {
-  const [open, setOpen] = useState(false);
-  const headline = summaryHeadline(state);
-  if (!headline) return null;
-  return (
-    <details
-      className="session-summary"
-      data-testid="session-summary"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary data-testid="summary-toggle">
-        <ChevronRight size={13} strokeWidth={1.6} aria-hidden />
-        <span>{headline.text}</span>
-        {headline.updating && (
-          <span className="summary-updating">正在整理…</span>
-        )}
-        {headline.failed && (
-          <span className="summary-failed">上次整理失败</span>
-        )}
-      </summary>
-      {open && <SummaryPanel {...location} state={state} />}
-    </details>
-  );
-}
-
-function SummaryPanel({
+export function SummaryPanel({
+  id,
   projectId,
   sessionId,
   state,
-}: Location & { state: SessionSummaryState }) {
+  decisions,
+}: Location & {
+  id: string;
+  state: SessionSummaryState;
+  decisions: ProjectDecision[];
+}) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   /** 失败原因显示在出错的条目旁；没有 entryId 的属于重新整理。 */
@@ -87,7 +32,7 @@ function SummaryPanel({
   const entries = summary?.entries ?? [];
   const { groups, inactive } = groupEntries(entries);
 
-  const act = async (work: () => Promise<void>, entryId?: string) => {
+  const act = async (work: () => Promise<unknown>, entryId?: string) => {
     if (busy) return;
     setBusy(true);
     setFailure(undefined);
@@ -104,6 +49,16 @@ function SummaryPanel({
       () => useWorkbench.getState().setSummaryEntry(sessionId, entryId, active),
       entryId,
     );
+  const promote = ({ id: entryId, kind, text, runId }: SummaryEntry) => {
+    if (kind === "open") return;
+    void act(
+      () =>
+        useWorkbench
+          .getState()
+          .addDecision({ kind, text, source: { runId, entryId } }),
+      entryId,
+    );
+  };
   const rebuild = () => {
     setConfirming(false);
     void act(async () => {
@@ -121,16 +76,18 @@ function SummaryPanel({
           sessionId={sessionId}
           entry={entry}
           note={inactiveNote(entry, entries)}
+          promotion={promotionOf(entry, decisions)}
           busy={busy}
           error={failure?.entryId === entry.id ? failure.text : undefined}
           onSetActive={setActive}
+          onPromote={promote}
         />
       ))}
     </ul>
   );
 
   return (
-    <div className="summary-panel selectable">
+    <div id={id} className="summary-panel selectable">
       {!state.enabled && (
         <p className="summary-hint">
           自动整理已在项目设置里关闭，现有摘要不会带入。
@@ -215,15 +172,19 @@ function EntryRow({
   sessionId,
   entry,
   note,
+  promotion,
   busy,
   error,
   onSetActive,
+  onPromote,
 }: Location & {
   entry: SummaryEntry;
   note?: string;
+  promotion?: { note?: string };
   busy: boolean;
   error?: string;
   onSetActive: (entryId: string, active: boolean) => void;
+  onPromote: (entry: SummaryEntry) => void;
 }) {
   const [showSource, setShowSource] = useState(false);
   return (
@@ -242,6 +203,19 @@ function EntryRow({
         >
           {showSource ? "收起出处" : "查看出处"}
         </button>
+        {promotion?.note && <span>{promotion.note}</span>}
+        {promotion && !promotion.note && (
+          <button
+            type="button"
+            className="summary-action"
+            data-testid={`summary-promote-${entry.id}`}
+            title="所有会话和角色都会遵守"
+            disabled={busy}
+            onClick={() => onPromote(entry)}
+          >
+            升为项目决定
+          </button>
+        )}
         {entry.status === "active" && (
           <button
             type="button"
@@ -280,60 +254,5 @@ function EntryRow({
         />
       )}
     </li>
-  );
-}
-
-/** 出处轮次的原文，展开时读取。 */
-function TurnSource({
-  projectId,
-  sessionId,
-  runId,
-}: Location & { runId: string }) {
-  const [source, setSource] = useState<SessionTurnSource>();
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let current = true;
-    setSource(undefined);
-    setError("");
-    void window.wordhub
-      ?.invoke("session.summary.source", { projectId, sessionId, runId })
-      .then((result) => {
-        if (current) setSource(result);
-      })
-      .catch((cause) => {
-        if (current) setError(cleanIpcError(cause));
-      });
-    return () => {
-      current = false;
-    };
-  }, [projectId, sessionId, runId]);
-
-  if (error)
-    return (
-      <p className="summary-error" role="alert">
-        未能读取原文：{error}
-      </p>
-    );
-  if (!source)
-    return (
-      <p className="summary-hint" role="status">
-        正在读取原文…
-      </p>
-    );
-  const parts = [
-    { label: "作者", text: source.user },
-    { label: "答复", text: source.assistant },
-    { label: "结果", text: source.outcome },
-  ].filter((part) => part.text);
-  return (
-    <section className="summary-source" aria-label="出处原文">
-      {parts.map((part) => (
-        <div key={part.label}>
-          <strong>{part.label}</strong>
-          <p>{part.text}</p>
-        </div>
-      ))}
-    </section>
   );
 }

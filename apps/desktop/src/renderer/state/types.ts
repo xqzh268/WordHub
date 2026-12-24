@@ -34,6 +34,8 @@ export type ChatItem =
       id: string;
       at: number;
       text: string;
+      /** 这条消息发起的运行，记为项目决定时作为出处。 */
+      runId?: string;
       attachments?: RenderableAttachment[];
     }
   | {

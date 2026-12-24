@@ -17,6 +17,8 @@ import type { ChatItem, RenderableAttachment } from "../../state/types";
 import { Seal } from "../Seal";
 import { AttachmentPreviewModal } from "./AttachmentPreview";
 import { ContextPanel } from "./ContextPanel";
+import { DecisionForm, useFormToggle } from "./DecisionForm";
+import { decisionDraft } from "./decisionView";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ToolSteps } from "./ToolSteps";
 
@@ -103,6 +105,34 @@ function AttachmentImageThumb({
   );
 }
 
+function PinForm({
+  text,
+  runId,
+  onSaved,
+  onClose,
+}: {
+  text: string;
+  runId: string;
+  onSaved: (id: string) => void;
+  onClose: () => void;
+}) {
+  const [draft] = useState(() => decisionDraft(text));
+  return (
+    <DecisionForm
+      text={draft.text}
+      note={draft.truncated ? "原文过长，已截断。" : undefined}
+      onSave={async (value, kind) =>
+        onSaved(
+          await useWorkbench
+            .getState()
+            .addDecision({ text: value, kind, source: { runId } }),
+        )
+      }
+      onClose={onClose}
+    />
+  );
+}
+
 export function UserMessage({
   item,
 }: {
@@ -112,6 +142,8 @@ export function UserMessage({
   const attachments = item.attachments ?? [];
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const hasText = item.text.trim().length > 0;
+  const pin = useFormToggle();
+  const [pinnedId, setPinnedId] = useState("");
   const imageAttachments = attachments
     .map((attachment, index) => ({ attachment, index }))
     .filter(({ attachment }) => attachment.kind === "image");
@@ -132,6 +164,21 @@ export function UserMessage({
         <header className="msg-head">
           <strong>你</strong>
           <time>{fmtTime(item.at)}</time>
+          {projectId && item.runId && hasText && (
+            <button
+              ref={pin.trigger}
+              type="button"
+              className="msg-pin"
+              data-testid="message-pin"
+              aria-expanded={pin.open}
+              onClick={() => {
+                setPinnedId("");
+                pin.setOpen(!pin.open);
+              }}
+            >
+              记为项目决定
+            </button>
+          )}
         </header>
         {attachments.length > 0 && (
           <div className="msg-attachments" data-testid="user-attachments">
@@ -177,6 +224,19 @@ export function UserMessage({
         )}
         {hasText && (
           <p className="msg-text user-text">{Mentioned({ text: item.text })}</p>
+        )}
+        {pin.open && item.runId && (
+          <PinForm
+            text={item.text}
+            runId={item.runId}
+            onSaved={setPinnedId}
+            onClose={() => pin.setOpen(false)}
+          />
+        )}
+        {pinnedId && (
+          <p className="msg-pinned" role="status">
+            已记为项目决定 {pinnedId}
+          </p>
         )}
         {previewIndex !== null && attachments.length > 0 && (
           <AttachmentPreviewModal

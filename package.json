@@ -49,6 +49,8 @@
     "eval:retrieval": "node scripts/retrieval/run.mjs",
     "eval:retrieval:live": "node scripts/retrieval/live.mjs",
     "test:summary:e2e": "node scripts/session-summary-e2e.mjs",
+    "test:decisions:e2e": "node scripts/decisions-e2e.mjs",
+    "test:decisions:live": "node scripts/decisions-live-e2e.mjs",
     "test:summary:live": "node scripts/session-summary-live-e2e.mjs",
     "test:quality:e2e": "node scripts/thesis-quality-e2e.mjs",
     "test:paper:e2e": "node scripts/paper-edit-e2e.mjs",

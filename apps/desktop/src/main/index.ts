@@ -14,6 +14,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
+  DECISION_KINDS,
   isDocxAttachment,
   type AppEvent,
   type ChatAttachment,
@@ -393,6 +394,55 @@ function registerIpc(): void {
           projectId,
           sessionId,
           runId,
+        });
+      }
+      if (command === "decision.list") {
+        const { projectId } =
+          request.payload as CommandPayloads["decision.list"];
+        assertIds({ projectId });
+        return await worker.request<CommandResults["decision.list"]>({
+          type: "decision.list",
+          projectId,
+        });
+      }
+      if (command === "decision.add") {
+        const { projectId, sessionId, kind, text, source } =
+          request.payload as CommandPayloads["decision.add"];
+        assertIds({ projectId, sessionId, text });
+        if (!DECISION_KINDS.includes(kind)) throw new Error("参数无效：kind");
+        if (source !== undefined) {
+          assertIds({ runId: source?.runId });
+          if (source.entryId !== undefined)
+            assertIds({ entryId: source.entryId });
+        }
+        return await worker.request<CommandResults["decision.add"]>({
+          type: "decision.add",
+          projectId,
+          sessionId,
+          kind,
+          text,
+          ...(source
+            ? { source: { runId: source.runId, entryId: source.entryId } }
+            : {}),
+        });
+      }
+      if (command === "decision.update") {
+        const { projectId, sessionId, id, text, kind, status } =
+          request.payload as CommandPayloads["decision.update"];
+        assertIds({ projectId, sessionId, id });
+        if (text !== undefined) assertIds({ text });
+        if (kind !== undefined && !DECISION_KINDS.includes(kind))
+          throw new Error("参数无效：kind");
+        if (status !== undefined && status !== "active" && status !== "retired")
+          throw new Error("参数无效：status");
+        return await worker.request<CommandResults["decision.update"]>({
+          type: "decision.update",
+          projectId,
+          sessionId,
+          id,
+          text,
+          kind,
+          status,
         });
       }
       if (command === "chat.list") {

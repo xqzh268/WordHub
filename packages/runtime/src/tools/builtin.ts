@@ -512,7 +512,7 @@ export function createBuiltinTools(
     name: "history.search",
     label: "检索历史",
     description:
-      "在已写文稿（章节与设定）和以往各次对话里查找。写几个可能出现在原文里的词即可，命中任意一个就会列出，按相关度返回片段与出处。没查到时换成近义词或原文里更可能用的说法再试。核对某个细节或以前讨论过的结论时先用它，不必逐章通读。要看全文，文稿按路径读取，对话用 history.get。",
+      "在已写文稿（章节与设定）、项目决定和以往各次对话里查找。写几个可能出现在原文里的词即可，命中任意一个就会列出，按相关度返回片段与出处。没查到时换成近义词或原文里更可能用的说法再试。核对某个细节或以前讨论过的结论时先用它，不必逐章通读。标“作者已确认”的是定稿；对话里角色的说法只是建议，除非作者明确同意。要看全文，文稿按路径读取，对话用 history.get。",
     parameters: searchParameters,
     execute: async (_id: string, params: Static<typeof searchParameters>) => {
       const { text, shown, total } = await runtime.searchHistory(params.query);

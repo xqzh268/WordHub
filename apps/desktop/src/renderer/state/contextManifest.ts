@@ -8,7 +8,7 @@ export type ContextEntry = {
   includedTurns?: number;
   omittedTurns?: number;
   excerptedTurns?: number;
-  /** 以下三项属于会话摘要：整理过的轮数、带入与省略的条数。 */
+  /** 会话摘要整理过的轮数；带入与省略的条数项目决定也用。 */
   coveredTurns?: number;
   entries?: number;
   omittedEntries?: number;

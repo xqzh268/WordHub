@@ -1,14 +1,24 @@
 .chat { height: 100%; display: flex; flex-direction: column; background: var(--bg-canvas); min-width: 0; }
 .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 28px 12px; }
 
-/* ── 会话摘要 ───────────────────────────────────────── */
-.session-summary { flex: none; min-width: 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
-.session-summary summary { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
-.session-summary > summary { padding: 7px 28px; }
-.session-summary summary::-webkit-details-marker { display: none; }
-.session-summary summary:hover, .session-summary[open] > summary { color: var(--ink-1); }
-.session-summary summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.session-summary[open] > summary > svg, .summary-inactive[open] > summary > svg { transform: rotate(90deg); }
+/* ── 项目决定与会话摘要 ───────────────────────────────────────── */
+/* 两个开关同在第一行，展开的面板占第二行。摘要一半自带面板，展开时借 subgrid 铺满两行，叠在决定开关之下。 */
+.chat-notes { flex: none; display: grid; grid-template: auto auto / auto minmax(0, 1fr); min-width: 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.session-summary { display: grid; grid-template: subgrid / subgrid; grid-area: 1 / 2; min-width: 0; }
+.session-summary.open { grid-area: 1 / 1 / 3 / 3; }
+.notes-toggle { z-index: 1; grid-area: 1 / 1; align-self: start; display: flex; gap: 8px; min-width: 0; padding: 7px 10px 7px 28px; text-align: left; font-variant-numeric: tabular-nums; }
+.notes-toggle > svg { flex: none; margin-top: 3px; }
+.notes-label { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; text-wrap: balance; }
+.notes-toggle:hover, .notes-toggle[aria-expanded="true"] { color: var(--ink-1); }
+.notes-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.session-summary > .notes-toggle { grid-column: -2 / -1; }
+.notes-toggle + .session-summary > .notes-toggle { padding-left: 10px; }
+.chat-notes .summary-panel { grid-area: 2 / 1 / 3 / 3; }
+.summary-inactive > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.summary-inactive > summary::-webkit-details-marker { display: none; }
+.summary-inactive > summary:hover { color: var(--ink-1); }
+.summary-inactive > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.summary-inactive[open] > summary > svg { transform: rotate(90deg); }
 .summary-updating { color: var(--accent-ink); }
 .summary-failed, .summary-error { color: var(--danger); }
 .summary-panel { display: flex; flex-direction: column; gap: 14px; max-height: 45vh; padding: 6px 28px 14px; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; }
@@ -31,6 +41,14 @@
 .summary-panel footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .summary-confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; }
 .summary-confirm p { width: 100%; color: var(--ink-2); }
+.decision-form { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.decision-form textarea { display: block; field-sizing: content; width: 100%; min-height: 84px; max-height: 200px; padding: 8px 10px; resize: vertical; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink-1); font-size: 13px; line-height: 1.7; }
+.decision-form textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.decision-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-variant-numeric: tabular-nums; }
+.decision-form-row > span { flex: 1; }
+.decision-form select { height: 28px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink-1); }
+.decision-form .btn { height: 28px; padding: 0 12px; }
+.decision-form .btn:disabled { opacity: 0.5; }
 
 /* ── 时间线 ─────────────────────────────────────────── */
 /* 竖线单独压到最底层，任何圆点与印章都盖在它上面 */
@@ -46,6 +64,12 @@
 .msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .msg-head strong { font-size: 13px; font-weight: 600; }
 .msg-head time { font-size: 11px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+/* 常驻占位，只切换透明度，出现时消息不跳动 */
+.msg-pin { flex: none; margin-left: auto; font-size: 11.5px; color: var(--accent-ink); opacity: 0; user-select: none; }
+.entry-user:hover .msg-pin, .msg-pin:focus-visible, .msg-pin[aria-expanded="true"] { opacity: 1; }
+.msg-pin:hover { text-decoration: underline; text-underline-offset: 3px; }
+.msg .decision-form { margin-top: 8px; }
+.msg-pinned { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
 .msg-text { font-family: var(--font-read); font-size: 15px; line-height: 1.85; color: var(--ink-1); white-space: pre-wrap; text-wrap: pretty; overflow-wrap: anywhere; }
 .agent-text > p { margin: 0; }
 .agent-text > p + p { margin-top: 0.85em; }
@@ -62,6 +86,7 @@
 .reasoning-toggle { display: flex; align-items: center; gap: 7px; border: 0; padding: 0; color: inherit; background: transparent; font-size: 11px; cursor: pointer; }
 .reasoning-toggle .reasoning-model { margin-left: auto; font-size: 10px; opacity: .7; }
 .reasoning-text { margin: 6px 0 0; white-space: pre-wrap; font-size: 12px; line-height: 1.7; opacity: .86; }
+.usage-line { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--ink-4); font-variant-numeric: tabular-nums; }
 .context-panel { margin: 6px 0 8px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .context-panel summary { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; width: fit-content; max-width: 100%; padding: 4px 0; line-height: 1.6; cursor: pointer; list-style: none; }
 .context-panel summary::-webkit-details-marker { display: none; }

@@ -1,17 +1,25 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Event } from "@wordhub/contracts";
+import {
+  DECISION_ADDED,
+  DECISION_UPDATED,
+  type Event,
+  type ProjectDecision,
+} from "@wordhub/contracts";
+import { WordHubStore } from "@wordhub/store";
 import { describe, expect, it } from "vitest";
 import { createBuiltinTools } from "./builtin.js";
 import {
   HISTORY_PAGE_CHARS,
   HISTORY_RESULT_CHARS,
+  decisionDocuments,
   dialogueDocuments,
   manuscriptDocuments,
   searchPassages,
   searchTerms,
 } from "./history-search.js";
+import { projectTools } from "./project.js";
 
 const event = (
   seq: number,
@@ -148,6 +156,130 @@ describe("按段落查找", () => {
     expect(text.length).toBeLessThanOrEqual(HISTORY_RESULT_CHARS);
     expect(text.match(/【第1篇】/gu)?.length ?? 0).toBeLessThanOrEqual(3);
     expect(total).toBeGreaterThan(shown);
+  });
+});
+
+describe("查找项目决定", () => {
+  const decision = (
+    id: string,
+    text: string,
+    extra: Partial<ProjectDecision> = {},
+  ): ProjectDecision => ({
+    id,
+    kind: "decision",
+    text,
+    status: "active",
+    createdAt: "",
+    updatedAt: "",
+    ...extra,
+  });
+  const retired = { status: "retired" } as const;
+  const lines = (
+    decisions: ProjectDecision[],
+    dialogue: string[],
+    query: string,
+  ) =>
+    searchPassages(
+      [
+        ...decisionDocuments(decisions),
+        ...dialogue.map((text) => ({ where: "对话", text })),
+      ],
+      query,
+    ).text.split("\n");
+
+  it("写明是否仍然有效；有效的排在同等相关的对话之前", () => {
+    expect(
+      lines(
+        [
+          decision("D1", "凶手是阿福", retired),
+          decision("D2", "凶手是老周", { kind: "constraint" }),
+        ],
+        ["也许：凶手是老周", "今日无事"],
+        "凶手 老周",
+      ),
+    ).toEqual([
+      "【项目决定 D2，作者已确认】约定：凶手是老周",
+      "【对话】也许：凶手是老周",
+      "【项目决定 D1，已撤回，不再适用】决定：凶手是阿福",
+    ]);
+  });
+
+  it("明显更相关的对话不会被决定压住", () => {
+    expect(
+      lines(
+        [decision("D1", "凶手另有其人")],
+        ["凶手把木匣沉进井里"],
+        "凶手 木匣 井里",
+      )[0],
+    ).toContain("木匣沉进井里");
+  });
+
+  it("只查「项目决定」时全部列出：有效的在前，撤回的其次，对话在后", () => {
+    const found = lines(
+      [
+        decision("D1", "甲", { kind: "constraint" }),
+        decision("D2", "乙", retired),
+        decision("D3", "丙。".repeat(100)),
+      ],
+      ["项目决定还没列。", "无关"],
+      "「项目决定」",
+    );
+    expect(found.map((line) => line.slice(0, 8))).toEqual([
+      "【项目决定 D3",
+      "【项目决定 D1",
+      "【项目决定 D2",
+      "【对话】项目决定",
+    ]);
+  });
+
+  it("正式工具读得到决定，只限本项目", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-decided-"));
+    const store = new WordHubStore(path.join(root, "store"));
+    const search = async (projectId: string) => {
+      const { tools } = projectTools({
+        store,
+        projectId,
+        sessionId: `${projectId}-s`,
+        runId: "now",
+        projectPath: path.join(root, projectId),
+        agent: { name: "editor", tools: ["history.search"] } as never,
+        event: () => "",
+        approved: new Map(),
+      });
+      const tool = tools.find(({ name }) => name === "history.search")!;
+      const { content } = await tool.execute("t", {
+        query: "项目决定",
+      } as never);
+      return JSON.stringify(content);
+    };
+    try {
+      for (const id of ["a", "b"]) {
+        store.createProject({ id, name: id, folderPath: path.join(root, id) });
+        store.createSession({ id: `${id}-s`, projectId: id, title: id });
+      }
+      const append = (type: string, payload: Record<string, unknown>) =>
+        store.appendEvent({
+          schemaVersion: 1,
+          projectId: "a",
+          sessionId: "a-s",
+          runId: "decision_1",
+          type,
+          actor: { type: "user", id: "user" },
+          occurredAt: "2026-12-24T08:00:00.000Z",
+          visibility: "internal",
+          payload,
+        });
+      append(DECISION_ADDED, { id: "D1", kind: "decision", text: "叫裴照" });
+      expect(await search("a")).toContain(
+        "【项目决定 D1，作者已确认】决定：叫裴照",
+      );
+      append(DECISION_UPDATED, { id: "D1", status: "retired" });
+      expect(await search("a")).toContain("项目决定 D1，已撤回，不再适用");
+      expect(await search("b")).toContain("没有找到");
+    } finally {
+      store.close();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

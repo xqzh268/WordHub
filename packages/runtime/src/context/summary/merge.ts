@@ -137,7 +137,7 @@ export function locateQuote(source: string, quote: string): string | undefined {
 }
 
 /** 只忽略大小写、全半角、空白与首尾标点；中间的标点可能改变含义。 */
-const normalizeText = (text: string): string =>
+export const normalizeText = (text: string): string =>
   text
     .normalize("NFKC")
     .toLowerCase()

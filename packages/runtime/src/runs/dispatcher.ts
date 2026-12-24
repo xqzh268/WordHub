@@ -93,6 +93,7 @@ import type { RemoteModel } from "../models/remote.js";
 import type { RunEstimate } from "../budget/estimate.js";
 import type { createGraphService } from "../graph/service.js";
 import type { SessionSummaries } from "../context/summary/service.js";
+import type { DecisionService } from "../decisions/service.js";
 import type { createLinkService } from "../graph/links.js";
 import type { LatexService } from "../latex/service.js";
 
@@ -155,6 +156,7 @@ type DispatcherDeps = {
   resumeRun: (runId: string) => Promise<void>;
   latex: LatexService;
   summaries: SessionSummaries;
+  decisions: DecisionService;
 };
 
 function assertId(value: unknown, label: string): asserts value is string {
@@ -236,6 +238,7 @@ export function createRequestHandler(deps: DispatcherDeps) {
     resumeRun,
     latex,
     summaries,
+    decisions,
   } = deps;
   const projectRecord = (projectId: string) => {
     const project = projectService
@@ -358,6 +361,30 @@ export function createRequestHandler(deps: DispatcherDeps) {
             await summaries.source(projectId, sessionId, request.runId),
           );
         }
+        return;
+      }
+      if (request.type === "decision.list") {
+        assertId(request.projectId, "项目ID");
+        sendResponse(request.requestId, await decisions.list(request));
+        return;
+      }
+      // 类别、状态与文字由服务校验。
+      if (request.type === "decision.add") {
+        assertId(request.projectId, "项目ID");
+        assertId(request.sessionId, "会话ID");
+        if (request.source !== undefined) {
+          assertId(request.source?.runId, "运行ID");
+          if (request.source.entryId !== undefined)
+            assertId(request.source.entryId, "条目编号");
+        }
+        sendResponse(request.requestId, await decisions.add(request));
+        return;
+      }
+      if (request.type === "decision.update") {
+        assertId(request.projectId, "项目ID");
+        assertId(request.sessionId, "会话ID");
+        assertId(request.id, "决定编号");
+        sendResponse(request.requestId, await decisions.update(request));
         return;
       }
       if (request.type === "chat.list") {
