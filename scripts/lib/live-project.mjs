@@ -126,7 +126,7 @@ export async function openLiveProject({ folder, userData }) {
       return answer;
     },
     /** 在新会话里跑一个工作流，自动批准写入，返回期间的事件。 */
-    async runWorkflow(prompt, timeout = 420_000) {
+    async runWorkflow(prompt, timeout = 900_000) {
       await newSession();
       const from = await submit(prompt);
       const deadline = Date.now() + timeout;
