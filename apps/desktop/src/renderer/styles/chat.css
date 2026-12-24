@@ -1,6 +1,37 @@
 .chat { height: 100%; display: flex; flex-direction: column; background: var(--bg-canvas); min-width: 0; }
 .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 28px 12px; }
 
+/* ── 会话摘要 ───────────────────────────────────────── */
+.session-summary { flex: none; min-width: 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.session-summary summary { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.session-summary > summary { padding: 7px 28px; }
+.session-summary summary::-webkit-details-marker { display: none; }
+.session-summary summary:hover, .session-summary[open] > summary { color: var(--ink-1); }
+.session-summary summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.session-summary[open] > summary > svg, .summary-inactive[open] > summary > svg { transform: rotate(90deg); }
+.summary-updating { color: var(--accent-ink); }
+.summary-failed, .summary-error { color: var(--danger); }
+.summary-panel { display: flex; flex-direction: column; gap: 14px; max-height: 45vh; padding: 6px 28px 14px; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; }
+.summary-panel > * { flex: none; min-width: 0; }
+.summary-panel h3 { margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.summary-panel ul { list-style: none; margin: 0; padding: 0; }
+.summary-panel li { padding: 8px 0; }
+.summary-panel li + li { border-top: 1px solid var(--line); }
+.summary-text { font-size: 13px; line-height: 1.7; color: var(--ink-1); white-space: pre-wrap; }
+.summary-inactive .summary-text { color: var(--ink-3); }
+.summary-quote { display: block; margin-top: 3px; padding-left: 10px; border-left: 2px solid var(--line-strong); font-family: var(--font-read); font-size: 12.5px; line-height: 1.7; color: var(--ink-3); white-space: pre-wrap; quotes: "“" "”"; }
+.summary-actions { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font-size: 11.5px; }
+.summary-action { color: var(--accent-ink); font-size: 11.5px; }
+.summary-action:hover:enabled { text-decoration: underline; text-underline-offset: 3px; }
+.summary-panel button:disabled { opacity: 0.5; }
+.summary-source { max-height: 220px; margin-top: 6px; padding: 8px 12px; overflow-y: auto; border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink-2); }
+.summary-source > div + div { margin-top: 8px; }
+.summary-source strong { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.summary-source p { line-height: 1.7; white-space: pre-wrap; }
+.summary-panel footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.summary-confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; }
+.summary-confirm p { width: 100%; color: var(--ink-2); }
+
 /* ── 时间线 ─────────────────────────────────────────── */
 /* 竖线单独压到最底层，任何圆点与印章都盖在它上面 */
 .timeline { position: relative; isolation: isolate; list-style: none; margin: 0 auto; padding: 0; max-width: 680px; display: flex; flex-direction: column; gap: 24px; }

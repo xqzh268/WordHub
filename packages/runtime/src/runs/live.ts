@@ -217,6 +217,14 @@ export function createRunLoop(deps: RunLoopDeps) {
         );
       }
       if (deps.runContexts.get(request.runId)?.cancelled) return;
+      if (!request.resume) {
+        // 取消时上下文会从表里移除，先取出来供等待后判断。
+        const own = deps.runContexts.get(request.runId);
+        const waiting = new AbortController();
+        deps.active.set(request.runId, waiting);
+        await deps.waitForSummary(request, waiting.signal);
+        if (waiting.signal.aborted || own?.cancelled) return;
+      }
       let host = createHost(model, runtime.modelRef);
       deps.active.set(request.runId, host);
       if (request.resume)

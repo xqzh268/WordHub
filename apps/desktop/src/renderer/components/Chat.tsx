@@ -4,6 +4,7 @@ import { memo, useEffect, useRef } from "react";
 import { useWorkbench } from "../state/store";
 import type { ChatItem } from "../state/types";
 import { Entry } from "./chat/Entry";
+import { SessionSummary } from "./chat/SessionSummary";
 import { Composer } from "./Composer";
 
 const enter = {
@@ -64,6 +65,7 @@ export function ChatPane() {
 
   return (
     <section className="chat grain" aria-label="Agent 群聊">
+      <SessionSummary />
       <div
         className="chat-scroll selectable"
         ref={scroller}

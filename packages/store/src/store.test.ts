@@ -845,6 +845,22 @@ describe("WordHub M1 store", () => {
             truncated: true,
           },
           {
+            id: "session-summary",
+            kind: "memory",
+            estimatedTokens: 90,
+            coveredTurns: 8,
+            entries: 3,
+            omittedEntries: 0,
+          },
+          {
+            id: "bad-summary",
+            kind: "memory",
+            estimatedTokens: 1,
+            coveredTurns: -1,
+            entries: 0.5,
+            omittedEntries: "2",
+          },
+          {
             id: "current-prompt",
             kind: "custom",
             estimatedTokens: 18,
@@ -893,6 +909,23 @@ describe("WordHub M1 store", () => {
         excerptedTurns: 1,
       },
       {
+        id: "session-summary",
+        kind: "memory",
+        sourcePath: undefined,
+        estimatedTokens: 90,
+        tokenBudget: undefined,
+        coveredTurns: 8,
+        entries: 3,
+        omittedEntries: 0,
+      },
+      {
+        id: "bad-summary",
+        kind: "memory",
+        sourcePath: undefined,
+        estimatedTokens: 1,
+        tokenBudget: undefined,
+      },
+      {
         id: "current-prompt",
         kind: "custom",
         sourcePath: undefined,
@@ -919,16 +952,16 @@ describe("WordHub M1 store", () => {
     expect(
       agent?.kind === "agent" && agent.context?.some((item) => "text" in item),
     ).toBe(false);
-    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+    expect(agent?.kind === "agent" && agent.context?.[5]).not.toHaveProperty(
       "truncated",
     );
-    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+    expect(agent?.kind === "agent" && agent.context?.[5]).not.toHaveProperty(
       "includedTurns",
     );
-    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+    expect(agent?.kind === "agent" && agent.context?.[5]).not.toHaveProperty(
       "omittedTurns",
     );
-    expect(agent?.kind === "agent" && agent.context?.[3]).not.toHaveProperty(
+    expect(agent?.kind === "agent" && agent.context?.[5]).not.toHaveProperty(
       "excerptedTurns",
     );
 

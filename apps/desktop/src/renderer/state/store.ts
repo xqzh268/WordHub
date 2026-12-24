@@ -12,6 +12,8 @@ import {
   type KnowledgeEntry,
   type NovelFact,
   type ProjectKind,
+  type SessionSummaryMessage,
+  type SessionSummaryState,
   type ThemePreference,
   type WorkspaceSnapshot,
 } from "@wordhub/contracts";
@@ -37,6 +39,7 @@ import { handleIntake } from "./intakeHandlers";
 import { PREFS_KEY, type Prefs, type ReadingFont, loadPrefs } from "./prefs";
 import { restoreItems } from "./restore";
 import { handleRun } from "./runHandlers";
+import { createSummaryReader } from "./sessionSummary";
 import { uid } from "./util";
 import { handleWorkflow } from "./workflowHandlers";
 import type { RunMessage } from "./messages";
@@ -130,6 +133,8 @@ export type State = Prefs & {
   worker: WorkerState;
   sessions: Session[];
   activeSessionId: string;
+  /** 各会话的滚动摘要，键见 summaryKey。 */
+  sessionSummaries: Record<string, SessionSummaryState>;
   paper: PaperDoc | null;
   /** 磁盘上的项目章节/文稿，按章号排序。 */
   chapters: ChapterInfo[];
@@ -190,6 +195,15 @@ export type State = Prefs & {
   bumpModels(): void;
   newSession(): Promise<void>;
   selectSession(id: string): Promise<void>;
+  refreshSessionSummary(sessionId: string): Promise<void>;
+  /** active=false 作废一条，true 恢复。失败时抛出，由面板就地显示。 */
+  setSummaryEntry(
+    sessionId: string,
+    entryId: string,
+    active: boolean,
+  ): Promise<void>;
+  /** 返回是否已开始整理。 */
+  rebuildSessionSummary(sessionId: string): Promise<boolean>;
   openProject(
     target: { kind: ProjectKind } | { projectId: string },
   ): Promise<boolean>;
@@ -238,6 +252,15 @@ export const useWorkbench = create<State>((set, get) => {
       })),
     }));
 
+  const summaries = createSummaryReader(
+    async (projectId, sessionId) =>
+      window.wordhub?.invoke("session.summary", { projectId, sessionId }),
+    (key, summary) =>
+      set((state) => ({
+        sessionSummaries: { ...state.sessionSummaries, [key]: summary },
+      })),
+  );
+
   return {
     ...loadPrefs(),
     demo: isDemo,
@@ -250,6 +273,7 @@ export const useWorkbench = create<State>((set, get) => {
     worker: "offline",
     sessions: initialSessions,
     activeSessionId: initialSessions[0]!.id,
+    sessionSummaries: {},
     paper: isDemo ? DEMO_CHAPTER : null,
     chapters: [],
     activeChapter: null,
@@ -668,6 +692,35 @@ export const useWorkbench = create<State>((set, get) => {
       } catch {
         update(loading, { history: { status: "failed" } });
       }
+    },
+
+    async refreshSessionSummary(sessionId) {
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub || get().demo) return;
+      await summaries.refresh(projectId, sessionId);
+    },
+
+    async setSummaryEntry(sessionId, entryId, active) {
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub) throw new Error("项目尚未连接");
+      const updated = await window.wordhub.invoke("session.summary.setEntry", {
+        projectId,
+        sessionId,
+        entryId,
+        active,
+      });
+      summaries.accept(projectId, sessionId, updated);
+    },
+
+    async rebuildSessionSummary(sessionId) {
+      const { id: projectId } = get().project;
+      if (!projectId || !window.wordhub) throw new Error("项目尚未连接");
+      const { started } = await window.wordhub.invoke(
+        "session.summary.rebuild",
+        { projectId, sessionId },
+      );
+      void summaries.refresh(projectId, sessionId);
+      return started;
     },
 
     async openProject(target) {
@@ -1103,6 +1156,13 @@ export const useWorkbench = create<State>((set, get) => {
       }
       if (event.type !== "run.event") return;
       const message = event.payload as RunMessage;
+      // 没有 runId，也不属于聊天条目，不走下面的会话定位
+      if (message.type === "session.summary") {
+        const { projectId, sessionId } = event.payload as SessionSummaryMessage;
+        if (sessionId && projectId === get().project.id)
+          void get().refreshSessionSummary(sessionId);
+        return;
+      }
       const runId = message.runId;
       // 早期 run.started 等兼容消息没有 sessionId，优先定位发送时的气泡。
       const sessionId =

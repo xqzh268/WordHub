@@ -70,5 +70,7 @@ jobs:
         timeout-minutes: 8
       - run: npm run test:compaction:e2e
         timeout-minutes: 8
+      - run: npm run test:summary:e2e
+        timeout-minutes: 8
       - run: npm run test:quality:e2e
         timeout-minutes: 8

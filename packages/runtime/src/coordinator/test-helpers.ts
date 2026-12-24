@@ -12,11 +12,13 @@ export async function fixture(
   >[0][number],
   {
     checkLatex,
+    summarizeMock,
     root: existingRoot,
     ...options
   }: {
     tokensPerSecond?: number;
     checkLatex?: ExecutorOptions["checkLatex"];
+    summarizeMock?: boolean;
     /** 沿用已有目录，模拟重启。 */
     root?: string;
   } = {},
@@ -49,6 +51,7 @@ export async function fixture(
     workspaceRoot: process.cwd(),
     mockModels: models,
     checkLatex,
+    summarizeMock,
     post: (message) => messages.push(message),
   });
   await executor.ready;

@@ -168,6 +168,89 @@ describe("M8 会话接续", () => {
   });
 });
 
+describe("会话摘要", () => {
+  const ready = { enabled: true, updating: false };
+  const reads = () =>
+    invoke.mock.calls.filter(([command]) => command === "session.summary");
+
+  it("收到整理消息后读取对应会话，不新建气泡，也不改动会话列表", async () => {
+    invoke.mockResolvedValue(ready);
+    const { sessions } = state();
+    emit({
+      type: "session.summary",
+      projectId: "p1",
+      sessionId: "s2",
+      status: "ready",
+    });
+    await vi.waitFor(() =>
+      expect(state().sessionSummaries).toEqual({ "p1/s2": ready }),
+    );
+    expect(reads()).toEqual([
+      ["session.summary", { projectId: "p1", sessionId: "s2" }],
+    ]);
+    expect(state().sessions).toBe(sessions);
+    expect(state().activeRunId).toBeNull();
+  });
+
+  it("其他项目的整理消息不触发读取", () => {
+    emit({
+      type: "session.summary",
+      projectId: "p2",
+      sessionId: "s1",
+      status: "ready",
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("读取期间切换了项目，迟到的结果不会写到新项目", async () => {
+    let resolve!: (value: unknown) => void;
+    invoke.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const pending = state().refreshSessionSummary("s1");
+    useWorkbench.setState({
+      project: { id: "p2", name: "乙", folder: "D:/乙" },
+    });
+    resolve(ready);
+    await pending;
+    expect(state().sessionSummaries["p2/s1"]).toBeUndefined();
+  });
+
+  it("命令不可用时保持空状态，不加提示", async () => {
+    invoke.mockRejectedValue(new Error("未知命令"));
+    await state().refreshSessionSummary("s1");
+    expect(state().sessionSummaries).toEqual({});
+    expect(items()).toEqual([]);
+  });
+
+  it("作废条目后采用返回的状态，失败时抛出原因", async () => {
+    invoke.mockResolvedValueOnce(ready);
+    await state().setSummaryEntry("s1", "K1", false);
+    expect(invoke).toHaveBeenCalledWith("session.summary.setEntry", {
+      projectId: "p1",
+      sessionId: "s1",
+      entryId: "K1",
+      active: false,
+    });
+    expect(state().sessionSummaries["p1/s1"]).toEqual(ready);
+    invoke.mockRejectedValueOnce(new Error("条目不存在"));
+    await expect(state().setSummaryEntry("s1", "K9", false)).rejects.toThrow(
+      "条目不存在",
+    );
+  });
+
+  it("重新整理后返回是否开始，并重新读取", async () => {
+    invoke.mockResolvedValueOnce({ started: true });
+    invoke.mockResolvedValueOnce({ enabled: true, updating: true });
+    await expect(state().rebuildSessionSummary("s1")).resolves.toBe(true);
+    await vi.waitFor(() =>
+      expect(state().sessionSummaries["p1/s1"]?.updating).toBe(true),
+    );
+  });
+});
+
 describe("运行生命周期", () => {
   it("run.started 新建气泡并记为当前运行", () => {
     emit({ type: "run.started", runId: "r1", agentId: "writer", model: "m" });

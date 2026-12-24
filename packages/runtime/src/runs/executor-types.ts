@@ -58,6 +58,23 @@ export type RuntimeRequest =
       projectId?: string;
       requestId: string;
     }
+  | (CommandPayloads["session.summary"] & {
+      type: "session.summary";
+      requestId: string;
+    })
+  | (CommandPayloads["session.summary.rebuild"] & {
+      type: "session.summary.rebuild";
+      mode?: "live" | "mock";
+      requestId: string;
+    })
+  | (CommandPayloads["session.summary.setEntry"] & {
+      type: "session.summary.setEntry";
+      requestId: string;
+    })
+  | (CommandPayloads["session.summary.source"] & {
+      type: "session.summary.source";
+      requestId: string;
+    })
   | {
       type: "chat.list";
       projectId: string;
@@ -267,6 +284,7 @@ export type RuntimeRequest =
       type: "project.prefs.set";
       projectId: string;
       autoReviewOnFinalize?: boolean;
+      autoSessionSummary?: boolean;
       runBudgetUsd?: number | null;
       requestId: string;
     }
@@ -571,5 +589,7 @@ export type ExecutorOptions = {
   post: (message: Record<string, unknown>) => void;
   /** 仅供测试注入：替换工作流里的编译检查。 */
   checkLatex?: LatexService["check"];
+  /** 仅供测试：模拟运行也用 mockModels 整理会话摘要，默认不整理。 */
+  summarizeMock?: boolean;
 };
 /** 独立于Electron的运行编排模块；产品与faux测试跨同一个接口。 */

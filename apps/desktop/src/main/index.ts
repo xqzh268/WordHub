@@ -203,6 +203,12 @@ const LATEX_COMMANDS: ReadonlySet<WorkspaceCommand> = new Set([
   "latex.abort",
 ]);
 
+function assertIds(ids: Record<string, unknown>): void {
+  for (const [name, value] of Object.entries(ids))
+    if (typeof value !== "string" || !value.trim())
+      throw new Error(`参数无效：${name}`);
+}
+
 function registerIpc(): void {
   ipcMain.handle(
     "wordhub:invoke",
@@ -340,6 +346,53 @@ function registerIpc(): void {
           projectId: payload.projectId,
           sessionId: payload.sessionId,
           title: payload.title,
+        });
+      }
+      if (command === "session.summary") {
+        const { projectId, sessionId } =
+          request.payload as CommandPayloads["session.summary"];
+        assertIds({ projectId, sessionId });
+        return await worker.request<CommandResults["session.summary"]>({
+          type: "session.summary",
+          projectId,
+          sessionId,
+        });
+      }
+      if (command === "session.summary.rebuild") {
+        const { projectId, sessionId } =
+          request.payload as CommandPayloads["session.summary.rebuild"];
+        assertIds({ projectId, sessionId });
+        return await worker.request<CommandResults["session.summary.rebuild"]>({
+          type: "session.summary.rebuild",
+          projectId,
+          sessionId,
+          mode: process.env.WORDHUB_MOCK === "1" ? "mock" : "live",
+        });
+      }
+      if (command === "session.summary.setEntry") {
+        const { projectId, sessionId, entryId, active } =
+          request.payload as CommandPayloads["session.summary.setEntry"];
+        assertIds({ projectId, sessionId, entryId });
+        if (typeof active !== "boolean") throw new Error("参数无效：active");
+        return await worker.request<CommandResults["session.summary.setEntry"]>(
+          {
+            type: "session.summary.setEntry",
+            projectId,
+            sessionId,
+            entryId,
+            active,
+          },
+        );
+      }
+      if (command === "session.summary.source") {
+        const { projectId, sessionId, runId } =
+          request.payload as CommandPayloads["session.summary.source"];
+        assertIds({ projectId, sessionId, runId });
+        return await worker.request<CommandResults["session.summary.source"]>({
+          type: "session.summary.source",
+          projectId,
+          sessionId,
+          runId,
         });
       }
       if (command === "chat.list") {

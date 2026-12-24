@@ -112,6 +112,8 @@ export type RunLoopDeps = {
     fallbackRef?: ModelRef;
   }>;
   loadModelConfig: (projectPath?: string) => Promise<ModelConfig>;
+  /** 会话摘要有缺口且正在整理时稍等片刻；signal 中止后立即返回。 */
+  waitForSummary: (request: RunRequest, signal: AbortSignal) => Promise<void>;
   buildRunContext: (
     request: RunRequest,
     store: WordHubStore,

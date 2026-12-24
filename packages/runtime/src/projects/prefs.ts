@@ -8,6 +8,7 @@ export type ProjectPrefs = CommandResults["project.prefs.get"];
 
 export const DEFAULT_PROJECT_PREFS: ProjectPrefs = {
   autoReviewOnFinalize: false,
+  autoSessionSummary: true,
   runBudgetUsd: null,
 };
 
@@ -44,6 +45,10 @@ export async function loadProjectPrefs(folder: string): Promise<ProjectPrefs> {
   return {
     autoReviewOnFinalize:
       "autoReviewOnFinalize" in raw && raw.autoReviewOnFinalize === true,
+    // 旧文件没有这个字段，按默认开启。
+    autoSessionSummary: !(
+      "autoSessionSummary" in raw && raw.autoSessionSummary === false
+    ),
     runBudgetUsd: budgetValue("runBudgetUsd" in raw ? raw.runBudgetUsd : null),
   };
 }
@@ -62,6 +67,8 @@ export function saveProjectPrefs(
       const next = await loadProjectPrefs(folder);
       if (patch.autoReviewOnFinalize !== undefined)
         next.autoReviewOnFinalize = patch.autoReviewOnFinalize;
+      if (patch.autoSessionSummary !== undefined)
+        next.autoSessionSummary = patch.autoSessionSummary;
       if (patch.runBudgetUsd !== undefined)
         next.runBudgetUsd = budgetValue(patch.runBudgetUsd);
       await mkdir(path.dirname(file), { recursive: true });

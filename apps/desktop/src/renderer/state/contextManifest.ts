@@ -8,6 +8,10 @@ export type ContextEntry = {
   includedTurns?: number;
   omittedTurns?: number;
   excerptedTurns?: number;
+  /** 以下三项属于会话摘要：整理过的轮数、带入与省略的条数。 */
+  coveredTurns?: number;
+  entries?: number;
+  omittedEntries?: number;
   truncated?: boolean;
 };
 
@@ -33,6 +37,9 @@ export function readContextManifest(raw: unknown): ContextEntry[] | undefined {
         includedTurns: count(value.includedTurns),
         omittedTurns: count(value.omittedTurns),
         excerptedTurns: count(value.excerptedTurns),
+        coveredTurns: count(value.coveredTurns),
+        entries: count(value.entries),
+        omittedEntries: count(value.omittedEntries),
         truncated: value.truncated === true ? true : undefined,
       },
     ];

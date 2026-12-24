@@ -1,11 +1,13 @@
 import type { CommandPayloads, CommandResults } from "@wordhub/contracts";
 import { useEffect, useId, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
+import { useWorkbench } from "../state/store";
 
 type ProjectPrefs = CommandResults["project.prefs.get"];
 type PrefsPatch = Omit<CommandPayloads["project.prefs.set"], "projectId">;
 
 export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
+  const academic = useWorkbench((s) => s.project.kind === "academic");
   const [prefs, setPrefs] = useState<ProjectPrefs>();
   const [amount, setAmount] = useState("");
   const [saving, setSaving] = useState(false);
@@ -35,8 +37,11 @@ export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
     if (!projectId || !prefs || !window.wordhub || saving) return;
     setSaving(true);
     setError("");
-    if (patch.autoReviewOnFinalize !== undefined)
-      setPrefs({ ...prefs, autoReviewOnFinalize: patch.autoReviewOnFinalize });
+    const { autoReviewOnFinalize, autoSessionSummary } = patch;
+    if (autoReviewOnFinalize !== undefined)
+      setPrefs({ ...prefs, autoReviewOnFinalize });
+    if (autoSessionSummary !== undefined)
+      setPrefs({ ...prefs, autoSessionSummary });
     try {
       const result = await window.wordhub.invoke("project.prefs.set", {
         projectId,
@@ -82,6 +87,21 @@ export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
         {projectId
           ? "章节定稿（史官抽取事实、写摘要）之后，自动再跑一轮评审。默认关闭。"
           : "先链接一个项目文件夹，才能设置项目级的写作流程。"}
+      </p>
+      <label className="toggle-row" data-testid="auto-summary-toggle">
+        <input
+          type="checkbox"
+          checked={prefs?.autoSessionSummary ?? true}
+          disabled={!prefs || saving}
+          onChange={(event) =>
+            void save({ autoSessionSummary: event.target.checked })
+          }
+        />
+        <span>自动整理会话摘要</span>
+      </label>
+      <p className="section-note">
+        对话变长后，把早期的约定与决定整理成条目，继续带给各角色。使用
+        {academic ? "记录员" : "史官"}的模型，每次产生少量费用。默认开启。
       </p>
       <form
         className="field"

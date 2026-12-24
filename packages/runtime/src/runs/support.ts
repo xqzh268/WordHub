@@ -113,6 +113,13 @@ export function createRunSupport(deps: SupportDeps) {
       ...(item.excerptedTurns !== undefined
         ? { excerptedTurns: item.excerptedTurns }
         : {}),
+      ...(item.coveredTurns !== undefined
+        ? { coveredTurns: item.coveredTurns }
+        : {}),
+      ...(item.entries !== undefined ? { entries: item.entries } : {}),
+      ...(item.omittedEntries !== undefined
+        ? { omittedEntries: item.omittedEntries }
+        : {}),
     }));
     manifest.push({
       id: "current-prompt",

@@ -7,6 +7,7 @@ import {
 import {
   FACT_KIND_LABELS,
   type ChatAttachment,
+  type Event,
   type ProjectKind,
   projectFacts,
   projectSummaries,
@@ -47,7 +48,13 @@ import {
   SESSION_HISTORY_MAX_TURNS,
   SESSION_HISTORY_TOKEN_BUDGET,
 } from "./history.js";
+import { loadProjectPrefs } from "../projects/prefs.js";
 import { listLatexFiles } from "../latex/files.js";
+import {
+  composeSummary,
+  SESSION_SUMMARY_TOKEN_BUDGET,
+} from "./summary/compose.js";
+import { readSummary } from "./summary/state.js";
 import { contextLimits, type ModelWindow } from "./window.js";
 import type {
   AgentDefinition,
@@ -543,6 +550,39 @@ export async function collectProjectContextLayers(input: {
 /** 附件截断时留给项目资料与会话历史的空间。 */
 const ATTACHMENT_RESERVED_TOKENS = 1500;
 
+/** 摘要层：没有摘要或设置关闭时不带入。 */
+async function sessionSummaryLayer(
+  events: readonly Event[],
+  input: { sessionId: string; projectPath: string },
+  tokenBudget: number,
+): Promise<{ item: ContextManifestItem; throughSeq?: number } | undefined> {
+  const { content } = readSummary(events, input.sessionId);
+  if (!content) return undefined;
+  const enabled = await loadProjectPrefs(input.projectPath).then(
+    (prefs) => prefs.autoSessionSummary,
+    () => false,
+  );
+  if (!enabled) return undefined;
+  const summary = composeSummary(content, tokenBudget);
+  return {
+    item: {
+      id: "session-summary",
+      kind: "memory",
+      text: summary.text,
+      tokenBudget,
+      estimatedTokens: summary.estimatedTokens,
+      coveredTurns: content.coveredTurns,
+      entries: summary.entries,
+      omittedEntries: summary.omittedEntries,
+      ...(summary.truncated ? { truncated: true } : {}),
+    },
+    // 一条也没放下时，覆盖到的轮次仍按省略说明。
+    ...(summary.text || !summary.truncated
+      ? { throughSeq: content.throughSeq }
+      : {}),
+  };
+}
+
 export async function projectContext(input: {
   store: WordHubStore;
   projectId: string;
@@ -587,7 +627,15 @@ export async function projectContext(input: {
   });
   const promptTokens = budget.promptTokens;
   const attachmentTokens = budget.attachmentTokens;
-  const available = budget.remainingTokens;
+  const events = input.store.listEvents(input.projectId, input.sessionId);
+  // 约定比资料更不能丢，先于项目资料占用预算；本轮指令与附件已在上面扣除。
+  const summary = await sessionSummaryLayer(
+    events,
+    input,
+    Math.min(scaled(SESSION_SUMMARY_TOKEN_BUDGET), budget.remainingTokens),
+  );
+  const available =
+    budget.remainingTokens - (summary?.item.estimatedTokens ?? 0);
   const unshared = fitContextLayers(layers, available);
   // 资料用不完的空间都可给历史；资料占满时也为历史保底，避免最近一轮被挤掉。
   const historyBudget = Math.min(
@@ -597,17 +645,15 @@ export async function projectContext(input: {
       Math.min(scaled(SESSION_HISTORY_TOKEN_BUDGET), Math.floor(available / 3)),
     ),
   );
-  const history = selectSessionHistory(
-    input.store.listEvents(input.projectId, input.sessionId),
-    {
-      sessionId: input.sessionId,
-      currentRunId: input.runId,
-      currentWorkflowId: input.workflowId,
-      maxTurns: SESSION_HISTORY_MAX_TURNS,
-      tokenBudget: historyBudget,
-      scale,
-    },
-  );
+  const history = selectSessionHistory(events, {
+    sessionId: input.sessionId,
+    currentRunId: input.runId,
+    currentWorkflowId: input.workflowId,
+    maxTurns: SESSION_HISTORY_MAX_TURNS,
+    tokenBudget: historyBudget,
+    scale,
+    coveredThroughSeq: summary?.throughSeq,
+  });
   const fitted = history.estimatedTokens
     ? fitContextLayers(layers, available - history.estimatedTokens)
     : unshared;
@@ -629,13 +675,12 @@ export async function projectContext(input: {
             : {}),
         }
       : undefined;
-  const contextLayers = historyItem?.text
-    ? [...fitted.manifest, historyItem]
-    : fitted.manifest;
-  const messages = buildContextMessages(contextLayers, input.prompt);
-  const manifest = historyItem
-    ? [...fitted.manifest, historyItem]
-    : [...fitted.manifest];
+  const manifest = [
+    ...fitted.manifest,
+    ...(summary ? [summary.item] : []),
+    ...(historyItem ? [historyItem] : []),
+  ];
+  const messages = buildContextMessages(manifest, input.prompt);
 
   if (injection.block) {
     const lastIndex = messages.length - 1;

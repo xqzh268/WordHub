@@ -94,31 +94,18 @@ function excerptTurn(
 }
 
 /**
- * 从同项目同会话的可见事件中选出此前已完成的完整问答。
+ * 会话里已完成的普通问答，按完成先后排列。
  * 只按 run 配对 chat.user_message 与成功的 run.finished；
  * 排除当前运行、工作流父子节点、失败/取消、附件内容、工具、思考与流式增量。
- * 最近一轮优先，装不下时节选；更早的轮次只整轮加入，且总量不超过较小的上限。
  */
-export function selectSessionHistory(
+export function completedChatTurns(
   events: readonly Event[],
   options: {
     sessionId: string;
     currentRunId?: string;
     currentWorkflowId?: string;
-    maxTurns?: number;
-    /** 历史可用的 token 上限，最近一轮与更早轮次的固定上限仍然生效。 */
-    tokenBudget?: number;
-    /** 按模型窗口放大或缩小各项 token 上限，默认 1。 */
-    scale?: number;
   },
-): SelectedSessionHistory {
-  const maxTurns = Math.max(0, options.maxTurns ?? SESSION_HISTORY_MAX_TURNS);
-  const scale = options.scale ?? 1;
-  const latestBudget = Math.round(SESSION_HISTORY_LATEST_TOKEN_BUDGET * scale);
-  const tokenBudget = Math.min(
-    latestBudget,
-    Math.max(0, Math.floor(options.tokenBudget ?? latestBudget)),
-  );
+): SessionHistoryTurn[] {
   const sessionEvents = events
     .filter((event) => event.sessionId === options.sessionId)
     .sort((a, b) => a.seq - b.seq);
@@ -172,7 +159,7 @@ export function selectSessionHistory(
     }
   }
 
-  const candidates: SessionHistoryTurn[] = [...pairs.entries()]
+  return [...pairs.entries()]
     .flatMap(([runId, pair]) =>
       pair.user && pair.finish && !failedRuns.has(runId)
         ? [
@@ -186,12 +173,43 @@ export function selectSessionHistory(
         : [],
     )
     .sort((a, b) => a.seq - b.seq);
+}
 
+/**
+ * 从同项目同会话的可见事件中选出此前已完成的完整问答。
+ * 最近一轮优先，装不下时节选；更早的轮次只整轮加入，且总量不超过较小的上限。
+ */
+export function selectSessionHistory(
+  events: readonly Event[],
+  options: {
+    sessionId: string;
+    currentRunId?: string;
+    currentWorkflowId?: string;
+    maxTurns?: number;
+    /** 历史可用的 token 上限，最近一轮与更早轮次的固定上限仍然生效。 */
+    tokenBudget?: number;
+    /** 按模型窗口放大或缩小各项 token 上限，默认 1。 */
+    scale?: number;
+    /** 会话摘要覆盖到的事件序号；已覆盖的轮次不算省略。 */
+    coveredThroughSeq?: number;
+  },
+): SelectedSessionHistory {
+  const maxTurns = Math.max(0, options.maxTurns ?? SESSION_HISTORY_MAX_TURNS);
+  const scale = options.scale ?? 1;
+  const latestBudget = Math.round(SESSION_HISTORY_LATEST_TOKEN_BUDGET * scale);
+  const tokenBudget = Math.min(
+    latestBudget,
+    Math.max(0, Math.floor(options.tokenBudget ?? latestBudget)),
+  );
+  const candidates = completedChatTurns(events, options);
+  const covered = options.coveredThroughSeq ?? 0;
+  const omittedBefore = (count: number): number =>
+    candidates.slice(0, count).filter((turn) => turn.seq > covered).length;
   const none: SelectedSessionHistory = {
     text: "",
     turns: [],
     includedTurns: 0,
-    omittedTurns: candidates.length,
+    omittedTurns: omittedBefore(candidates.length),
     excerptedTurns: 0,
     estimatedTokens: 0,
   };
@@ -199,13 +217,18 @@ export function selectSessionHistory(
   if (!latest || maxTurns === 0) return none;
 
   const compose = (turns: SessionHistoryTurn[]) =>
-    composeSessionHistoryText(turns, candidates.length - turns.length);
+    composeSessionHistoryText(
+      turns,
+      omittedBefore(candidates.length - turns.length),
+    );
   let turns = [latest];
   let text = compose(turns);
   let excerptedTurns: 0 | 1 = 0;
   if (estimateTokens(text) > tokenBudget) {
     if (tokenBudget < Math.round(MIN_EXCERPT_TOKEN_BUDGET * scale)) return none;
-    turns = [excerptTurn(latest, candidates.length - 1, tokenBudget)];
+    turns = [
+      excerptTurn(latest, omittedBefore(candidates.length - 1), tokenBudget),
+    ];
     text = compose(turns);
     excerptedTurns = 1;
   }
@@ -231,7 +254,7 @@ export function selectSessionHistory(
     text,
     turns,
     includedTurns: turns.length,
-    omittedTurns: candidates.length - turns.length,
+    omittedTurns: omittedBefore(candidates.length - turns.length),
     excerptedTurns,
     estimatedTokens: estimateTokens(text),
   };

@@ -92,6 +92,7 @@ import type { ModelSettings } from "../models/settings.js";
 import type { RemoteModel } from "../models/remote.js";
 import type { RunEstimate } from "../budget/estimate.js";
 import type { createGraphService } from "../graph/service.js";
+import type { SessionSummaries } from "../context/summary/service.js";
 import type { createLinkService } from "../graph/links.js";
 import type { LatexService } from "../latex/service.js";
 
@@ -153,7 +154,13 @@ type DispatcherDeps = {
   ) => Promise<void>;
   resumeRun: (runId: string) => Promise<void>;
   latex: LatexService;
+  summaries: SessionSummaries;
 };
+
+function assertId(value: unknown, label: string): asserts value is string {
+  if (typeof value !== "string" || !value.trim() || value.length > 200)
+    throw new Error(`${label}无效`);
+}
 
 /** 渲染端的写入/撤销只允许落在受控文稿目录下的 Markdown 文件，不能借此改设定、代码或偏好等其他项目文件。 */
 export function assertChapterPath(
@@ -228,6 +235,7 @@ export function createRequestHandler(deps: DispatcherDeps) {
     intakeConfirm,
     resumeRun,
     latex,
+    summaries,
   } = deps;
   const projectRecord = (projectId: string) => {
     const project = projectService
@@ -309,6 +317,47 @@ export function createRequestHandler(deps: DispatcherDeps) {
           request.title,
         );
         sendResponse(request.requestId, { sessionId: request.sessionId });
+        return;
+      }
+      if (
+        request.type === "session.summary" ||
+        request.type === "session.summary.rebuild" ||
+        request.type === "session.summary.setEntry" ||
+        request.type === "session.summary.source"
+      ) {
+        const { projectId, sessionId } = request;
+        assertId(projectId, "项目ID");
+        assertId(sessionId, "会话ID");
+        if (request.type === "session.summary")
+          sendResponse(
+            request.requestId,
+            await summaries.view(projectId, sessionId),
+          );
+        else if (request.type === "session.summary.rebuild")
+          sendResponse(
+            request.requestId,
+            await summaries.rebuild(projectId, sessionId, request.mode),
+          );
+        else if (request.type === "session.summary.setEntry") {
+          assertId(request.entryId, "条目编号");
+          if (typeof request.active !== "boolean")
+            throw new Error("条目状态必须是布尔值");
+          sendResponse(
+            request.requestId,
+            await summaries.setEntry(
+              projectId,
+              sessionId,
+              request.entryId,
+              request.active,
+            ),
+          );
+        } else {
+          assertId(request.runId, "运行ID");
+          sendResponse(
+            request.requestId,
+            await summaries.source(projectId, sessionId, request.runId),
+          );
+        }
         return;
       }
       if (request.type === "chat.list") {
@@ -720,6 +769,12 @@ export function createRequestHandler(deps: DispatcherDeps) {
         return;
       }
       if (request.type === "project.prefs.set") {
+        for (const value of [
+          request.autoReviewOnFinalize,
+          request.autoSessionSummary,
+        ])
+          if (value !== undefined && typeof value !== "boolean")
+            throw new Error("项目偏好的开关必须是布尔值");
         sendResponse(
           request.requestId,
           await saveProjectPrefs(chapterFolder(request.projectId), {
@@ -729,6 +784,9 @@ export function createRequestHandler(deps: DispatcherDeps) {
             ...(request.autoReviewOnFinalize === undefined
               ? {}
               : { autoReviewOnFinalize: request.autoReviewOnFinalize }),
+            ...(request.autoSessionSummary === undefined
+              ? {}
+              : { autoSessionSummary: request.autoSessionSummary }),
           }),
         );
         return;

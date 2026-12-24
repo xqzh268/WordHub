@@ -25,6 +25,9 @@ export type ProjectedContext = {
   includedTurns?: number;
   omittedTurns?: number;
   excerptedTurns?: number;
+  coveredTurns?: number;
+  entries?: number;
+  omittedEntries?: number;
 };
 export type ProjectedChatItem =
   | {
@@ -710,6 +713,13 @@ export function applyChatEvent(
       const excerptedTurns = nonNegativeInteger(value.excerptedTurns);
       if (excerptedTurns !== undefined)
         projected.excerptedTurns = excerptedTurns;
+      const coveredTurns = nonNegativeInteger(value.coveredTurns);
+      if (coveredTurns !== undefined) projected.coveredTurns = coveredTurns;
+      const entries = nonNegativeInteger(value.entries);
+      if (entries !== undefined) projected.entries = entries;
+      const omittedEntries = nonNegativeInteger(value.omittedEntries);
+      if (omittedEntries !== undefined)
+        projected.omittedEntries = omittedEntries;
       return [projected];
     });
   } else if (event.type === "run.aborted") run.status = "aborted";

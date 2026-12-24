@@ -9,6 +9,8 @@ function sourceName(entry: ContextEntry): string {
       return "本轮指令";
     case "session-history":
       return "本会话问答";
+    case "session-summary":
+      return "会话摘要";
     case "user-attachments":
       return "附件";
     default:
@@ -33,15 +35,21 @@ function detail(entry: ContextEntry): string | undefined {
   if (entry.id === "current-prompt") return undefined;
   if (entry.id === "session-history" && entry.includedTurns !== undefined)
     return `沿用 ${entry.includedTurns} 轮`;
+  if (entry.id === "session-summary")
+    return `整理了 ${entry.coveredTurns ?? 0} 轮 · 带入 ${entry.entries ?? 0} 条`;
   return entry.sourcePath || entry.id;
 }
 
-/** 历史项的省略与节选有专门说明，不再重复计为“已裁剪”。 */
+/** 历史与摘要的省略、节选有专门说明，不再重复计为“已裁剪”。 */
 const isShortened = (entry: ContextEntry) =>
-  !!entry.truncated && !entry.omittedTurns && !entry.excerptedTurns;
+  !!entry.truncated &&
+  !entry.omittedTurns &&
+  !entry.excerptedTurns &&
+  !entry.omittedEntries;
 
 export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
   const history = entries.find((entry) => entry.id === "session-history");
+  const summary = entries.find((entry) => entry.id === "session-summary");
   const total = entries.reduce((sum, entry) => sum + entry.estimatedTokens, 0);
   const shortened = entries.filter(isShortened).length;
 
@@ -53,6 +61,7 @@ export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
         {history?.includedTurns !== undefined && (
           <span>沿用 {history.includedTurns} 轮</span>
         )}
+        {summary && <span>含会话摘要</span>}
         <span>约 {numbers.format(total)} token</span>
         {!!history?.excerptedTurns && (
           <span className="context-note">上一轮已节选</span>
@@ -70,6 +79,12 @@ export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
             <span>{sourceName(entry)}</span>
             <span className="context-source">
               {detail(entry)}
+              {!!entry.omittedEntries && (
+                <span className="context-note">
+                  {" "}
+                  {entry.omittedEntries} 条未带入
+                </span>
+              )}
               {isShortened(entry) && (
                 <span className="context-note">
                   {entry.estimatedTokens ? " 已裁剪" : " 未带入"}

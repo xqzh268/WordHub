@@ -33,9 +33,14 @@ import { ProjectService } from "../projects/service.js";
 import { PiAgentHost } from "../host/pi-agent-host.js";
 import { createRunLoop } from "./live.js";
 import type { ExecutorOptions, RuntimeRequest } from "./executor-types.js";
+import type { AppendRunEvent, RunRequest } from "./run-types.js";
 export type { ExecutorOptions, RuntimeRequest } from "./executor-types.js";
 import { createRequestHandler } from "./dispatcher.js";
 import { createRunSupport } from "./support.js";
+import {
+  createSessionSummaries,
+  SUMMARY_WAIT_MS,
+} from "../context/summary/service.js";
 import { createWorkflowService } from "../coordinator/product.js";
 import {
   createAcademicIntakeService,
@@ -309,21 +314,19 @@ export function createRunExecutor(options: ExecutorOptions) {
     await latex.noteProjectLinked(project, fresh);
     return project;
   };
-  const { resolveAgent, buildRunContext, createAgentTools, appendRunEvent } =
-    createRunSupport({
-      post,
-      modelSettings,
-      runContexts,
-      markLatexDirty: latex.sourceChanged,
-    });
-  const resolveDraftModel = async (
+  const support = createRunSupport({
+    post,
+    modelSettings,
+    runContexts,
+    markLatexDirty: latex.sourceChanged,
+  });
+  const { resolveAgent, buildRunContext, createAgentTools } = support;
+  const resolveAgentModel = async (
+    agentId: string,
     projectPath: string,
     mode?: "live" | "mock",
   ) => {
-    const resolved = await modelSettings.resolve({
-      agentId: "planner",
-      projectPath,
-    });
+    const resolved = await modelSettings.resolve({ agentId, projectPath });
     const runtimeModels = mode === "mock" ? mockModels : models;
     const model = runtimeModels.getModel(
       resolved.ref.provider,
@@ -340,6 +343,58 @@ export function createRunExecutor(options: ExecutorOptions) {
       model,
       reasoning: resolved.ref.reasoning,
     };
+  };
+  const resolveDraftModel = (projectPath: string, mode?: "live" | "mock") =>
+    resolveAgentModel("planner", projectPath, mode);
+  const redactError = (text: string) => redactKeys(text, syncedKeys);
+  const summaries = createSessionSummaries({
+    projects: projectService,
+    redactError: (text) => redactSecrets(redactError(text)),
+    post,
+    summarizeMock: options.summarizeMock,
+    resolveModel: async (projectPath, mode) => {
+      const resolved = await resolveAgentModel("observer", projectPath, mode);
+      const entry = resolved.config.providers
+        .find((item) => item.id === resolved.model.provider)
+        ?.models.find((item) => item.id === resolved.model.id);
+      return { ...resolved, priceKnown: entry?.pricingSource !== "unknown" };
+    },
+  });
+  /** 工作流的各子任务共用一次等待时限。 */
+  const summaryDeadlines = new Map<string, number>();
+  const waitForSummary = (
+    request: RunRequest,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    let deadline = request.workflowId
+      ? summaryDeadlines.get(request.workflowId)
+      : undefined;
+    if (deadline === undefined) {
+      deadline = Date.now() + SUMMARY_WAIT_MS;
+      if (request.workflowId)
+        summaryDeadlines.set(request.workflowId, deadline);
+    }
+    return summaries.waitForGap(
+      request.projectId!,
+      request.sessionId!,
+      deadline - Date.now(),
+      signal,
+    );
+  };
+  /** 普通运行成功结束或工作流进入终态，都算会话里的一轮结束。 */
+  const appendRunEvent: AppendRunEvent = (store, request, type, ...rest) => {
+    const event = support.appendRunEvent(store, request, type, ...rest);
+    const workflowEnded =
+      type === "workflow.finished" ||
+      type === "workflow.failed" ||
+      type === "workflow.cancelled";
+    if (workflowEnded) summaryDeadlines.delete(request.runId);
+    if (
+      workflowEnded ||
+      (type === "run.finished" && !request.workflowId && !request.internal)
+    )
+      summaries.afterTurn(event.projectId, event.sessionId, request.mode);
+    return event;
   };
   const intake = createNovelIntakeService({
     projects: projectService,
@@ -386,7 +441,8 @@ export function createRunExecutor(options: ExecutorOptions) {
   }
 
   const { runLive } = createRunLoop({
-    redactError: (text) => redactKeys(text, syncedKeys),
+    redactError,
+    waitForSummary,
     post,
     models,
     mockModels,
@@ -717,6 +773,7 @@ export function createRunExecutor(options: ExecutorOptions) {
     },
   });
   const handle = createRequestHandler({
+    summaries,
     latex,
     ready,
     storageRoot: options.storageRoot,
@@ -838,6 +895,7 @@ export function createRunExecutor(options: ExecutorOptions) {
       await handle(request);
     },
     close() {
+      summaries.close();
       for (const running of active.values()) running.abort();
       for (const approval of pendingApprovals.values()) approval.resolve(false);
       projectService.close();
