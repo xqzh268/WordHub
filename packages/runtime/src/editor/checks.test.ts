@@ -8,7 +8,7 @@ describe("编辑确定性检查", () => {
       maxWords: 10,
     });
 
-    expect(result.metrics.wordCount).toBe(7);
+    expect(result.metrics.wordCount).toBe(4);
     expect(result.violations.map((item) => item.code)).toEqual(["word-count"]);
     expect(result.violations[0]?.message).toContain("最低要求8");
   });

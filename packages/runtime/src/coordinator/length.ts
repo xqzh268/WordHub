@@ -6,6 +6,7 @@ import type {
 import {
   CHAPTER_PATH_PREFIX,
   type ChapterLength,
+  countWords,
   normalizeChapterPath,
   parseChapterLength,
 } from "@wordhub/novel";
@@ -18,7 +19,6 @@ import { readChapter } from "../chapters/service.js";
 import { entryNumber } from "../context/summary/merge.js";
 import { readSummary } from "../context/summary/state.js";
 import { readDecisions } from "../decisions/state.js";
-import { countWords } from "../editor/checks.js";
 import { loadProjectPrefs } from "../projects/prefs.js";
 import type { AppendRunEvent, RunRequest } from "../runs/run-types.js";
 import type { ChapterExpander } from "./expand.js";

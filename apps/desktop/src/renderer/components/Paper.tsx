@@ -32,7 +32,8 @@ import {
 } from "../state/markdown";
 import { chapterText, m, t, tm } from "../../i18n";
 import { rich } from "../../i18n/rich";
-import { countWords, formatUpdated, formatWords } from "../../i18n/format";
+import { countWords } from "@wordhub/novel";
+import { formatUpdated, formatWords } from "../../i18n/format";
 import { finalizeCommand } from "../lib/commands";
 
 const TABS: { id: PaperTab; label: string }[] = [

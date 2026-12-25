@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { countWords } from "@wordhub/novel";
 import { contextLimits } from "../context/window.js";
-import { countWords } from "../editor/checks.js";
 import {
   acceptPart,
   contextBudget,
@@ -10,7 +10,7 @@ import {
 } from "./expand.js";
 
 const paragraph = (index: number, words = 100) =>
-  `${index}`.padStart(3, "0") + "雨".repeat(words - 4) + "停。";
+  `${index}`.padStart(3, "0") + "雨".repeat(words - 2) + "停。";
 
 describe("切段", () => {
   it("按字数均匀切开，标题单独保留，段落次序与内容不变", () => {

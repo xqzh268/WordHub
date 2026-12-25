@@ -1,9 +1,9 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, Message, Model, Models } from "@earendil-works/pi-ai";
+import { countWords } from "@wordhub/novel";
 import type { WordHubStore } from "@wordhub/store";
 import { budgetedStream, budgetForRun } from "../budget/hard-limit.js";
 import { contextLimits, type ModelWindow } from "../context/window.js";
-import { countWords } from "../editor/checks.js";
 import { MODEL_MAX_RETRIES } from "../models/retry.js";
 import type { AppendRunEvent, RunRequest } from "../runs/run-types.js";
 import { recordRunUsage } from "../runs/usage.js";
@@ -17,7 +17,7 @@ const PART_MAX_RATIO = 1.5;
 const REQUEST_TIMEOUT_MS = 180_000;
 /** 任务里除正文以外的说明与要求。 */
 const INSTRUCTION_CHARS = 600;
-/** 扩写后的正文按目标字数的几倍留位置，含标点和写超的部分。 */
+/** 扩写后的正文按目标字数的几倍留位置，含标点和写超的部分；英文按现稿的平均词长。 */
 const WRITTEN_RATIO = 1.5;
 
 const NO_TOOLS =
@@ -128,7 +128,8 @@ export function contextBudget(
     input.systemPrompt.length +
     INSTRUCTION_CHARS +
     input.draft.length +
-    input.target * WRITTEN_RATIO +
+    input.target *
+      Math.max(WRITTEN_RATIO, input.draft.length / countWords(input.draft)) +
     Math.max(...input.parts.map((part) => part.length));
   return Math.max(
     0,

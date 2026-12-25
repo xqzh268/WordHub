@@ -5,10 +5,10 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { countWords } from "@wordhub/novel";
 import { projectChat, WordHubStore } from "@wordhub/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SUMMARY_UPDATED } from "../context/summary/state.js";
-import { countWords } from "../editor/checks.js";
 import { presetModels } from "../models/providers.js";
 import { saveProjectPrefs } from "../projects/prefs.js";
 import type { RunRequest } from "../runs/run-types.js";
@@ -305,6 +305,22 @@ describe("写章后补写", () => {
     expect(f.of("chapter.length_checked")).toHaveLength(1);
     expect(f.last()).toMatchObject({ status: "met", target: 3000 });
     expect(f.last()).not.toHaveProperty("from");
+  });
+
+  it("英文章节按单词核对，不按字母", async () => {
+    const body = Array.from({ length: PARTS }, () => "word ".repeat(80).trim());
+    const f = await setup({
+      draft: `# Chapter 3\n\n${body.join("\n\n")}\n`,
+      onPart: ({ current }) => say(`${current} ${"more ".repeat(110)}`),
+    });
+    await f.start("Write Chapter 3, about 2,000 words");
+    await f.ended();
+    expect(f.calls.length).toBeGreaterThan(0);
+    expect(f.last()).toMatchObject({
+      status: "short",
+      target: 2000,
+      from: 882,
+    });
   });
 
   it.each([

@@ -1,3 +1,5 @@
+import { countWords } from "@wordhub/novel";
+
 /** 编辑节点可重复执行的语言检查；不调用模型，也不改变正文。 */
 
 export type EditorCheckRules = {
@@ -75,12 +77,7 @@ const FOUR_CHAR_IDIOMS = [
   "心中一动",
 ] as const;
 
-const wordPattern = /[\p{Script=Han}A-Za-z0-9]/gu;
 const dialoguePattern = /“([^”]*)”|「([^」]*)」|『([^』]*)』|"([^"]*)"/gu;
-
-/** 字数口径：汉字、字母和数字，不计标点与空白。 */
-export const countWords = (text: string): number =>
-  [...text.matchAll(wordPattern)].length;
 
 const countOccurrences = (text: string, term: string): number => {
   if (!term) return 0;
