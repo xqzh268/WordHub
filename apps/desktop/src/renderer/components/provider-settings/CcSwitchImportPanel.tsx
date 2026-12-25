@@ -5,6 +5,9 @@ import { cleanIpcError } from "../../lib/errors";
 import { apiProtocolLabel, formatContextWindow } from "../../lib/models";
 import { remoteModelToInput } from "./model-draft";
 import type { CustomInput, RemoteModel } from "./types";
+import { m, t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
+import { joinSentences } from "../../../i18n/format";
 
 type Scan = CommandResults["settings.scanCcSwitch"];
 type Candidate = Scan["candidates"][number];
@@ -19,7 +22,7 @@ const APP_LABELS: Record<string, string> = {
   gemini: "Gemini CLI",
   grokbuild: "Grok Build",
 };
-const appLabel = (app: string) => APP_LABELS[app] ?? app;
+const appLabel = (app: string) => APP_LABELS[app] ?? tm(app);
 
 /** 单次最多渲染的模型数；网关动辄上百个，其余靠搜索定位。 */
 const MAX_VISIBLE_MODELS = 150;
@@ -105,7 +108,9 @@ export function CcSwitchImportPanel({
       const remote = result?.models ?? [];
       patchDraft(candidate, () => ({
         remote,
-        error: remote.length ? "" : "接口返回了空的模型列表，请手动填写模型 ID",
+        error: remote.length
+          ? ""
+          : t("接口返回了空的模型列表，请手动填写模型 ID"),
       }));
     } catch (cause) {
       patchDraft(candidate, () => ({ error: cleanIpcError(cause) }));
@@ -167,12 +172,17 @@ export function CcSwitchImportPanel({
     <div className="ccs-panel" data-testid="ccs-panel">
       <div className="ccs-source">
         <p className="section-note">
-          只读取 CC Switch
-          的配置，不会修改它。密钥导入后由系统安全存储加密保存，界面只显示末四位。
+          {t(
+            "只读取 CC Switch 的配置，不会修改它。密钥导入后由系统安全存储加密保存，界面只显示末四位。",
+          )}
           {scan && (
             <>
               {" "}
-              来源：<code className="mono">{scan.path}</code>
+              {rich(
+                "来源：<1>{path}</1>",
+                [(path) => <code className="mono">{path}</code>],
+                { path: scan.path },
+              )}
             </>
           )}
         </p>
@@ -183,35 +193,35 @@ export function CcSwitchImportPanel({
           onClick={() => void runScan()}
         >
           <RefreshCw size={12} className={scanning ? "spin" : ""} />
-          <span>{scanning ? "扫描中…" : "重新扫描"}</span>
+          <span>{scanning ? t("扫描中…") : t("重新扫描")}</span>
         </button>
       </div>
 
       {(error || scan?.error) && (
         <p className="provider-inline-error" role="alert">
-          {error || scan?.error}
+          {tm(error || scan?.error || "")}
         </p>
       )}
       {!encryption && (
         <p className="provider-inline-warn">
-          当前系统安全存储不可用，无法加密保存密钥，因此不能导入。
+          {t("当前系统安全存储不可用，无法加密保存密钥，因此不能导入。")}
         </p>
       )}
 
       {scan && !scan.found && (
         <div className="ccs-empty" data-testid="ccs-empty">
-          <strong>没有找到 CC Switch 的配置</strong>
+          <strong>{t("没有找到 CC Switch 的配置")}</strong>
           <span>
-            请确认本机安装过 CC Switch
-            并至少打开过一次；它的数据库应位于上面的路径。没有使用 CC Switch
-            的话，可以改用「预设服务商目录」或「自定义服务商」添加。
+            {t(
+              "请确认本机安装过 CC Switch 并至少打开过一次；它的数据库应位于上面的路径。没有使用 CC Switch 的话，可以改用「预设服务商目录」或「自定义服务商」添加。",
+            )}
           </span>
         </div>
       )}
       {scan?.found && !scan.error && candidates.length === 0 && (
         <div className="ccs-empty">
-          <strong>没有可导入的配置</strong>
-          <span>CC Switch 里的配置都被跳过了，原因见下方。</span>
+          <strong>{t("没有可导入的配置")}</strong>
+          <span>{t("CC Switch 里的配置都被跳过了，原因见下方。")}</span>
         </div>
       )}
 
@@ -232,14 +242,19 @@ export function CcSwitchImportPanel({
 
       {scan && scan.skipped.length > 0 && (
         <details className="ccs-skipped" data-testid="ccs-skipped">
-          <summary>已跳过 {scan.skipped.length} 个配置</summary>
+          <summary>
+            {t("已跳过 {n} 个配置", { n: scan.skipped.length })}
+          </summary>
           <ul role="list">
             {scan.skipped.map((item, index) => (
               <li key={`${item.app}-${item.name}-${index}`}>
                 <span>
-                  {item.name}（{appLabel(item.app)}）
+                  {t("{name}（{app}）", {
+                    name: item.name,
+                    app: appLabel(item.app),
+                  })}
                 </span>
-                <span>{item.reason}</span>
+                <span>{tm(item.reason)}</span>
               </li>
             ))}
           </ul>
@@ -260,12 +275,17 @@ export function CcSwitchImportPanel({
             }
             onClick={() => void runImport()}
           >
-            {importing ? "导入中…" : `导入所选（${selected.length}）`}
+            {importing
+              ? t("导入中…")
+              : t("导入所选（{n}）", { n: selected.length })}
           </button>
           {withoutModels.length > 0 && (
             <span className="ccs-hint" role="status">
-              请先为{withoutModels.map((item) => `「${item.name}」`).join("")}
-              选择至少一个模型
+              {t("请先为{names}选择至少一个模型", {
+                names: joinSentences(
+                  withoutModels.map(({ name }) => t("「{name}」", { name })),
+                ),
+              })}
             </span>
           )}
         </div>
@@ -280,10 +300,17 @@ export function CcSwitchImportPanel({
                 className={`section-note ${item.ok ? "is-ok" : "is-error"}`}
                 data-testid={`ccs-result-${item.key}`}
               >
-                {nameOf(item.key)}：
-                {item.ok
-                  ? `${item.updated ? "已更新" : "已导入为"} ${item.provider ?? ""}`
-                  : (item.message ?? "导入失败")}
+                {t("{name}：{result}", {
+                  name: nameOf(item.key),
+                  result: item.ok
+                    ? t(
+                        item.updated
+                          ? m("已更新 {provider}")
+                          : m("已导入为 {provider}"),
+                        { provider: item.provider },
+                      )
+                    : tm(item.message ?? m("导入失败")),
+                })}
               </li>
             ))}
           </ul>
@@ -294,7 +321,7 @@ export function CcSwitchImportPanel({
               data-testid="ccs-inspect"
               onClick={() => onInspect(firstImported)}
             >
-              查看服务商
+              {t("查看服务商")}
             </button>
           )}
         </div>
@@ -325,7 +352,7 @@ function CandidateItem({
           checked={draft.checked}
           disabled={disabled}
           data-testid={`ccs-check-${key}`}
-          aria-label={`导入 ${candidate.name}`}
+          aria-label={t("导入 {name}", { name: candidate.name })}
           onChange={(event) => {
             const { checked } = event.target;
             onPatch(() => ({ checked }));
@@ -336,10 +363,15 @@ function CandidateItem({
             <strong>{candidate.name}</strong>
             <span className="tag">{appLabel(candidate.app)}</span>
             <span className="tag">{apiProtocolLabel(candidate.api)}</span>
-            {candidate.current && <span className="tag">当前使用</span>}
+            {candidate.current && <span className="tag">{t("当前使用")}</span>}
             {candidate.importedAs && (
-              <span className="tag" title={`服务商 ${candidate.importedAs}`}>
-                已导入
+              <span
+                className="tag"
+                title={t("服务商 {name}", {
+                  name: candidate.importedAs,
+                })}
+              >
+                {t("已导入")}
               </span>
             )}
           </span>
@@ -347,15 +379,17 @@ function CandidateItem({
             <code className="mono">{candidate.baseUrl}</code>
             <span>
               {candidate.keyTail
-                ? `密钥末四位 ${candidate.keyTail}`
-                : "密钥已填写"}
+                ? t("密钥末四位 {keyTail}", { keyTail: candidate.keyTail })
+                : t("密钥已填写")}
             </span>
           </span>
         </span>
       </label>
       {candidate.insecure && (
         <p className="provider-inline-warn">
-          该地址使用 http 明文传输，密钥和正文可能被他人截获，请确认网络可信。
+          {t(
+            "该地址使用 http 明文传输，密钥和正文可能被他人截获，请确认网络可信。",
+          )}
         </p>
       )}
       {draft.checked && (
@@ -418,7 +452,7 @@ function ModelChooser({
           onClick={onFetch}
         >
           <RefreshCw size={12} className={draft.fetching ? "spin" : ""} />
-          <span>{draft.fetching ? "获取中…" : "获取模型列表"}</span>
+          <span>{draft.fetching ? t("获取中…") : t("获取模型列表")}</span>
         </button>
         <input
           className="text-input mono"
@@ -428,8 +462,8 @@ function ModelChooser({
           onKeyDown={(event) => {
             if (event.key === "Enter") addManual();
           }}
-          placeholder="手动填写模型 ID"
-          aria-label={`为 ${name} 填写模型 ID`}
+          placeholder={t("手动填写模型 ID")}
+          aria-label={t("为 {name} 填写模型 ID", { name })}
         />
         <button
           type="button"
@@ -438,13 +472,13 @@ function ModelChooser({
           onClick={addManual}
         >
           <Plus size={12} />
-          <span>添加</span>
+          <span>{t("添加")}</span>
         </button>
       </div>
 
       {draft.error && (
         <p className="provider-inline-error" role="alert">
-          {draft.error}
+          {tm(draft.error)}
         </p>
       )}
 
@@ -455,8 +489,8 @@ function ModelChooser({
             className="text-input mp-search-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={`搜索 ${ids.length} 个模型`}
-            aria-label={`搜索 ${name} 的模型`}
+            placeholder={t("搜索 {n} 个模型", { n: ids.length })}
+            aria-label={t("搜索 {name} 的模型", { name })}
           />
         </div>
       )}
@@ -470,7 +504,7 @@ function ModelChooser({
                 checked={draft.picked.includes(id)}
                 disabled={disabled}
                 data-testid={`ccs-model-${key}-${id}`}
-                aria-label={`选择模型 ${id}`}
+                aria-label={t("选择模型 {id}", { id })}
                 onChange={(event) => {
                   const { checked } = event.target;
                   onPatch((current) => ({
@@ -483,9 +517,9 @@ function ModelChooser({
               <span className="mono">{id}</span>
               <span className="remote-model-meta">
                 {[
-                  candidate.models.includes(id) ? "配置中" : "",
+                  candidate.models.includes(id) ? t("配置中") : "",
                   formatContextWindow(remote.get(id)?.contextWindow),
-                  remote.get(id)?.reasoning ? "思考" : "",
+                  remote.get(id)?.reasoning ? t("思考") : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -493,26 +527,34 @@ function ModelChooser({
             </label>
           ))}
           {matched.length === 0 && (
-            <p className="section-note">没有匹配的模型。</p>
+            <p className="section-note">{t("没有匹配的模型。")}</p>
           )}
           {matched.length > MAX_VISIBLE_MODELS && (
             <p className="section-note" style={{ margin: "6px 0 0" }}>
-              已展示前 {MAX_VISIBLE_MODELS} 项（共 {matched.length}{" "}
-              项匹配），请输入关键词过滤。
+              {t("已展示前 {limit} 项（共 {n} 项匹配），请输入关键词过滤。", {
+                limit: MAX_VISIBLE_MODELS,
+                n: matched.length,
+              })}
             </p>
           )}
         </div>
       )}
 
       <p className="section-note">
-        已选 {draft.picked.length} 个模型。
-        {draft.picked.length === 0
-          ? "请获取模型列表后勾选，或手动填写模型 ID。"
-          : draft.picked.some((id) => !remote.has(id))
-            ? "未从接口获取到的模型按内置目录识别能力；目录也没有的先按不支持思考导入，可稍后编辑。"
-            : ""}
-        {candidate.importedAs &&
-          "该配置已导入过：再次导入会更新地址、协议和密钥，已有模型及其参数保持不变。"}
+        {joinSentences([
+          t("已选 {n} 个模型。", { n: draft.picked.length }),
+          draft.picked.length === 0
+            ? t("请获取模型列表后勾选，或手动填写模型 ID。")
+            : draft.picked.some((id) => !remote.has(id))
+              ? t(
+                  "未从接口获取到的模型按内置目录识别能力；目录也没有的先按不支持思考导入，可稍后编辑。",
+                )
+              : "",
+          candidate.importedAs &&
+            t(
+              "该配置已导入过：再次导入会更新地址、协议和密钥，已有模型及其参数保持不变。",
+            ),
+        ])}
       </p>
     </div>
   );

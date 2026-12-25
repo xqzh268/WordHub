@@ -2,7 +2,6 @@ import type { ChapterInfo } from "@wordhub/contracts";
 import { describe, expect, it } from "vitest";
 import {
   chapterFromPrompt,
-  formatUpdated,
   needsReload,
   neighborChapter,
   paperFromText,
@@ -167,19 +166,5 @@ describe("chapterFromPrompt", () => {
   it("提到的章节不存在，或没提章节：undefined", () => {
     expect(chapterFromPrompt("写第九章", list)).toBeUndefined();
     expect(chapterFromPrompt("帮我想想结局", list)).toBeUndefined();
-  });
-});
-
-describe("formatUpdated", () => {
-  const now = new Date(2026, 9, 21, 15, 30).getTime();
-  it("今天显示时间", () => {
-    expect(formatUpdated(new Date(2026, 9, 21, 9, 5).getTime(), now)).toBe(
-      "09:05 更新",
-    );
-  });
-  it("更早显示日期", () => {
-    expect(formatUpdated(new Date(2026, 9, 3, 9, 5).getTime(), now)).toBe(
-      "10月3日更新",
-    );
   });
 });

@@ -14,9 +14,11 @@ import { DETECT_COST_NOTE } from "./ContextWindowField";
 import { ProviderModelRows } from "./ProviderModelRows";
 import { RemoteModelDiscovery } from "./RemoteModelDiscovery";
 import type { CustomInput, ProviderItem } from "./types";
+import { m, t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
 
 const API_LABELS: Record<CustomInput["api"], string> = {
-  "openai-completions": "OpenAI 兼容（Chat Completions）",
+  "openai-completions": m("OpenAI 兼容（Chat Completions）"),
   "openai-responses": "OpenAI Responses",
   "anthropic-messages": "Anthropic Messages",
 };
@@ -27,9 +29,9 @@ const PROBE_STATUS: Record<
   Probe["results"][number]["status"],
   { label: string; tone: string }
 > = {
-  ok: { label: "可用", tone: "is-ok" },
-  unsupported: { label: "不支持", tone: "" },
-  failed: { label: "请求失败", tone: "is-error" },
+  ok: { label: m("可用"), tone: "is-ok" },
+  unsupported: { label: m("不支持"), tone: "" },
+  failed: { label: m("请求失败"), tone: "is-error" },
 };
 
 function createDraft(provider?: ProviderItem) {
@@ -129,14 +131,20 @@ export function CustomProviderForm({
       {editing && (
         <div className="detail-card-head" style={{ marginBottom: 4 }}>
           <div>
-            <h3>编辑自定义服务商：{provider.label}</h3>
+            <h3>
+              {t("编辑自定义服务商：{name}", {
+                name: provider.label,
+              })}
+            </h3>
             <span className="section-note">
-              可修改名称、协议、Base URL 与模型清单，已保存的密钥保持不变。
+              {t(
+                "可修改名称、协议、Base URL 与模型清单，已保存的密钥保持不变。",
+              )}
             </span>
           </div>
           {onCancel && (
             <button type="button" className="btn" onClick={onCancel}>
-              取消编辑
+              {t("取消编辑")}
             </button>
           )}
         </div>
@@ -152,24 +160,24 @@ export function CustomProviderForm({
             onChange={(event) =>
               setCustom({ ...custom, id: event.target.value })
             }
-            placeholder="小写字母/数字/连字符，如 my-gateway"
+            placeholder={t("小写字母/数字/连字符，如 my-gateway")}
             aria-label="Provider ID"
           />
         </label>
         <label className="form-field">
-          <span>显示名称</span>
+          <span>{t("显示名称")}</span>
           <input
             className="text-input"
             value={custom.label}
             onChange={(event) =>
               setCustom({ ...custom, label: event.target.value })
             }
-            placeholder="如：我的聚合网关"
-            aria-label="Provider 名称"
+            placeholder={t("如：我的聚合网关")}
+            aria-label={t("Provider 名称")}
           />
         </label>
         <label className="form-field">
-          <span>接口协议</span>
+          <span>{t("接口协议")}</span>
           <select
             className="text-input"
             value={custom.api}
@@ -179,7 +187,7 @@ export function CustomProviderForm({
                 api: event.target.value as CustomInput["api"],
               })
             }
-            aria-label="接口协议"
+            aria-label={t("接口协议")}
           >
             {Object.entries(API_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
@@ -229,32 +237,36 @@ export function CustomProviderForm({
             onClick={() => void runProbe()}
           >
             <Radar size={12} />
-            <span>{probing ? "检测中…" : "检测接口协议"}</span>
+            <span>{probing ? t("检测中…") : t("检测接口协议")}</span>
           </button>
           <span className="probe-note">
-            会用
-            {probeModel ? (
-              <code className="mono"> {probeModel} </code>
-            ) : (
-              "第一个模型（请先填写模型 ID）"
-            )}
-            按三种协议各发一次极小请求，共三次，可能产生少量费用。
+            {probeModel
+              ? rich(
+                  "会用<1> {model} </1>按三种协议各发一次极小请求，共三次，可能产生少量费用。",
+                  [(model) => <code className="mono">{model}</code>],
+                  { model: probeModel },
+                )
+              : t(
+                  "会用第一个模型（请先填写模型 ID）按三种协议各发一次极小请求，共三次，可能产生少量费用。",
+                )}
           </span>
         </div>
         {probe && (
           <ul className="probe-results" role="list" data-testid="probe-results">
             {probe.results.map((item) => (
               <li key={item.api} data-testid={`probe-result-${item.api}`}>
-                <span>{API_LABELS[item.api]}</span>
+                <span>{t(API_LABELS[item.api])}</span>
                 <span
                   className={`section-note ${PROBE_STATUS[item.status].tone}`}
                 >
                   {[
-                    PROBE_STATUS[item.status].label,
+                    t(PROBE_STATUS[item.status].label),
                     item.status === "ok" && item.latencyMs !== undefined
                       ? `${item.latencyMs} ms`
                       : "",
-                    item.status === "ok" ? "" : item.message,
+                    item.status === "ok"
+                      ? ""
+                      : item.message && tm(item.message),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -263,9 +275,13 @@ export function CustomProviderForm({
             ))}
             {probe.recommended && (
               <li>
-                <span>推荐使用 {API_LABELS[probe.recommended]}</span>
+                <span>
+                  {t("推荐使用 {api}", {
+                    api: t(API_LABELS[probe.recommended]),
+                  })}
+                </span>
                 {probe.recommended === custom.api ? (
-                  <span className="probe-note">当前已选择该协议</span>
+                  <span className="probe-note">{t("当前已选择该协议")}</span>
                 ) : (
                   <button
                     type="button"
@@ -276,7 +292,7 @@ export function CustomProviderForm({
                       if (api) setCustom((current) => ({ ...current, api }));
                     }}
                   >
-                    采用推荐协议
+                    {t("采用推荐协议")}
                   </button>
                 )}
               </li>
@@ -287,12 +303,13 @@ export function CustomProviderForm({
 
       <div className="custom-models-section">
         <div className="custom-models-head">
-          <strong>模型列表</strong>
+          <strong>{t("模型列表")}</strong>
           <span>
-            价格留空时按模型 ID 自动匹配 Pi
-            内置目录；未命中则标为“价格未知”。思考选“自动”会沿用目录档位，图片输入选“自动”会沿用目录同名模型的能力。
+            {t(
+              "价格留空时按模型 ID 自动匹配 Pi 内置目录；未命中则标为“价格未知”。思考选“自动”会沿用目录档位，图片输入选“自动”会沿用目录同名模型的能力。",
+            )}
           </span>
-          <span>{DETECT_COST_NOTE}</span>
+          <span>{t(DETECT_COST_NOTE)}</span>
         </div>
         <ProviderModelRows
           rows={custom.models}
@@ -313,26 +330,33 @@ export function CustomProviderForm({
           disabled={saving}
           onClick={() => void saveCustom()}
         >
-          {saving ? "保存中…" : editing ? "保存修改" : "添加自定义服务商"}
+          {saving
+            ? t("保存中…")
+            : editing
+              ? t("保存修改")
+              : t("添加自定义服务商")}
         </button>
         {onCancel && (
           <button type="button" className="btn" onClick={onCancel}>
-            取消
+            {t("取消")}
           </button>
         )}
       </div>
 
       <p className="section-note">
-        {editing
-          ? "已保存的密钥保持不变。"
-          : "保存后即可在服务商详情页配置密钥或测试连接；"}
-        也可设置环境变量{" "}
-        <code className="mono">
-          {custom.id
-            ? `${custom.id.toUpperCase().replaceAll("-", "_")}_API_KEY`
-            : "<ID>_API_KEY"}
-        </code>
-        。
+        {rich(
+          editing
+            ? m("已保存的密钥保持不变。也可设置环境变量 <1>{name}</1>。")
+            : m(
+                "保存后即可在服务商详情页配置密钥或测试连接；也可设置环境变量 <1>{name}</1>。",
+              ),
+          [(name) => <code className="mono">{name}</code>],
+          {
+            name: custom.id
+              ? `${custom.id.toUpperCase().replaceAll("-", "_")}_API_KEY`
+              : "<ID>_API_KEY",
+          },
+        )}
       </p>
     </div>
   );

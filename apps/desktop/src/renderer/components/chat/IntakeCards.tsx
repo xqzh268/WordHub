@@ -2,7 +2,9 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { textLang } from "../../lib/lang";
 import { useWorkbench } from "../../state/store";
+import { INTAKE_CHOICES } from "../../state/choices";
 import type { ChatItem } from "../../state/types";
+import { t, tm } from "../../../i18n";
 
 type QuestionItem = Extract<ChatItem, { kind: "question" }>;
 
@@ -15,27 +17,38 @@ export function DraftCard({
   return (
     <div className="approval" data-testid="draft-card">
       <h3>
-        纲领草稿
-        {item.status === "ready" &&
-          (item.source === "model" ? " · 模型生成" : " · 问答整理")}
+        {item.status !== "ready"
+          ? t("纲领草稿")
+          : item.source === "model"
+            ? t("纲领草稿 · 模型生成")
+            : t("纲领草稿 · 问答整理")}
       </h3>
       {item.status === "generating" ? (
         <p className="draft-note">
           {academic
-            ? "正在结合代码仓与模板骨架生成学术大纲、研究设定、术语与符号表和写作规范，请稍候……"
-            : "正在根据你的回答生成大纲、人物档案、设定词典和文风基准，通常需要两三分钟……"}
+            ? t(
+                "正在结合代码仓与模板骨架生成学术大纲、研究设定、术语与符号表和写作规范，请稍候……",
+              )
+            : t(
+                "正在根据你的回答生成大纲、人物档案、设定词典和文风基准，通常需要两三分钟……",
+              )}
         </p>
       ) : (
         <>
           {item.error && (
             <p className="draft-note warn">
               {item.source === "template"
-                ? `模型没能生成草稿（${item.error}），下面是按你的回答直接整理的基础版本。`
-                : item.error}
+                ? t(
+                    "模型没能生成草稿（{error}），下面是按你的回答直接整理的基础版本。",
+                    { error: tm(item.error) },
+                  )
+                : tm(item.error)}
             </p>
           )}
           <p className="draft-note">
-            这些文档确认后才会写入项目设定集（.wordhub/bible/）。标注“（建议）”的是模型替你补全的部分。
+            {t(
+              "这些文档确认后才会写入项目设定集（.wordhub/bible/）。标注“（建议）”的是模型替你补全的部分。",
+            )}
           </p>
           {item.documents.map((doc, index) => (
             <details
@@ -46,7 +59,7 @@ export function DraftCard({
             >
               <summary>
                 <ChevronRight size={13} strokeWidth={1.6} aria-hidden />
-                {doc.title}
+                {tm(doc.title)}
               </summary>
               <pre lang={textLang(doc.content)}>{doc.content}</pre>
             </details>
@@ -77,21 +90,28 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
     setEditing(!item.resolved);
   }, [item.value, item.resolved]);
   const submit = (next: string) => {
-    if (item.key === "confirm" && next === "确认并写入") void confirm(item);
-    else if (next === "继续修改") setEditing(true);
+    if (item.key === "confirm" && next === INTAKE_CHOICES.confirm)
+      void confirm(item);
+    else if (next === INTAKE_CHOICES.edit) setEditing(true);
     else void answer(item, next);
   };
   return (
     <div
       className={`approval question-card ${item.resolved && !editing ? "resolved" : ""}`}
     >
-      <h3>{item.level === 1 ? "纲领 · 必答" : "纲领 · 可选"}</h3>
-      <p>{item.prompt}</p>
+      <h3>{item.level === 1 ? t("纲领 · 必答") : t("纲领 · 可选")}</h3>
+      <p>{tm(item.prompt)}</p>
       {item.resolved && !editing ? (
         <div className="approval-actions">
-          <p className="question-answer">{item.value || "已跳过"}</p>
+          <p className="question-answer">
+            {!item.value
+              ? t("已跳过")
+              : item.options.includes(item.value)
+                ? tm(item.value)
+                : item.value}
+          </p>
           <button className="btn" onClick={() => setEditing(true)}>
-            修改
+            {t("修改")}
           </button>
         </div>
       ) : item.key === "confirm" ? (
@@ -100,10 +120,10 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
             <button
               key={option}
               className={index === 0 ? "btn btn-primary" : "btn"}
-              disabled={drafting && option !== "继续修改"}
+              disabled={drafting && option !== INTAKE_CHOICES.edit}
               onClick={() => submit(option)}
             >
-              {option}
+              {tm(option)}
             </button>
           ))}
         </div>
@@ -113,7 +133,7 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
             value={value}
             rows={2}
             placeholder={
-              item.required ? "请填写后继续" : "可以填写，也可以跳过"
+              item.required ? t("请填写后继续") : t("可以填写，也可以跳过")
             }
             onChange={(event) => setValue(event.target.value)}
           />
@@ -123,15 +143,17 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
               disabled={item.required && !value.trim()}
               onClick={() => submit(value)}
             >
-              继续
+              {t("继续")}
             </button>
             {item.options.map((option) => (
               <button
                 key={option}
                 className="btn"
-                onClick={() => submit(option === "跳过" ? "" : option)}
+                onClick={() =>
+                  submit(option === INTAKE_CHOICES.skip ? "" : option)
+                }
               >
-                {option}
+                {tm(option)}
               </button>
             ))}
           </div>

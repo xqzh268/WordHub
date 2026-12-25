@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import type { AppEvent } from "@wordhub/contracts";
 import { AcademicWorkspace } from "./components/AcademicWorkspace";
@@ -13,6 +13,7 @@ import { SettingsView } from "./components/Settings";
 import { TitleBar } from "./components/TitleBar";
 import { batchDeltas } from "./state/deltaBatch";
 import { resolveTheme, useWorkbench } from "./state/store";
+import { localeTag, resolveLocale, setLocale } from "../i18n";
 
 function useThemeSync() {
   const theme = useWorkbench((s) => s.theme);
@@ -36,6 +37,18 @@ function useThemeSync() {
   useEffect(() => {
     document.documentElement.dataset.reading = reading;
   }, [reading]);
+}
+
+/** 界面语言。组件在渲染时取文案，所以要先定下语言，再渲染带 key 的子树。 */
+function useLocale() {
+  const preference = useWorkbench((s) => s.locale);
+  const locale = resolveLocale(preference, navigator.language);
+  setLocale(locale);
+  useLayoutEffect(() => {
+    document.documentElement.lang = localeTag(locale);
+    void window.wordhub?.invoke("app.setLocale", { locale });
+  }, [locale]);
+  return locale;
 }
 
 function useBackend() {
@@ -102,9 +115,14 @@ function Workspace() {
   );
 }
 
+/** 后台订阅与状态留在外层，切换语言只重新挂载界面，不影响正在进行的运行。 */
 export function App() {
   useThemeSync();
   useBackend();
+  return <Shell key={useLocale()} />;
+}
+
+function Shell() {
   const view = useWorkbench((s) => s.view);
   const academic = useWorkbench((s) => s.project.kind === "academic");
 

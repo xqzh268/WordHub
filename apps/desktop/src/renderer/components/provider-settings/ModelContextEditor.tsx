@@ -9,6 +9,7 @@ import {
 import { requestContextWindow } from "./ContextWindowField";
 import { CONTEXT_SOURCE_LABELS } from "./model-draft";
 import type { ContextSource, ProviderModelItem } from "./types";
+import { m, t, tm } from "../../../i18n";
 
 const focusOnOpen = (input: HTMLInputElement | null) => input?.focus();
 
@@ -70,7 +71,10 @@ export function ModelContextEditor({
     setDetecting(false);
     if (result.contextWindow && result.source)
       setDraft({ text: String(result.contextWindow), source: result.source });
-    else setNote({ text: result.message ?? "未检测到上下文长度，可手动填写" });
+    else
+      setNote({
+        text: tm(result.message ?? m("未检测到上下文长度，可手动填写")),
+      });
   };
 
   const save = async (next: Draft | null) => {
@@ -99,10 +103,14 @@ export function ModelContextEditor({
   const status = !draft
     ? { text: "" }
     : value === undefined
-      ? { text: CONTEXT_FORMAT_HINT, error: true }
+      ? { text: t(CONTEXT_FORMAT_HINT), error: true }
       : detecting
-        ? { text: "正在检测…" }
-        : (note ?? { text: `来源：${CONTEXT_SOURCE_LABELS[draft.source]}` });
+        ? { text: t("正在检测…") }
+        : (note ?? {
+            text: t("来源：{source}", {
+              source: t(CONTEXT_SOURCE_LABELS[draft.source]),
+            }),
+          });
 
   return (
     <>
@@ -112,9 +120,14 @@ export function ModelContextEditor({
           type="button"
           className="pm-context-btn"
           data-testid={`edit-context-${model.id}`}
-          aria-label={`编辑 ${model.id} 的上下文长度，当前 ${formatContextWindow(model.contextWindow)}`}
+          aria-label={t("编辑 {id} 的上下文长度，当前 {size}", {
+            id: model.id,
+            size: formatContextWindow(model.contextWindow),
+          })}
           aria-expanded={draft !== null}
-          title={`${model.contextWindow} token，点击修改`}
+          title={t("{n} token，点击修改", {
+            n: model.contextWindow,
+          })}
           disabled={disabled}
           onClick={() =>
             draft
@@ -122,13 +135,15 @@ export function ModelContextEditor({
               : edit({ text: String(model.contextWindow), source })
           }
         >
-          上下文 {formatContextWindow(model.contextWindow)}
+          {t("上下文 {size}", {
+            size: formatContextWindow(model.contextWindow),
+          })}
         </button>
         <span
           className={source === "default" ? "mp-price-unknown" : ""}
           data-testid={`context-source-${model.id}`}
         >
-          {CONTEXT_SOURCE_LABELS[source]}
+          {t(CONTEXT_SOURCE_LABELS[source])}
         </span>
         {children}
       </div>
@@ -150,7 +165,7 @@ export function ModelContextEditor({
                 if (event.key === "Enter") void save(draft);
                 if (event.key === "Escape") close();
               }}
-              aria-label={`${model.id} 的上下文长度`}
+              aria-label={t("{id} 的上下文长度", { id: model.id })}
               aria-invalid={value === undefined}
               aria-describedby={`${id}-status`}
             />
@@ -161,7 +176,7 @@ export function ModelContextEditor({
               disabled={disabled || value === undefined}
               onClick={() => void save(draft)}
             >
-              保存
+              {t("保存")}
             </button>
             <button
               type="button"
@@ -170,20 +185,20 @@ export function ModelContextEditor({
               disabled={disabled || detecting}
               onClick={() => void detect()}
             >
-              重新检测
+              {t("重新检测")}
             </button>
             <button
               type="button"
               className="btn"
               data-testid={`reset-context-${model.id}`}
-              title="改回目录里的数值；目录没有则用默认的 128K"
+              title={t("改回目录里的数值；目录没有则用默认的 128K")}
               disabled={disabled}
               onClick={() => void save(null)}
             >
-              恢复自动
+              {t("恢复自动")}
             </button>
             <button type="button" className="btn" onClick={close}>
-              取消
+              {t("取消")}
             </button>
           </div>
           <span
@@ -191,10 +206,12 @@ export function ModelContextEditor({
             className={`context-status ${status.error ? "is-error" : ""}`}
             role="status"
           >
-            {status.text}
+            {tm(status.text)}
           </span>
           <span className="context-status">
-            接口和目录都查不到时，重新检测会发一次极小请求，可能产生少量费用。
+            {t(
+              "接口和目录都查不到时，重新检测会发一次极小请求，可能产生少量费用。",
+            )}
           </span>
         </div>
       )}

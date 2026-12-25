@@ -1,4 +1,5 @@
 /** 代理自身出问题时的 Chromium 错误码；这类错误换服务商、换密钥都没用，要让用户去查代理。 */
+import { m } from "../i18n";
 const PROXY_ERROR =
   /PROXY|TUNNEL_CONNECTION|SOCKS_CONNECTION|MANDATORY_PROXY|PAC_/u;
 
@@ -19,7 +20,10 @@ function translate(
   if (!code) return error;
   return new TypeError(
     PROXY_ERROR.test(code)
-      ? `${stage}：系统代理不可用（${code}），请检查代理软件是否在运行`
+      ? m("{stage}：系统代理不可用（{code}），请检查代理软件是否在运行", {
+          stage,
+          code,
+        })
       : `${stage} (${code})`,
     { cause: error },
   );

@@ -33,6 +33,8 @@ import {
   step,
   updateLayout,
 } from "./layout";
+import { m, t } from "../../../i18n";
+import { joinPhrases } from "../../../i18n/format";
 
 const FRAME = 1000 / 60;
 /** 缩到比这更小时，事件与伏笔的名字全部收起来，悬停或放大再出现；人物名始终显示。 */
@@ -477,7 +479,16 @@ export function Canvas({
                 return () => void pathEls.current.delete(edge.id);
               }}
               className={`graph-edge ${edge.kind} ${edge.pending ? "pending" : ""} ${state}`}
-              aria-label={`${labels.get(edge.source)}与${labels.get(edge.target)}${edge.label ? `：${edge.label}` : ""}`}
+              aria-label={t(
+                edge.label
+                  ? m("{source}与{target}：{relation}")
+                  : m("{source}与{target}"),
+                {
+                  source: labels.get(edge.source),
+                  target: labels.get(edge.target),
+                  relation: edge.label,
+                },
+              )}
               data-kind={edge.kind}
               data-testid={`graph-edge-${edge.source}-${edge.target}`}
             />
@@ -521,7 +532,11 @@ export function Canvas({
               className={`graph-node ${node.kind} ${node.pending ? "pending" : ""} ${node.id === focus ? "now" : near.has(node.id) ? "near" : ""} ${state}`}
               role="button"
               tabIndex={node.id === tabStop ? 0 : -1}
-              aria-label={`${node.label}，${kindLabels[node.kind]}${node.pending ? "，待确认" : ""}`}
+              aria-label={joinPhrases([
+                node.label,
+                kindLabels[node.kind],
+                node.pending && t("待确认"),
+              ])}
               aria-pressed={node.id === selected}
               data-node={node.id}
               data-kind={node.kind}

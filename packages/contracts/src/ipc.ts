@@ -133,6 +133,7 @@ export type WorkspaceCommand =
   | "academic.inspectTemplate"
   | "academic.exportTemplateDocx"
   | "app.setTheme"
+  | "app.setLocale"
   | "app.updateState"
   | "app.checkForUpdates"
   | "app.downloadUpdate"
@@ -624,6 +625,8 @@ export interface AcademicExportTemplateDocxResultPayload {
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
+/** 界面语言，与写作语言无关。 */
+export type Locale = "zh" | "en";
 
 export interface CommandPayloads {
   "workspace.getSnapshot": undefined;
@@ -903,6 +906,7 @@ export interface CommandPayloads {
     chapterPath?: string;
   };
   "app.setTheme": { preference: ThemePreference; resolved: ResolvedTheme };
+  "app.setLocale": { locale: Locale };
   "app.updateState": undefined;
   "app.checkForUpdates": undefined;
   "app.downloadUpdate": undefined;
@@ -1149,6 +1153,7 @@ export interface CommandResults {
   "academic.inspectTemplate": AcademicInspectTemplateResultPayload;
   "academic.exportTemplateDocx": AcademicExportTemplateDocxResultPayload;
   "app.setTheme": { applied: boolean };
+  "app.setLocale": { applied: boolean };
   "app.updateState": AppUpdateState;
   "app.checkForUpdates": AppUpdateState;
   "app.downloadUpdate": AppUpdateState;

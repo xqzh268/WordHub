@@ -11,9 +11,20 @@ import { useWorkbench } from "../../state/store";
 import { Aliases } from "./Aliases";
 import { ImpactView } from "./ImpactView";
 import { graphImpact } from "./impact";
-import { FactItem, GRAPH_KINDS, JumpButton, kindLabels } from "./shared";
+import {
+  FactItem,
+  GRAPH_KINDS,
+  JumpButton,
+  kindLabels,
+  pendingLabel,
+} from "./shared";
+import { chapterText, m, t } from "../../../i18n";
 
-const FIRST_SEEN = { person: "首次出场于", event: "发生于", clue: "埋下于" };
+const FIRST_SEEN = {
+  person: m("首次出场于{chapter}"),
+  event: m("发生于{chapter}"),
+  clue: m("埋下于{chapter}"),
+};
 
 /** 节点概要：它是什么、与谁有关、出自哪里。人物、事件与伏笔共用。 */
 export function NodeDetail({
@@ -81,9 +92,15 @@ export function NodeDetail({
           </p>
         )}
         <p className="graph-meta">
-          {academic && person ? "首次出现于" : FIRST_SEEN[node.kind]}
-          {first}
-          {node.pending && "，待确认"}
+          {pendingLabel(
+            t(
+              academic && person
+                ? m("首次出现于{chapter}")
+                : FIRST_SEEN[node.kind],
+              { chapter: first && chapterText(first) },
+            ),
+            node.pending,
+          )}
         </p>
       </header>
       <div className="graph-actions">
@@ -94,7 +111,7 @@ export function NodeDetail({
           onClick={onImpact}
           data-testid="graph-impact-toggle"
         >
-          改动会牵动谁
+          {t("改动会牵动谁")}
         </button>
         {pending.length > 0 && !impactOn && (
           <button
@@ -103,7 +120,7 @@ export function NodeDetail({
             onClick={() => void decide(pending, "confirm")}
             data-testid="graph-confirm-related"
           >
-            确认相关的全部（{pending.length}）
+            {t("确认相关的全部（{n}）", { n: pending.length })}
           </button>
         )}
       </div>
@@ -119,7 +136,7 @@ export function NodeDetail({
           {GRAPH_KINDS.map((kind) => (
             <LinkList
               key={kind}
-              title={person && kind === "person" ? "关系" : labels[kind]}
+              title={person && kind === "person" ? t("关系") : labels[kind]}
               links={links.filter(({ other }) => other.kind === kind)}
               onPick={onPick}
             />
@@ -127,7 +144,7 @@ export function NodeDetail({
           {person && !node.pending && (
             <details className="graph-alias" data-testid="alias-fold">
               <summary>
-                {academic ? "其实是同一个概念？" : "其实是同一个人？"}
+                {academic ? t("其实是同一个概念？") : t("其实是同一个人？")}
               </summary>
               <Aliases
                 key={node.id}
@@ -136,12 +153,12 @@ export function NodeDetail({
                 position={position}
                 links={aliases}
                 allNames={allNames}
-                noun={labels.person}
+                academic={academic}
               />
             </details>
           )}
           <section>
-            <h3>出处</h3>
+            <h3>{t("出处")}</h3>
             <ul className="graph-facts">
               {node.facts.map((fact) => (
                 <FactItem key={fact.id} fact={fact} quoteOnly={!person} />
@@ -158,9 +175,13 @@ export function NodeDetail({
 const changes = (edge: FactGraphEdge): string =>
   edge.kind === "person"
     ? edge.history
-        .map((fact: NovelFact) => fact.relation)
+        .map((fact: NovelFact) => fact.relation ?? "")
         .filter((name, index, all) => name !== all[index - 1])
-        .join("，后来是")
+        .reduce(
+          (before, after) =>
+            before ? t("{before}，后来是{after}", { before, after }) : after,
+          "",
+        )
     : "";
 
 function LinkList({

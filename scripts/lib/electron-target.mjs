@@ -7,5 +7,8 @@ const packagedExe = process.env.WORDHUB_SMOKE_EXE;
 export const electronBinary = packagedExe
   ? path.resolve(packagedExe)
   : createRequire(import.meta.url)("electron");
-export const mainArgs = (root) =>
-  packagedExe ? [] : [path.join(root, "out", "main", "index.js")];
+/** 脚本按中文界面定位元素，英文系统上也要固定成中文。 */
+export const mainArgs = (root) => [
+  "--lang=zh-CN",
+  ...(packagedExe ? [] : [path.join(root, "out", "main", "index.js")]),
+];

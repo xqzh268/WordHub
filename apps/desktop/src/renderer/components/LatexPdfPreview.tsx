@@ -37,6 +37,7 @@ import { cleanIpcError } from "../lib/errors";
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 import { useUnsavedLatex } from "../state/latex-source";
+import { m, t, tm } from "../../i18n";
 
 export function LatexPdfPreview({
   session,
@@ -324,24 +325,40 @@ export function LatexPdfPreview({
         : "empty";
 
   const statusText = error
-    ? `PDF 加载失败${artifact?.status === "ready" ? "，保留上次结果" : ""}：${error}`
+    ? t(
+        artifact?.status === "ready"
+          ? m("PDF 加载失败，保留上次结果：{error}")
+          : m("PDF 加载失败：{error}"),
+        { error: tm(error) },
+      )
     : artifact?.status === "ready"
       ? artifact.revision === "draft"
         ? scope.current
-          ? "本章草稿 · " + scope.current + " · 局部页码"
-          : "草稿预览 · 目录和引用以完整编译为准"
+          ? t("本章草稿 · {chapter} · 局部页码", { chapter: scope.current })
+          : t("草稿预览 · 目录和引用以完整编译为准")
         : artifact.stale
           ? artifact.mainFile === mainFile
-            ? `上次编译未成功，显示 ${artifact.mainFile} 的上次成功结果`
-            : `当前主文件为 ${mainFile ?? "未设置"}，上次编译未成功，保留 ${artifact.mainFile} 的成功结果`
+            ? t("上次编译未成功，显示 {mainFile} 的上次成功结果", {
+                mainFile: artifact.mainFile,
+              })
+            : t(
+                "当前主文件为 {mainFile}，上次编译未成功，保留 {shown} 的成功结果",
+                {
+                  mainFile: mainFile ?? t("未设置"),
+                  shown: artifact.mainFile,
+                },
+              )
           : artifact.mainFile === mainFile
-            ? `来自 ${artifact.mainFile}`
-            : `当前主文件为 ${mainFile ?? "未设置"}，显示上次成功的 ${artifact.mainFile}`
+            ? t("来自 {mainFile}", { mainFile: artifact.mainFile })
+            : t("当前主文件为 {mainFile}，显示上次成功的 {shown}", {
+                mainFile: mainFile ?? t("未设置"),
+                shown: artifact.mainFile,
+              })
       : loading
-        ? "正在读取 PDF…"
+        ? t("正在读取 PDF…")
         : artifact?.status === "unavailable"
-          ? artifact.message
-          : "编译成功后将显示 PDF";
+          ? tm(artifact.message)
+          : t("编译成功后将显示 PDF");
   const unsaved = useUnsavedLatex(projectId);
   const exportable =
     artifact?.status === "ready" &&
@@ -359,15 +376,15 @@ export function LatexPdfPreview({
       data-main-file={
         artifact?.status === "ready" ? artifact.mainFile : undefined
       }
-      aria-label="PDF 预览"
+      aria-label={t("PDF 预览")}
     >
       <header className="latex-pdf-head">
-        <div className="latex-pdf-toolbar" aria-label="PDF 控件">
+        <div className="latex-pdf-toolbar" aria-label={t("PDF 控件")}>
           <button
             className="btn"
             type="button"
-            aria-label="上一页"
-            title="上一页"
+            aria-label={t("上一页")}
+            title={t("上一页")}
             disabled={pageNumber <= 1}
             onClick={() => goTo(pageNumber - 1)}
           >
@@ -379,8 +396,8 @@ export function LatexPdfPreview({
           <button
             className="btn"
             type="button"
-            aria-label="下一页"
-            title="下一页"
+            aria-label={t("下一页")}
+            title={t("下一页")}
             disabled={pageNumber >= pageCount}
             onClick={() => goTo(pageNumber + 1)}
           >
@@ -390,8 +407,8 @@ export function LatexPdfPreview({
           <button
             className="btn"
             type="button"
-            aria-label="缩小"
-            title="缩小"
+            aria-label={t("缩小")}
+            title={t("缩小")}
             disabled={zoom <= 0.6}
             onClick={() => setZoom((value) => Math.max(0.6, value - 0.1))}
           >
@@ -401,8 +418,8 @@ export function LatexPdfPreview({
           <button
             className="btn"
             type="button"
-            aria-label="放大"
-            title="放大"
+            aria-label={t("放大")}
+            title={t("放大")}
             disabled={zoom >= 1.6}
             onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}
           >
@@ -417,8 +434,8 @@ export function LatexPdfPreview({
             disabled={loading || exporting || !exportable}
             title={
               exportable
-                ? "导出当前 PDF"
-                : "请先保存全部源码并重新编译当前主文件"
+                ? t("导出当前 PDF")
+                : t("请先保存全部源码并重新编译当前主文件")
             }
             onClick={() => {
               if (!exportable) return;
@@ -431,12 +448,14 @@ export function LatexPdfPreview({
                 })
                 .then((result) => {
                   if (!result.canceled)
-                    setExportNotice(`PDF 已导出：${result.path}`);
+                    setExportNotice(
+                      t("PDF 已导出：{path}", { path: result.path }),
+                    );
                 })
                 .catch((cause: unknown) => setError(cleanIpcError(cause)))
                 .finally(() => setExporting(false));
             }}
-            aria-label="导出 PDF"
+            aria-label={t("导出 PDF")}
             data-testid="latex-export-pdf"
           >
             <Download size={15} />
@@ -444,8 +463,8 @@ export function LatexPdfPreview({
           <button
             className="btn"
             type="button"
-            aria-label="刷新 PDF"
-            title="刷新 PDF"
+            aria-label={t("刷新 PDF")}
+            title={t("刷新 PDF")}
             disabled={loading}
             onClick={() => void refresh()}
             data-testid="latex-pdf-refresh"
@@ -590,7 +609,7 @@ function PdfPage({
         canvas.width = Math.ceil(viewport.width * ratio);
         canvas.height = Math.ceil(viewport.height * ratio);
         const context = canvas.getContext("2d");
-        if (!context) throw new Error("无法初始化 PDF 画布");
+        if (!context) throw new Error(m("无法初始化 PDF 画布"));
         task = page.render({
           canvas,
           canvasContext: context,
@@ -645,7 +664,7 @@ function PdfPage({
           ref={canvasRef}
           className="latex-pdf-canvas"
           data-testid="latex-pdf-canvas"
-          aria-label={`第 ${number} 页`}
+          aria-label={t("第 {number} 页", { number })}
           onClick={(event) => onClick(event, number, size)}
         />
       )}

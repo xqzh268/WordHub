@@ -18,15 +18,16 @@ import { ChatPane } from "./Chat";
 import { LatexWorkspace } from "./LatexWorkspace";
 import { PaperPane } from "./Paper";
 import { SessionPanel } from "./SessionPanel";
+import { m, t, tm } from "../../i18n";
 
 type RightMode = "manuscript" | "latex";
 
 const layouts = {
-  collaborate: "协作",
-  focus: "专注",
-  edit: "编辑",
-  read: "阅读",
-  review: "审阅",
+  collaborate: m("协作"),
+  focus: m("专注"),
+  edit: m("编辑"),
+  read: m("阅读"),
+  review: m("审阅"),
 } as const;
 export type LatexLayout = keyof typeof layouts;
 
@@ -149,7 +150,7 @@ function ProjectWorkspace() {
                 <select
                   className="academic-scenario-select"
                   data-testid="academic-scenario-select"
-                  aria-label="学术写作场景"
+                  aria-label={t("学术写作场景")}
                   value={scenario}
                   disabled={!projectId || savingScenario}
                   onChange={(event) =>
@@ -158,7 +159,7 @@ function ProjectWorkspace() {
                 >
                   {ACADEMIC_SCENARIOS.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.label}
+                      {tm(item.label)}
                     </option>
                   ))}
                 </select>
@@ -166,9 +167,11 @@ function ProjectWorkspace() {
                   <span
                     className="academic-dir-badge"
                     data-testid="academic-manuscript-dir"
-                    title={`受控文稿目录：${manuscriptDir}/`}
+                    title={t("受控文稿目录：{dir}/", {
+                      dir: manuscriptDir,
+                    })}
                   >
-                    文稿：{manuscriptDir}/
+                    {t("文稿：{dir}/", { dir: manuscriptDir })}
                   </span>
                 )}
               </div>
@@ -178,25 +181,25 @@ function ProjectWorkspace() {
                     {(layout === "collaborate" || layout === "review") && (
                       <button
                         className="btn"
-                        title="会话列表"
-                        aria-label="会话列表"
+                        title={t("会话列表")}
+                        aria-label={t("会话列表")}
                         aria-pressed={sidebar}
                         onClick={() => setSidebar(!sidebar)}
                       >
                         <PanelLeft size={15} />
                       </button>
                     )}
-                    <label className="layout-choice" title="切换布局">
+                    <label className="layout-choice" title={t("切换布局")}>
                       <PanelsTopLeft size={15} />
                       <select
-                        aria-label="切换布局"
+                        aria-label={t("切换布局")}
                         data-testid="latex-layout"
                         value={layout}
                         onChange={(e) => choose(e.target.value as LatexLayout)}
                       >
                         {Object.entries(layouts).map(([id, label]) => (
                           <option key={id} value={id}>
-                            {label}
+                            {t(label)}
                           </option>
                         ))}
                       </select>
@@ -207,8 +210,8 @@ function ProjectWorkspace() {
                   type="button"
                   className={`btn academic-sources-btn${sourcesOpen ? " is-active" : ""}`}
                   aria-expanded={sourcesOpen}
-                  title={`工作区与挂载 (${mountCount})`}
-                  aria-label="工作区与挂载"
+                  title={t("工作区与挂载 ({n})", { n: mountCount })}
+                  aria-label={t("工作区与挂载")}
                   data-testid="academic-sources-toggle"
                   disabled={!projectId}
                   onClick={() => setSourcesOpen((open) => !open)}
@@ -216,11 +219,15 @@ function ProjectWorkspace() {
                   <FolderTree size={13} strokeWidth={1.6} />
                   <span>
                     {mountCount > 0
-                      ? `工作区与挂载 (${mountCount})`
-                      : "工作区与挂载"}
+                      ? t("工作区与挂载 ({n})", { n: mountCount })
+                      : t("工作区与挂载")}
                   </span>
                 </button>
-                <div className="seg" role="group" aria-label="右侧工作台模式">
+                <div
+                  className="seg"
+                  role="group"
+                  aria-label={t("右侧工作台模式")}
+                >
                   <button
                     type="button"
                     className={rightMode === "manuscript" ? "active" : ""}
@@ -231,7 +238,7 @@ function ProjectWorkspace() {
                     {rightMode === "manuscript" && (
                       <span className="seg-pill" aria-hidden="true" />
                     )}
-                    <span>文稿</span>
+                    <span>{t("文稿")}</span>
                   </button>
                   <button
                     type="button"

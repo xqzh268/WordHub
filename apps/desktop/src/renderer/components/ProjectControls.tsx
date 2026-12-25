@@ -10,6 +10,8 @@ import {
 import { useId, useRef, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
 import { useWorkbench } from "../state/store";
+import { t, tm } from "../../i18n";
+import { projectTitle } from "../lib/names";
 
 export function ProjectControls() {
   const project = useWorkbench((s) => s.project);
@@ -159,15 +161,19 @@ export function ProjectControls() {
             data-testid="project-card"
             aria-expanded={!!projects}
             aria-controls={projects ? listId : undefined}
-            title={[project.folder, projects ? "收起项目" : "切换项目"]
+            title={[project.folder, projects ? t("收起项目") : t("切换项目")]
               .filter(Boolean)
               .join("\n")}
           >
-            <span className="project-name">{project.name}</span>
+            <span className="project-name">{projectTitle(project.name)}</span>
             <ChevronDown size={15} strokeWidth={1.5} aria-hidden="true" />
           </button>
           {projects && (
-            <ul id={listId} className="project-options" aria-label="所有项目">
+            <ul
+              id={listId}
+              className="project-options"
+              aria-label={t("所有项目")}
+            >
               {projects.map((item, index) => (
                 <li
                   key={item.id}
@@ -188,8 +194,10 @@ export function ProjectControls() {
                     type="button"
                     className="project-grip"
                     draggable={!choosingFolder}
-                    title="拖动排序"
-                    aria-label={"排序 " + item.name}
+                    title={t("拖动排序")}
+                    aria-label={t("排序 {name}", {
+                      name: projectTitle(item.name),
+                    })}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", item.id);
                       e.dataTransfer.effectAllowed = "move";
@@ -216,20 +224,26 @@ export function ProjectControls() {
                     className="project-option"
                     data-testid="project-option"
                     aria-current={item.id === project.id ? "true" : undefined}
-                    title={running ? "请先结束当前任务" : item.folderPath}
+                    title={running ? t("请先结束当前任务") : item.folderPath}
                     disabled={choosingFolder || running}
                     onClick={() => void open({ projectId: item.id })}
                   >
-                    <span className="project-option-name">{item.name}</span>
-                    <small>{item.kind === "academic" ? "学术" : "小说"}</small>
+                    <span className="project-option-name">
+                      {projectTitle(item.name)}
+                    </span>
+                    <small>
+                      {item.kind === "academic" ? t("学术") : t("小说")}
+                    </small>
                     {item.id === project.id && (
                       <Check size={14} aria-hidden="true" />
                     )}
                   </button>
                   <button
                     type="button"
-                    title="管理项目"
-                    aria-label={"管理 " + item.name}
+                    title={t("管理项目")}
+                    aria-label={t("管理 {name}", {
+                      name: projectTitle(item.name),
+                    })}
                     className="project-manage"
                     disabled={running || choosingFolder}
                     onClick={() => {
@@ -250,7 +264,7 @@ export function ProjectControls() {
       <dialog
         ref={management}
         className="project-kind-dialog"
-        aria-label="管理项目"
+        aria-label={t("管理项目")}
         onCancel={(e) => {
           if (choosingFolder) e.preventDefault();
         }}
@@ -263,16 +277,18 @@ export function ProjectControls() {
               void manage();
             }}
           >
-            <h2>{removing ? "从列表中删除项目？" : "管理项目"}</h2>
+            <h2>{removing ? t("从列表中删除项目？") : t("管理项目")}</h2>
             <p className="project-location">{editing.folderPath}</p>
             {removing ? (
               <p>
-                仅从项目列表移除「{editing.name}」。磁盘文件和历史会话会保留。
+                {t("仅从项目列表移除「{name}」。磁盘文件和历史会话会保留。", {
+                  name: editing.name,
+                })}
               </p>
             ) : (
               <>
                 <label>
-                  项目名称
+                  {t("项目名称")}
                   <input
                     className="text-input"
                     required
@@ -284,7 +300,7 @@ export function ProjectControls() {
                   />
                 </label>
                 <label>
-                  写作类型
+                  {t("写作类型")}
                   <select
                     className="text-input"
                     value={editing.kind}
@@ -296,19 +312,21 @@ export function ProjectControls() {
                       })
                     }
                   >
-                    <option value="novel">小说写作</option>
-                    <option value="academic">学术写作</option>
+                    <option value="novel">{t("小说写作")}</option>
+                    <option value="academic">{t("学术写作")}</option>
                   </select>
                 </label>
                 {projects?.find((p) => p.id === editing.id)?.kind !==
                   editing.kind && (
-                  <p>切换后使用新类型的工作台和 Agent，保留原文件和会话。</p>
+                  <p>
+                    {t("切换后使用新类型的工作台和 Agent，保留原文件和会话。")}
+                  </p>
                 )}
               </>
             )}
             {error && (
               <p role="alert" className="project-error">
-                {error.message}
+                {tm(error.message)}
               </p>
             )}
             <div className="project-kind-actions">
@@ -320,7 +338,7 @@ export function ProjectControls() {
                   onClick={() => setRemoving(true)}
                 >
                   <Trash2 size={14} />
-                  删除项目
+                  {t("删除项目")}
                 </button>
               )}
               <button
@@ -329,14 +347,14 @@ export function ProjectControls() {
                 disabled={choosingFolder}
                 onClick={() => management.current?.close()}
               >
-                取消
+                {t("取消")}
               </button>
               <button
                 type="submit"
                 className="btn btn-primary"
                 disabled={choosingFolder || running || !editing.name.trim()}
               >
-                {removing ? "确认移除" : "保存"}
+                {removing ? t("确认移除") : t("保存")}
               </button>
             </div>
           </form>
@@ -355,11 +373,11 @@ export function ProjectControls() {
         }}
       >
         <Plus size={15} strokeWidth={1.5} aria-hidden="true" />
-        新建项目
+        {t("新建项目")}
       </button>
       {error && !error.kind && (
         <p className="project-error" role="alert">
-          {error.message}
+          {tm(error.message)}
         </p>
       )}
 
@@ -378,8 +396,8 @@ export function ProjectControls() {
             void open({ kind });
           }}
         >
-          <h2 id={titleId}>新建项目</h2>
-          <label htmlFor={kindId}>项目类型</label>
+          <h2 id={titleId}>{t("新建项目")}</h2>
+          <label htmlFor={kindId}>{t("项目类型")}</label>
           <select
             id={kindId}
             className="text-input"
@@ -390,12 +408,12 @@ export function ProjectControls() {
               setKind(event.target.value === "academic" ? "academic" : "novel")
             }
           >
-            <option value="novel">小说写作</option>
-            <option value="academic">学术写作</option>
+            <option value="novel">{t("小说写作")}</option>
+            <option value="academic">{t("学术写作")}</option>
           </select>
           {error?.kind && (
             <p className="project-error" role="alert">
-              {error.message}
+              {tm(error.message)}
             </p>
           )}
           <div className="project-kind-actions">
@@ -405,7 +423,7 @@ export function ProjectControls() {
               disabled={choosingFolder}
               onClick={() => dialog.current?.close()}
             >
-              取消
+              {t("取消")}
             </button>
             <button
               type="submit"
@@ -413,7 +431,7 @@ export function ProjectControls() {
               disabled={choosingFolder}
               data-testid="new-project-choose-folder"
             >
-              {choosingFolder ? "正在选择…" : "选择文件夹"}
+              {choosingFolder ? t("正在选择…") : t("选择文件夹")}
             </button>
           </div>
         </form>

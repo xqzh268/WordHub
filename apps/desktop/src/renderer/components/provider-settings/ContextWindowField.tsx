@@ -8,9 +8,11 @@ import {
   settleDetection,
 } from "./model-draft";
 import type { ContextDetection, DetectTarget } from "./types";
+import { m, t, tm } from "../../../i18n";
 
-export const DETECT_COST_NOTE =
-  "填好模型 ID 后会自动检测上下文长度：先查接口和内置目录，都没有时发一次极小请求，可能产生少量费用。";
+export const DETECT_COST_NOTE = m(
+  "填好模型 ID 后会自动检测上下文长度：先查接口和内置目录，都没有时发一次极小请求，可能产生少量费用。",
+);
 
 /** 检测失败也当作“没检测到”，不打断填写。 */
 export async function requestContextWindow(
@@ -85,20 +87,20 @@ export function useContextDetection(
 function fieldStatus(row: ModelRow): { text: string; tone: string } {
   const filled = row.contextWindow.trim() !== "";
   if (contextInvalid(row.contextWindow))
-    return { text: CONTEXT_FORMAT_HINT, tone: "is-error" };
+    return { text: t(CONTEXT_FORMAT_HINT), tone: "is-error" };
   if (row.detection?.status === "pending")
-    return { text: "正在检测…", tone: "" };
+    return { text: t("正在检测…"), tone: "" };
   if (row.detection?.status === "missing")
     return {
       text: filled
-        ? "未检测到，保留当前数值"
-        : "未检测到，将按 128K 处理，可手动填写",
+        ? t("未检测到，保留当前数值")
+        : t("未检测到，将按 128K 处理，可手动填写"),
       tone: "is-default",
     };
   if (!filled) return { text: "", tone: "" };
   const source = row.contextSource ?? "user";
   return {
-    text: CONTEXT_SOURCE_LABELS[source],
+    text: t(CONTEXT_SOURCE_LABELS[source]),
     tone: source === "default" ? "is-default" : "",
   };
 }
@@ -122,14 +124,14 @@ export function ContextWindowField({
   const status = fieldStatus(row);
   return (
     <div className="form-field">
-      <label htmlFor={id}>上下文长度</label>
+      <label htmlFor={id}>{t("上下文长度")}</label>
       <div className="context-input-row">
         <input
           id={id}
           className="text-input mono"
           value={row.contextWindow}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="如 200K、1M；留空自动"
+          placeholder={t("如 200K、1M；留空自动")}
           aria-label={ariaLabel}
           aria-invalid={contextInvalid(row.contextWindow)}
           aria-describedby={`${id}-status`}
@@ -138,20 +140,20 @@ export function ContextWindowField({
           type="button"
           className="btn"
           data-testid={`detect-context-${testId}`}
-          aria-label={`检测${ariaLabel}`}
+          aria-label={t("检测{field}", { field: ariaLabel })}
           disabled={
             !canDetect || !row.id.trim() || row.detection?.status === "pending"
           }
           onClick={onDetect}
         >
-          检测
+          {t("检测")}
         </button>
       </div>
       <span
         id={`${id}-status`}
         className={`context-status ${status.tone}`}
         role="status"
-        title={row.detection?.message}
+        title={row.detection?.message && tm(row.detection.message)}
         data-testid={`context-source-${testId}`}
       >
         {status.text}

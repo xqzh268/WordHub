@@ -6,21 +6,22 @@ import { cleanIpcError } from "../lib/errors";
 import { pickReasoning } from "../lib/models";
 import { useWorkbench } from "../state/store";
 import { ModelPicker } from "./ModelPicker";
+import { m, t, tm } from "../../i18n";
 
 type ModelData = CommandResults["settings.models"];
 
 const readToolOptionsFor = (
   academic: boolean,
 ): Array<{ name: string; label: string }> => [
-  { name: "doc.read", label: academic ? "读文稿" : "读章节" },
-  { name: "bible.read", label: academic ? "读术语与设定" : "读设定集" },
-  { name: "history.search", label: "搜对话与文稿" },
-  { name: "history.get", label: "读历史原文" },
-  { name: "question.ask", label: "向我提问" },
+  { name: "doc.read", label: academic ? t("读文稿") : t("读章节") },
+  { name: "bible.read", label: academic ? t("读术语与设定") : t("读设定集") },
+  { name: "history.search", label: t("搜对话与文稿") },
+  { name: "history.get", label: t("读历史原文") },
+  { name: "question.ask", label: t("向我提问") },
   // 一个勾选对应参考库的三个只读工具（列出、检索、阅读）
-  { name: "reference.read", label: "查阅参考库" },
+  { name: "reference.read", label: t("查阅参考库") },
   ...(academic
-    ? [{ name: "workspace.read", label: "查阅代码仓与挂载目录" }]
+    ? [{ name: "workspace.read", label: t("查阅代码仓与挂载目录") }]
     : []),
 ];
 const READ_TOOL_NAMES = new Set([
@@ -37,26 +38,30 @@ const WRITE_LEVELS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: "none", label: "只读", hint: "只读取、分析、回答，不改任何文件" },
-  { id: "propose", label: "只提出修改", hint: "给出修改方案，不直接落盘" },
+  { id: "none", label: m("只读"), hint: m("只读取、分析、回答，不改任何文件") },
+  {
+    id: "propose",
+    label: m("只提出修改"),
+    hint: m("给出修改方案，不直接落盘"),
+  },
   {
     id: "write",
-    label: "直接写入",
-    hint: "在所选范围内写文件，每次都是可撤销的修订",
+    label: m("直接写入"),
+    hint: m("在所选范围内写文件，每次都是可撤销的修订"),
   },
 ];
 const NOVEL_READ_SCOPES: Array<{ id: string; label: string }> = [
-  { id: CHAPTER_DIRECTORY, label: "章节" },
-  { id: "bible", label: "设定集" },
-  { id: "outline", label: "大纲" },
-  { id: "references", label: "参考库" },
+  { id: CHAPTER_DIRECTORY, label: m("章节") },
+  { id: "bible", label: m("设定集") },
+  { id: "outline", label: m("大纲") },
+  { id: "references", label: m("参考库") },
 ];
 const ACADEMIC_READ_SCOPES: Array<{ id: string; label: string }> = [
-  { id: "manuscript", label: "文稿" },
-  { id: "workspace", label: "工作区资料" },
-  { id: "bible", label: "术语与设定" },
-  { id: "outline", label: "大纲" },
-  { id: "references", label: "参考库" },
+  { id: "manuscript", label: m("文稿") },
+  { id: "workspace", label: m("工作区资料") },
+  { id: "bible", label: m("术语与设定") },
+  { id: "outline", label: m("大纲") },
+  { id: "references", label: m("参考库") },
 ];
 const COLORS = [
   "#3f6b8f",
@@ -127,14 +132,14 @@ export function AgentForm({
       {
         id: documentGlob,
         label: academic
-          ? `文稿（${manuscriptDir}/）`
-          : `章节（${CHAPTER_DIRECTORY}/）`,
+          ? t("文稿（{dir}/）", { dir: manuscriptDir })
+          : t("章节（{dir}/）", { dir: CHAPTER_DIRECTORY }),
       },
       {
         id: ".wordhub/bible/**",
         label: academic
-          ? "术语与资料设定（.wordhub/bible/）"
-          : "设定集（.wordhub/bible/）",
+          ? t("术语与资料设定（.wordhub/bible/）")
+          : t("设定集（.wordhub/bible/）"),
       },
     ],
     [academic, documentGlob, manuscriptDir],
@@ -215,8 +220,8 @@ export function AgentForm({
     if (draft.write !== "none" && draft.writeScopes.length === 0) {
       setError(
         academic
-          ? "选择了写权限，请至少选择一个写入范围（文稿或设定集）。"
-          : "选择了写权限，请至少选择一个写入范围（章节或设定集）。",
+          ? t("选择了写权限，请至少选择一个写入范围（文稿或设定集）。")
+          : t("选择了写权限，请至少选择一个写入范围（章节或设定集）。"),
       );
       return;
     }
@@ -270,7 +275,9 @@ export function AgentForm({
     if (!editing || !window.wordhub) return;
     if (
       !window.confirm(
-        `删除自建 Agent“${draft.displayName}”？已有的对话记录会保留。`,
+        t("删除自建 Agent“{name}”？已有的对话记录会保留。", {
+          name: draft.displayName,
+        }),
       )
     )
       return;
@@ -291,70 +298,72 @@ export function AgentForm({
       <button
         type="button"
         className="modal-scrim"
-        aria-label="关闭"
+        aria-label={t("关闭")}
         tabIndex={-1}
         onClick={onClose}
       />
       <div
         className="agent-form"
         role="dialog"
-        aria-label={editing ? "编辑 Agent" : "新建 Agent"}
+        aria-label={editing ? t("编辑 Agent") : t("新建 Agent")}
         data-testid="agent-form"
       >
-        <h2>{editing ? "编辑 Agent" : "新建 Agent"}</h2>
+        <h2>{editing ? t("编辑 Agent") : t("新建 Agent")}</h2>
         {loading ? (
-          <p className="section-note">读取中…</p>
+          <p className="section-note">{t("读取中…")}</p>
         ) : (
           <>
             <label>
-              <span>显示名</span>
+              <span>{t("显示名")}</span>
               <input
                 className="text-input"
                 value={draft.displayName}
                 onChange={(event) => patch({ displayName: event.target.value })}
-                placeholder="如：校对（也用于 @校对）"
-                aria-label="显示名"
+                placeholder={t("如：校对（也用于 @校对）")}
+                aria-label={t("显示名")}
               />
             </label>
             <label>
-              <span>标识</span>
+              <span>{t("标识")}</span>
               <input
                 className="text-input mono"
                 value={draft.name}
                 disabled={Boolean(editing)}
                 onChange={(event) => patch({ name: event.target.value })}
-                placeholder="小写英文、数字、连字符"
-                aria-label="标识"
+                placeholder={t("小写英文、数字、连字符")}
+                aria-label={t("标识")}
               />
             </label>
             <label>
-              <span>一句话描述</span>
+              <span>{t("一句话描述")}</span>
               <input
                 className="text-input"
                 value={draft.description}
                 onChange={(event) => patch({ description: event.target.value })}
-                placeholder="它负责什么"
-                aria-label="描述"
+                placeholder={t("它负责什么")}
+                aria-label={t("描述")}
               />
             </label>
             <label className="top">
-              <span>系统提示词</span>
+              <span>{t("系统提示词")}</span>
               <textarea
                 className="text-input"
                 rows={6}
                 value={draft.prompt}
                 onChange={(event) => patch({ prompt: event.target.value })}
-                placeholder="告诉它是谁、做什么、怎么做、不做什么。例如：你是校对员，只检查错别字与标点，不改情节……"
-                aria-label="系统提示词"
+                placeholder={t(
+                  "告诉它是谁、做什么、怎么做、不做什么。例如：你是校对员，只检查错别字与标点，不改情节……",
+                )}
+                aria-label={t("系统提示词")}
               />
             </label>
             <div className="agent-form-model-row">
-              <span>模型</span>
+              <span>{t("模型")}</span>
               <ModelPicker
                 compact
                 providers={models.providers}
                 value={`${draft.provider}/${draft.modelId}`}
-                ariaLabel="模型"
+                ariaLabel={t("模型")}
                 dataTestId="agent-form-model-picker"
                 onChange={(nextProvider, nextId) => {
                   const supported =
@@ -372,18 +381,18 @@ export function AgentForm({
               <select
                 className="text-input mono"
                 value={draft.reasoning}
-                aria-label="思考强度"
+                aria-label={t("思考强度")}
                 onChange={(event) => patch({ reasoning: event.target.value })}
               >
                 {levels.map((level) => (
                   <option key={level} value={level}>
-                    思考 {level}
+                    {t("思考 {level}", { level })}
                   </option>
                 ))}
               </select>
             </div>
             <fieldset>
-              <legend>可以读取</legend>
+              <legend>{t("可以读取")}</legend>
               {readToolOptions.map((tool) => (
                 <label key={tool.name} className="check">
                   <input
@@ -397,7 +406,7 @@ export function AgentForm({
                 </label>
               ))}
               <div className="scope-row">
-                <span>读取范围</span>
+                <span>{t("读取范围")}</span>
                 {readScopeOptions.map((scope) => (
                   <label key={scope.id} className="check">
                     <input
@@ -408,15 +417,17 @@ export function AgentForm({
                           readScopes: toggle(draft.readScopes, scope.id),
                         })
                       }
-                      aria-label={`读取范围：${scope.label}`}
+                      aria-label={t("读取范围：{label}", {
+                        label: t(scope.label),
+                      })}
                     />
-                    <span>{scope.label}</span>
+                    <span>{t(scope.label)}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
             <fieldset>
-              <legend>写权限</legend>
+              <legend>{t("写权限")}</legend>
               {WRITE_LEVELS.map((level) => (
                 <label key={level.id} className="check">
                   <input
@@ -424,18 +435,18 @@ export function AgentForm({
                     name="agent-write"
                     checked={draft.write === level.id}
                     onChange={() => patch({ write: level.id })}
-                    aria-label={`写权限：${level.label}`}
+                    aria-label={t("写权限：{label}", { label: t(level.label) })}
                   />
                   <span>
-                    {level.label}
-                    <small>{level.hint}</small>
+                    {t(level.label)}
+                    <small>{t(level.hint)}</small>
                   </span>
                 </label>
               ))}
               {draft.write !== "none" && (
                 <>
                   <div className="scope-row">
-                    <span>可写入的范围</span>
+                    <span>{t("可写入的范围")}</span>
                     {writeScopeOptions.map((scope) => (
                       <label key={scope.id} className="check">
                         <input
@@ -446,7 +457,9 @@ export function AgentForm({
                               writeScopes: toggle(draft.writeScopes, scope.id),
                             })
                           }
-                          aria-label={`写入范围：${scope.label}`}
+                          aria-label={t("写入范围：{label}", {
+                            label: scope.label,
+                          })}
                         />
                         <span>{scope.label}</span>
                       </label>
@@ -459,29 +472,29 @@ export function AgentForm({
                       onChange={(event) =>
                         patch({ confirmBeforeWrite: event.target.checked })
                       }
-                      aria-label="写入前先让我确认"
+                      aria-label={t("写入前先让我确认")}
                     />
-                    <span>每次写入前先让我确认（推荐）</span>
+                    <span>{t("每次写入前先让我确认（推荐）")}</span>
                   </label>
                 </>
               )}
             </fieldset>
             <label>
-              <span>最大回合数</span>
+              <span>{t("最大回合数")}</span>
               <input
                 className="text-input mono"
                 value={draft.maxTurns}
                 inputMode="numeric"
                 onChange={(event) => patch({ maxTurns: event.target.value })}
-                aria-label="最大回合数"
+                aria-label={t("最大回合数")}
               />
             </label>
             <div className="avatar-row">
-              <span>颜色</span>
+              <span>{t("颜色")}</span>
               <span
                 className="swatches"
                 role="radiogroup"
-                aria-label="名字颜色"
+                aria-label={t("名字颜色")}
               >
                 {COLORS.map((color) => (
                   <button
@@ -489,7 +502,7 @@ export function AgentForm({
                     type="button"
                     role="radio"
                     aria-checked={draft.color === color}
-                    aria-label={`颜色 ${color}`}
+                    aria-label={t("颜色 {color}", { color })}
                     className={draft.color === color ? "on" : ""}
                     style={{ background: color }}
                     onClick={() => patch({ color })}
@@ -498,8 +511,10 @@ export function AgentForm({
               </span>
             </div>
             <p className="muted">
-              保存在项目的 .wordhub/agents/{draft.name || "…"}
-              /AGENT.md，可用文本编辑器直接修改，也能提交到版本库。
+              {t(
+                "保存在项目的 .wordhub/agents/{name}/AGENT.md，可用文本编辑器直接修改，也能提交到版本库。",
+                { name: draft.name || "…" },
+              )}
             </p>
             {error && (
               <p
@@ -507,7 +522,7 @@ export function AgentForm({
                 role="alert"
                 data-testid="agent-form-error"
               >
-                {error}
+                {tm(error)}
               </p>
             )}
             <div className="agent-form-actions">
@@ -519,12 +534,12 @@ export function AgentForm({
                   onClick={() => void remove()}
                   data-testid="agent-delete"
                 >
-                  删除
+                  {t("删除")}
                 </button>
               )}
               <span className="spacer" />
               <button type="button" className="btn" onClick={onClose}>
-                取消
+                {t("取消")}
               </button>
               <button
                 type="button"
@@ -533,7 +548,7 @@ export function AgentForm({
                 onClick={() => void submit()}
                 data-testid="agent-save"
               >
-                {editing ? "保存" : "创建"}
+                {editing ? t("保存") : t("创建")}
               </button>
             </div>
           </>

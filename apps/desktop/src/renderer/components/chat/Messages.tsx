@@ -7,7 +7,14 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { agentById, agentByName } from "../../lib/agents";
+import {
+  agentById,
+  agentByName,
+  agentName,
+  showMentions,
+} from "../../lib/agents";
+import { commandLabel } from "../../lib/commands";
+import { errorText } from "../../lib/errors";
 import { textLang } from "../../lib/lang";
 import {
   formatAttachmentSize,
@@ -22,30 +29,26 @@ import { DecisionForm, useFormToggle } from "./DecisionForm";
 import { decisionDraft } from "./decisionView";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ToolSteps } from "./ToolSteps";
+import { t, tm } from "../../../i18n";
+import { formatTime } from "../../../i18n/format";
 
 type AgentItem = Extract<ChatItem, { kind: "agent" }>;
 
-const fmtTime = (at: number): string =>
-  new Date(at).toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-
 function Mentioned({ text }: { text: string }): ReactNode {
-  const match = /^@(\S+)(\s*)/.exec(text);
+  const shown = commandLabel(text);
+  const match = /^@(\S+)(\s*)/.exec(shown);
   const agent = match?.[1] ? agentByName(match[1]) : undefined;
-  if (!match || !agent) return text;
+  if (!match || !agent) return showMentions(shown);
   return (
     <>
       <span
         className="mention agent-ink"
         style={{ "--agent": agent.color } as React.CSSProperties}
       >
-        @{agent.name}
+        @{agentName(agent)}
       </span>
       {match[2]}
-      {text.slice(match[0].length)}
+      {showMentions(shown.slice(match[0].length))}
     </>
   );
 }
@@ -86,8 +89,8 @@ function AttachmentImageThumb({
       type="button"
       className="msg-attachment-image"
       onClick={onOpen}
-      title={`预览 ${attachment.name}`}
-      aria-label={`预览图片 ${attachment.name}`}
+      title={t("预览 {name}", { name: attachment.name })}
+      aria-label={t("预览图片 {name}", { name: attachment.name })}
       data-testid="user-attachment-image"
     >
       {src ? (
@@ -121,7 +124,7 @@ function PinForm({
   return (
     <DecisionForm
       text={draft.text}
-      note={draft.truncated ? "原文过长，已截断。" : undefined}
+      note={draft.truncated ? t("原文过长，已截断。") : undefined}
       onSave={async (value, kind) =>
         onSaved(
           await useWorkbench
@@ -154,7 +157,7 @@ export function UserMessage({
 
   return (
     <div className="msg">
-      <strong className="sr-only">你</strong>
+      <strong className="sr-only">{t("你")}</strong>
       {attachments.length > 0 && (
         <div className="msg-attachments" data-testid="user-attachments">
           {imageAttachments.length > 0 && (
@@ -177,8 +180,8 @@ export function UserMessage({
                   type="button"
                   className="msg-attachment-file"
                   onClick={() => setPreviewIndex(index)}
-                  title={`预览 ${attachment.name}`}
-                  aria-label={`预览文件 ${attachment.name}`}
+                  title={t("预览 {name}", { name: attachment.name })}
+                  aria-label={t("预览文件 {name}", { name: attachment.name })}
                   data-testid="user-attachment-file"
                 >
                   <span className="msg-attachment-file-icon">
@@ -212,7 +215,7 @@ export function UserMessage({
       )}
       {pinnedId && (
         <p className="msg-pinned" role="status">
-          已记为项目决定 {pinnedId}
+          {t("已记为项目决定 {pinnedId}", { pinnedId })}
         </p>
       )}
       {previewIndex !== null && attachments.length > 0 && (
@@ -237,10 +240,10 @@ export function UserMessage({
               pin.setOpen(!pin.open);
             }}
           >
-            记为项目决定
+            {t("记为项目决定")}
           </button>
         )}
-        <time className="msg-time">{fmtTime(item.at)}</time>
+        <time className="msg-time">{formatTime(item.at)}</time>
       </footer>
     </div>
   );
@@ -260,18 +263,22 @@ export function AgentMessage({ item }: { item: AgentItem }) {
     <div className="msg">
       <header className="msg-head">
         <AgentName agent={agent} />
-        <time className="msg-time">{fmtTime(item.at)}</time>
-        {item.status === "aborted" && <span className="tag">已停止</span>}
-        {item.status === "interrupted" && <span className="tag">已中断</span>}
+        <time className="msg-time">{formatTime(item.at)}</time>
+        {item.status === "aborted" && (
+          <span className="tag">{t("已停止")}</span>
+        )}
+        {item.status === "interrupted" && (
+          <span className="tag">{t("已中断")}</span>
+        )}
         {item.status === "waiting_approval" && (
-          <span className="tag">等待确认</span>
+          <span className="tag">{t("等待确认")}</span>
         )}
       </header>
 
       {item.tools.length > 0 && <ToolSteps tools={item.tools} />}
 
       {thinking && item.tools.every((tool) => tool.status !== "running") && (
-        <p className="thinking">正在构思…</p>
+        <p className="thinking">{t("正在构思…")}</p>
       )}
 
       {item.reasoning && (
@@ -281,7 +288,7 @@ export function AgentMessage({ item }: { item: AgentItem }) {
             onClick={() => setReasoningToggle(!reasoningOpen)}
             aria-expanded={reasoningOpen}
           >
-            <span>思考过程（模型原文，可能是英文，仅本次运行显示）</span>
+            <span>{t("思考过程（模型原文，可能是英文，仅本次运行显示）")}</span>
             {item.reasoningLevel && (
               <span className="tag">{item.reasoningLevel}</span>
             )}
@@ -311,10 +318,11 @@ export function AgentMessage({ item }: { item: AgentItem }) {
       )}
       {item.usage && (
         <p className="usage-line">
-          输入 {item.usage.input} · 输出 {item.usage.output} token
-          {item.usage.cost !== undefined
-            ? ` · $${item.usage.cost.toFixed(6)}`
-            : ""}
+          {t("输入 {input} · 输出 {output} token", {
+            input: item.usage.input,
+            output: item.usage.output,
+          })}
+          {item.usage.cost !== undefined && ` · $${item.usage.cost.toFixed(6)}`}
         </p>
       )}
 
@@ -324,10 +332,10 @@ export function AgentMessage({ item }: { item: AgentItem }) {
 
       {item.edit && (
         <div className="edit-chip">
-          <span>{undone ? "已撤销" : item.edit.label}</span>
+          <span>{undone ? t("已撤销") : tm(item.edit.label)}</span>
           <button onClick={() => setUndone((value) => !value)}>
             <RotateCcw size={12} strokeWidth={1.75} />
-            {undone ? "重做" : "撤销"}
+            {undone ? t("重做") : t("撤销")}
           </button>
         </div>
       )}
@@ -335,7 +343,7 @@ export function AgentMessage({ item }: { item: AgentItem }) {
       {item.error && (
         <p className="msg-error" role="alert">
           <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>{item.error}</span>
+          <span>{errorText(item.error)}</span>
         </p>
       )}
       {item.status === "interrupted" && item.runId && (
@@ -343,7 +351,7 @@ export function AgentMessage({ item }: { item: AgentItem }) {
           className="btn btn-primary"
           onClick={() => void resumeRun(item.runId!)}
         >
-          继续运行
+          {t("继续运行")}
         </button>
       )}
     </div>

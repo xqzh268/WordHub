@@ -1,11 +1,12 @@
 import type { LatexEngineStatusPayload } from "@wordhub/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
+import { m, t, tm } from "../../i18n";
 
 const STATE_LABEL: Record<LatexEngineStatusPayload["state"], string> = {
-  missing: "未安装",
-  ready: "就绪",
-  corrupt: "损坏",
+  missing: m("未安装"),
+  ready: m("就绪"),
+  corrupt: m("损坏"),
 };
 
 export function formatBytes(bytes: number): string {
@@ -70,7 +71,7 @@ export function LatexEngineSettings() {
         undefined,
       );
       setStatus(result.status);
-      if (result.canceled) setNotice("已取消安装。");
+      if (result.canceled) setNotice(t("已取消安装。"));
     } catch (cause) {
       setError(cleanIpcError(cause));
     } finally {
@@ -85,7 +86,7 @@ export function LatexEngineSettings() {
     setBusy(true);
     try {
       setStatus(await window.wordhub.invoke("latex.clearCache", undefined));
-      setNotice("缓存已清理。");
+      setNotice(t("缓存已清理。"));
     } catch (cause) {
       setError(cleanIpcError(cause));
     } finally {
@@ -100,17 +101,16 @@ export function LatexEngineSettings() {
 
   return (
     <section className="panel-section" data-testid="latex-engine">
-      <h2>LaTeX 引擎</h2>
+      <h2>{t("LaTeX 引擎")}</h2>
       <p className="section-note">
-        学术写作使用 Tectonic 编译
-        LaTeX。引擎首次使用时下载，宏包按需下载并缓存在应用数据目录。
-        该引擎的可执行文件没有代码签名，系统可能给出安全提示；下载后会校验固定的
-        SHA-256。
+        {t(
+          "学术写作使用 Tectonic 编译 LaTeX。引擎首次使用时下载，宏包按需下载并缓存在应用数据目录。 该引擎的可执行文件没有代码签名，系统可能给出安全提示；下载后会校验固定的 SHA-256。",
+        )}
       </p>
       <div className="field">
         <div className="field-label">
-          <strong>状态</strong>
-          <span>{status ? `Tectonic ${status.version}` : "正在读取…"}</span>
+          <strong>{t("状态")}</strong>
+          <span>{status ? `Tectonic ${status.version}` : t("正在读取…")}</span>
         </div>
         <div className="latex-engine-body">
           <div className="latex-engine-line">
@@ -118,7 +118,7 @@ export function LatexEngineSettings() {
               className={`latex-state latex-state-${status?.state ?? "missing"}`}
               data-testid="latex-engine-state"
             >
-              {status ? STATE_LABEL[status.state] : "…"}
+              {status ? t(STATE_LABEL[status.state]) : "…"}
             </span>
             {installing ? (
               <button
@@ -128,7 +128,7 @@ export function LatexEngineSettings() {
                 }
                 data-testid="latex-cancel-install"
               >
-                取消
+                {t("取消")}
               </button>
             ) : (
               <button
@@ -137,7 +137,7 @@ export function LatexEngineSettings() {
                 onClick={() => void install()}
                 data-testid="latex-install"
               >
-                {status?.state === "corrupt" ? "重新安装" : "安装"}
+                {status?.state === "corrupt" ? t("重新安装") : t("安装")}
               </button>
             )}
           </div>
@@ -156,7 +156,7 @@ export function LatexEngineSettings() {
               <span className="latex-progress-text">
                 {progress && progress.total > 0
                   ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
-                  : "准备下载…"}
+                  : t("准备下载…")}
               </span>
             </div>
           )}
@@ -164,8 +164,8 @@ export function LatexEngineSettings() {
       </div>
       <div className="field">
         <div className="field-label">
-          <strong>缓存</strong>
-          <span>编译用到的宏包与字体。</span>
+          <strong>{t("缓存")}</strong>
+          <span>{t("编译用到的宏包与字体。")}</span>
         </div>
         <div className="latex-engine-body">
           <div className="latex-engine-line">
@@ -178,7 +178,7 @@ export function LatexEngineSettings() {
               onClick={() => void clearCache()}
               data-testid="latex-clear-cache"
             >
-              清理缓存
+              {t("清理缓存")}
             </button>
           </div>
         </div>
@@ -190,7 +190,7 @@ export function LatexEngineSettings() {
       )}
       {error && (
         <p className="project-error" role="alert" data-testid="latex-error">
-          {error}
+          {tm(error)}
         </p>
       )}
     </section>

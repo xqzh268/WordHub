@@ -70,7 +70,11 @@ const textOf = (slice) =>
 async function launch() {
   const app = await _electron.launch({
     executablePath: electronBinary,
-    args: [path.join(root, "out/main/index.js"), `--user-data-dir=${userData}`],
+    args: [
+      "--lang=zh-CN",
+      path.join(root, "out/main/index.js"),
+      `--user-data-dir=${userData}`,
+    ],
     cwd: root,
     env: { ...baseEnv, ...channelEnv, WORDHUB_WORKSPACE_ROOT: root },
   });

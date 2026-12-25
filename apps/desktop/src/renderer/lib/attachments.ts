@@ -3,6 +3,7 @@ import {
   CHAT_ATTACHMENT_LIMITS,
   type CommandResults,
 } from "@wordhub/contracts";
+import { m, t } from "../../i18n";
 
 export type AttachmentPreviewData = CommandResults["chat.readAttachment"];
 
@@ -36,7 +37,7 @@ function supportedImageMime(file: File): string {
 function readBlobAsDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取文件内容失败"));
+    reader.onerror = () => reject(new Error(m("读取文件内容失败")));
     reader.onload = () =>
       resolve(typeof reader.result === "string" ? reader.result : "");
     reader.readAsDataURL(blob);
@@ -91,16 +92,20 @@ export type PreparedAttachment = {
 export async function prepareAttachmentFile(
   file: File,
 ): Promise<PreparedAttachment> {
-  const name = file.name || "附件";
+  const name = file.name || t("附件");
   if (file.size > MAX_FILE_BYTES)
     throw new Error(
-      `文件 ${name} 超过 ${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB 上限`,
+      m("文件 {name} 超过 {n} MB 上限", {
+        name,
+        n: Math.round(MAX_FILE_BYTES / (1024 * 1024)),
+      }),
     );
   const imageMime = supportedImageMime(file);
   let blob: Blob = file;
   let mime = file.type || imageMime;
   if (imageMime) {
-    if (file.size === 0) throw new Error(`无法识别的图片文件：${name}`);
+    if (file.size === 0)
+      throw new Error(m("无法识别的图片文件：{name}", { name }));
     const optimized = await optimizeImage(file, imageMime);
     if (optimized) {
       blob = optimized;
@@ -108,7 +113,10 @@ export async function prepareAttachmentFile(
     }
     if (blob.size > MAX_IMAGE_BYTES)
       throw new Error(
-        `图片 ${name} 超过 ${Math.round(MAX_IMAGE_BYTES / (1024 * 1024))} MB 上限`,
+        m("图片 {name} 超过 {n} MB 上限", {
+          name,
+          n: Math.round(MAX_IMAGE_BYTES / (1024 * 1024)),
+        }),
       );
   }
   const dataUrl = await readBlobAsDataUrl(blob);
@@ -136,7 +144,7 @@ export function loadAttachmentPreview(
   if (cached) return Promise.resolve(cached);
   const pending = previewRequests.get(key);
   if (pending) return pending;
-  if (!window.wordhub) return Promise.reject(new Error("预览通道尚未就绪"));
+  if (!window.wordhub) return Promise.reject(new Error(m("预览通道尚未就绪")));
   const request = window.wordhub
     .invoke("chat.readAttachment", { projectId, path })
     .then((data) => {

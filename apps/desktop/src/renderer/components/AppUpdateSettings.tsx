@@ -14,22 +14,19 @@ import { useEffect, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
 import { useWorkbench } from "../state/store";
 import { formatBytes } from "./LatexEngineSettings";
+import { m, t, tm } from "../../i18n";
+import { formatTimestamp } from "../../i18n/format";
 
 const INSTALL_MODE_LABEL: Record<AppInstallMode, string> = {
-  nsis: "安装版",
-  portable: "便携版",
-  dev: "开发模式",
+  nsis: m("安装版"),
+  portable: m("便携版"),
+  dev: m("开发模式"),
 };
 
-function formatTimestamp(iso?: string): string | undefined {
-  if (!iso) return undefined;
-  try {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return undefined;
-    return date.toLocaleString("zh-CN", { hour12: false });
-  } catch {
-    return undefined;
-  }
+function timestamp(iso?: string): string | undefined {
+  return iso && !Number.isNaN(Date.parse(iso))
+    ? formatTimestamp(iso)
+    : undefined;
 }
 
 function pushUpdateState(state: AppUpdateState): void {
@@ -40,30 +37,41 @@ function pushUpdateState(state: AppUpdateState): void {
 }
 
 function describeStatus(state: AppUpdateState): string {
-  const checkedAt = formatTimestamp(state.checkedAt);
+  const checkedAt = timestamp(state.checkedAt);
   switch (state.status) {
     case "idle":
       return state.installMode === "dev"
-        ? "开发模式不从 GitHub 自动拉取更新"
-        : "尚未检查更新";
+        ? t("开发模式不从 GitHub 自动拉取更新")
+        : t("尚未检查更新");
     case "checking":
-      return "正在检查更新…";
+      return t("正在检查更新…");
     case "not-available":
       return checkedAt
-        ? `已是最新版本 · 上次检查 ${checkedAt}`
-        : "已是最新版本";
+        ? t("已是最新版本 · 上次检查 {time}", { time: checkedAt })
+        : t("已是最新版本");
     case "available": {
-      const releaseDate = formatTimestamp(state.releaseDate);
+      const releaseDate = timestamp(state.releaseDate);
       return releaseDate
-        ? `发现新版本 v${state.availableVersion} · ${releaseDate}`
-        : `发现新版本 v${state.availableVersion}`;
+        ? t("发现新版本 v{version} · {date}", {
+            version: state.availableVersion,
+            date: releaseDate,
+          })
+        : t("发现新版本 v{version}", {
+            version: state.availableVersion,
+          });
     }
     case "downloading":
-      return `正在下载 v${state.availableVersion ?? ""}…`;
+      return t("正在下载 v{version}…", {
+        version: state.availableVersion ?? "",
+      });
     case "downloaded":
-      return `v${state.availableVersion ?? ""} 已下载就绪`;
+      return t("v{version} 已下载就绪", {
+        version: state.availableVersion ?? "",
+      });
     case "error":
-      return checkedAt ? `更新检查异常 · ${checkedAt}` : "检查或下载更新失败";
+      return checkedAt
+        ? t("更新检查异常 · {time}", { time: checkedAt })
+        : t("检查或下载更新失败");
   }
 }
 
@@ -129,8 +137,8 @@ export function AppUpdateSettings() {
   if (!state) {
     return (
       <section className="panel-section" data-testid="app-update">
-        <h2>软件更新</h2>
-        <p className="section-note">正在读取版本信息…</p>
+        <h2>{t("软件更新")}</h2>
+        <p className="section-note">{t("正在读取版本信息…")}</p>
       </section>
     );
   }
@@ -142,24 +150,24 @@ export function AppUpdateSettings() {
 
   return (
     <section className="panel-section" data-testid="app-update">
-      <h2>软件更新</h2>
+      <h2>{t("软件更新")}</h2>
       <div className="field">
         <div className="field-label">
-          <strong>当前版本</strong>
-          <span>通过 GitHub Releases 检查与分发安装包。</span>
+          <strong>{t("当前版本")}</strong>
+          <span>{t("通过 GitHub Releases 检查与分发安装包。")}</span>
         </div>
         <div className="update-version-row">
           <span className="mono">v{state.currentVersion}</span>
           <span className="update-mode-badge" data-testid="app-update-mode">
-            {INSTALL_MODE_LABEL[state.installMode]}
+            {t(INSTALL_MODE_LABEL[state.installMode])}
           </span>
         </div>
       </div>
 
       <div className="field">
         <div className="field-label">
-          <strong>更新状态</strong>
-          <span>检测到新版后由你确认下载与重启安装。</span>
+          <strong>{t("更新状态")}</strong>
+          <span>{t("检测到新版后由你确认下载与重启安装。")}</span>
         </div>
         <div className="latex-engine-body">
           <div className="latex-engine-line">
@@ -181,7 +189,7 @@ export function AppUpdateSettings() {
                     data-testid="app-update-check"
                   >
                     <RefreshCw size={14} strokeWidth={1.5} />
-                    <span>检查更新</span>
+                    <span>{t("检查更新")}</span>
                   </button>
                   <button
                     type="button"
@@ -191,7 +199,7 @@ export function AppUpdateSettings() {
                     data-testid="app-update-open-release"
                   >
                     <ExternalLink size={14} strokeWidth={1.5} />
-                    <span>打开发布页</span>
+                    <span>{t("打开发布页")}</span>
                   </button>
                 </>
               )}
@@ -199,7 +207,7 @@ export function AppUpdateSettings() {
               {state.status === "checking" && (
                 <button type="button" className="btn" disabled>
                   <Loader2 size={14} strokeWidth={1.5} className="spin" />
-                  <span>正在检查…</span>
+                  <span>{t("正在检查…")}</span>
                 </button>
               )}
 
@@ -217,7 +225,7 @@ export function AppUpdateSettings() {
                     data-testid="app-update-download"
                   >
                     <Download size={14} strokeWidth={1.5} />
-                    <span>下载更新</span>
+                    <span>{t("下载更新")}</span>
                   </button>
                   <button
                     type="button"
@@ -227,7 +235,7 @@ export function AppUpdateSettings() {
                     data-testid="app-update-open-release"
                   >
                     <ExternalLink size={14} strokeWidth={1.5} />
-                    <span>打开发布页</span>
+                    <span>{t("打开发布页")}</span>
                   </button>
                 </>
               )}
@@ -241,7 +249,7 @@ export function AppUpdateSettings() {
                   data-testid="app-update-open-release"
                 >
                   <ExternalLink size={14} strokeWidth={1.5} />
-                  <span>前往下载新版</span>
+                  <span>{t("前往下载新版")}</span>
                 </button>
               )}
 
@@ -260,7 +268,7 @@ export function AppUpdateSettings() {
                   }
                   data-testid="app-update-cancel"
                 >
-                  取消
+                  {t("取消")}
                 </button>
               )}
 
@@ -274,7 +282,7 @@ export function AppUpdateSettings() {
                     data-testid="app-update-install"
                   >
                     <RotateCcw size={14} strokeWidth={1.5} />
-                    <span>重启并安装</span>
+                    <span>{t("重启并安装")}</span>
                   </button>
                   <button
                     type="button"
@@ -284,7 +292,7 @@ export function AppUpdateSettings() {
                     data-testid="app-update-open-release"
                   >
                     <ExternalLink size={14} strokeWidth={1.5} />
-                    <span>打开发布页</span>
+                    <span>{t("打开发布页")}</span>
                   </button>
                 </>
               )}
@@ -306,34 +314,36 @@ export function AppUpdateSettings() {
               <span className="latex-progress-text">
                 {state.progress && state.progress.total > 0
                   ? `${percent}% · ${formatBytes(state.progress.transferred)} / ${formatBytes(state.progress.total)} (${formatBytes(state.progress.bytesPerSecond)}/s)`
-                  : "准备下载…"}
+                  : t("准备下载…")}
               </span>
             </div>
           )}
 
           {state.status === "available" && !state.canAutoUpdate && (
             <p className="section-note">
-              当前为便携版（ZIP 解压运行），不支持应用内覆盖安装，请前往 GitHub
-              Releases 下载新版本压缩包或安装包。
+              {t(
+                "当前为便携版（ZIP 解压运行），不支持应用内覆盖安装，请前往 GitHub Releases 下载新版本压缩包或安装包。",
+              )}
             </p>
           )}
 
           {state.status === "downloaded" && worker === "busy" && (
             <p className="section-note is-error">
-              当前有正在运行的写作任务，请等待完成或中止后再重启安装。
+              {t("当前有正在运行的写作任务，请等待完成或中止后再重启安装。")}
             </p>
           )}
 
           {state.status === "downloaded" && (
             <p className="section-note">
-              安装包已通过 SHA-512 校验；因当前安装包尚未签名，安装程序启动时
-              Windows SmartScreen 可能提示确认，选择“仍要运行”即可。
+              {t(
+                "安装包已通过 SHA-512 校验；因当前安装包尚未签名，安装程序启动时 Windows SmartScreen 可能提示确认，选择“仍要运行”即可。",
+              )}
             </p>
           )}
 
           {state.releaseNotes && (
             <div className="update-notes-box" data-testid="app-update-notes">
-              <strong>更新说明</strong>
+              <strong>{t("更新说明")}</strong>
               <pre className="update-notes">{state.releaseNotes}</pre>
             </div>
           )}
@@ -342,8 +352,8 @@ export function AppUpdateSettings() {
 
       <div className="field">
         <div className="field-label">
-          <strong>更新偏好</strong>
-          <span>控制启动自动检查与预发布通道。</span>
+          <strong>{t("更新偏好")}</strong>
+          <span>{t("控制启动自动检查与预发布通道。")}</span>
         </div>
         <div className="update-prefs">
           <label className="toggle-row">
@@ -356,7 +366,7 @@ export function AppUpdateSettings() {
               }
               data-testid="app-update-auto-check"
             />
-            <span>启动时自动检查更新</span>
+            <span>{t("启动时自动检查更新")}</span>
           </label>
           <label className="toggle-row">
             <input
@@ -368,7 +378,7 @@ export function AppUpdateSettings() {
               }
               data-testid="app-update-prerelease"
             />
-            <span>接收预发布版（alpha / beta）更新</span>
+            <span>{t("接收预发布版（alpha / beta）更新")}</span>
           </label>
         </div>
       </div>
@@ -379,7 +389,7 @@ export function AppUpdateSettings() {
           role="alert"
           data-testid="app-update-error"
         >
-          {errorMessage}
+          {tm(errorMessage)}
         </p>
       )}
     </section>

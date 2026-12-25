@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Book, coverHue } from "./model";
+import { t } from "../../../i18n";
 
 const FORMAT_LABEL: Record<Book["format"], string> = {
   txt: "TXT",
@@ -65,7 +66,11 @@ export function Cover({
   if (src)
     return (
       <div className={`cover ${className}`} data-testid={`cover-${book.id}`}>
-        <img src={src} alt={`《${book.title}》封面`} draggable={false} />
+        <img
+          src={src}
+          alt={t("《{title}》封面", { title: book.title })}
+          draggable={false}
+        />
       </div>
     );
   const hue = coverHue(book.id);
@@ -77,7 +82,7 @@ export function Cover({
         background: `linear-gradient(160deg, hsl(${hue} 30% 40%), hsl(${(hue + 24) % 360} 34% 28%))`,
       }}
       role="img"
-      aria-label={`《${book.title}》封面`}
+      aria-label={t("《{title}》封面", { title: book.title })}
     >
       <span className="cover-title">{book.title}</span>
       {book.author && <span className="cover-author">{book.author}</span>}

@@ -11,10 +11,17 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { listedAgents, routeMessage, type AgentMeta } from "../lib/agents";
+import {
+  type AgentMeta,
+  agentName,
+  agentRole,
+  listedAgents,
+  routeMessage,
+} from "../lib/agents";
 import { formatAttachmentSize } from "../lib/attachments";
 import { useWorkbench } from "../state/store";
 import { AgentDot } from "./AgentDot";
+import { t, tm } from "../../i18n";
 
 /** 光标前最后一个未完成的 @token（位于开头或空白之后）。 */
 function activeMention(
@@ -63,11 +70,16 @@ export function Composer() {
   const candidates = useMemo<AgentMeta[]>(
     () =>
       mention
-        ? listedAgents().filter((agent) => agent.name.startsWith(mention.query))
+        ? listedAgents().filter((agent) =>
+            [agent.name, agentName(agent)].some((name) =>
+              name.toLowerCase().startsWith(mention.query.toLowerCase()),
+            ),
+          )
         : [],
     [mention, customAgents, projectKind],
   );
   const target = routeMessage(text).agent;
+  const targetName = agentName(target);
   const modelKey = agentModelKeys[target.id];
   const supportsImages = modelKey ? modelImageSupport[modelKey] : undefined;
   const hasImage = attachments.some((item) => item.kind === "image");
@@ -109,8 +121,9 @@ export function Composer() {
 
   const pick = (agent: AgentMeta) => {
     if (!mention) return;
-    const next = `${text.slice(0, mention.start)}@${agent.name} ${text.slice(caret)}`;
-    const position = mention.start + agent.name.length + 2;
+    const name = agentName(agent);
+    const next = `${text.slice(0, mention.start)}@${name} ${text.slice(caret)}`;
+    const position = mention.start + name.length + 2;
     setText(next);
     setDismissed(false);
     requestAnimationFrame(() => {
@@ -159,7 +172,7 @@ export function Composer() {
     <div
       className="composer-wrap"
       role="group"
-      aria-label="消息输入与附件拖放区"
+      aria-label={t("消息输入与附件拖放区")}
       onDragEnter={(event) => {
         if (!hasDraggedFiles(event)) return;
         event.preventDefault();
@@ -188,7 +201,7 @@ export function Composer() {
             <motion.ul
               className="mention-pop"
               role="listbox"
-              aria-label="选择 Agent"
+              aria-label={t("选择 Agent")}
               initial={{ opacity: 0, y: 6, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 4, scale: 0.98 }}
@@ -205,8 +218,8 @@ export function Composer() {
                     }}
                   >
                     <AgentDot color={agent.color} />
-                    <span>{agent.name}</span>
-                    <span className="mention-role">{agent.role}</span>
+                    <span>{agentName(agent)}</span>
+                    <span className="mention-role">{agentRole(agent)}</span>
                   </button>
                 </li>
               ))}
@@ -248,8 +261,8 @@ export function Composer() {
                 <button
                   type="button"
                   className="composer-attachment-remove"
-                  aria-label={`移除附件 ${attachment.name}`}
-                  title="移除附件"
+                  aria-label={t("移除附件 {name}", { name: attachment.name })}
+                  title={t("移除附件")}
                   onClick={() => void removeAttachment(attachment.id)}
                 >
                   <X size={12} strokeWidth={1.8} />
@@ -262,7 +275,7 @@ export function Composer() {
                 role="status"
                 data-testid="composer-uploading"
               >
-                <Loader2 size={14} className="spin" /> 正在添加附件…
+                <Loader2 size={14} className="spin" /> {t("正在添加附件…")}
               </span>
             )}
           </div>
@@ -275,12 +288,12 @@ export function Composer() {
           data-testid="composer-input"
           placeholder={
             attachments.length > 0 && !text
-              ? "为附件补充说明（可选），直接按 Enter 发送"
+              ? t("为附件补充说明（可选），直接按 Enter 发送")
               : projectKind === "academic"
-                ? "告诉纲领研究主题或章节目标，或用 @ 指名某个 Agent"
-                : "告诉纲领你想写什么，或用 @ 指名某个 Agent"
+                ? t("告诉纲领研究主题或章节目标，或用 @ 指名某个 Agent")
+                : t("告诉纲领你想写什么，或用 @ 指名某个 Agent")
           }
-          aria-label="给 Agent 的消息"
+          aria-label={t("给 Agent 的消息")}
           onChange={(event) => {
             setText(event.target.value);
             setCaret(event.target.selectionStart);
@@ -304,8 +317,10 @@ export function Composer() {
           >
             <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
             <span>
-              「{target.name}
-              」当前使用的模型不支持图片输入，图片不会作为视觉内容传给模型；可在设置中换用支持图片的模型。
+              {t(
+                "「{name}」当前使用的模型不支持图片输入，图片不会作为视觉内容传给模型；可在设置中换用支持图片的模型。",
+                { name: targetName },
+              )}
             </span>
           </p>
         )}
@@ -316,8 +331,12 @@ export function Composer() {
             data-testid="attachment-error"
           >
             <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
-            <span>{error}</span>
-            <button type="button" aria-label="关闭提示" onClick={clearError}>
+            <span>{tm(error)}</span>
+            <button
+              type="button"
+              aria-label={t("关闭提示")}
+              onClick={clearError}
+            >
               <X size={12} strokeWidth={1.8} />
             </button>
           </p>
@@ -326,8 +345,8 @@ export function Composer() {
         <div className="composer-bar">
           <button
             className="icon-btn sm tip"
-            data-tip="添加图片或文件"
-            aria-label="添加图片或文件"
+            data-tip={t("添加图片或文件")}
+            aria-label={t("添加图片或文件")}
             data-testid="attach"
             disabled={uploading}
             onClick={() => fileInput.current?.click()}
@@ -347,8 +366,8 @@ export function Composer() {
           />
           <button
             className="icon-btn sm tip"
-            data-tip="提及 Agent"
-            aria-label="提及 Agent"
+            data-tip={t("提及 Agent")}
+            aria-label={t("提及 Agent")}
             onClick={() => {
               setText(`${text}${text && !/\s$/.test(text) ? " " : ""}@`);
               field.current?.focus();
@@ -359,21 +378,30 @@ export function Composer() {
           <span
             className="model-chip"
             data-testid="composer-model"
-            title={`${target.name} 使用的模型与思考强度${modelKey ? `：${modelKey}` : ""}`}
+            title={
+              modelKey
+                ? t("{name} 使用的模型与思考强度：{model}", {
+                    name: targetName,
+                    model: modelKey,
+                  })
+                : t("{name} 使用的模型与思考强度", { name: targetName })
+            }
           >
-            {target.name} ·{" "}
-            {(modelKey
-              ? modelKey.slice(modelKey.indexOf("/") + 1)
-              : target.model
-            ).replace(/^deepseek-/u, "DeepSeek ")}{" "}
-            · 思考 {agentReasoning[target.id] ?? target.reasoning}
+            {t("{name} · {model} · 思考 {level}", {
+              name: targetName,
+              model: (modelKey
+                ? modelKey.slice(modelKey.indexOf("/") + 1)
+                : target.model
+              ).replace(/^deepseek-/u, "DeepSeek "),
+              level: agentReasoning[target.id] ?? target.reasoning,
+            })}
           </span>
           <span className="composer-spacer" />
           {running ? (
             <button
               className="send-btn stop"
               onClick={() => void abort()}
-              aria-label="停止"
+              aria-label={t("停止")}
               data-testid="stop"
             >
               <Square size={13} strokeWidth={0} fill="currentColor" />
@@ -385,7 +413,7 @@ export function Composer() {
               onClick={() => {
                 if (canSend) void send(text);
               }}
-              aria-label="发送"
+              aria-label={t("发送")}
               data-testid="send"
             >
               <ArrowUp size={16} strokeWidth={2} />

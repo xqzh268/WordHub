@@ -1,4 +1,5 @@
 import type { AnnotationPayload, CommandResults } from "@wordhub/contracts";
+import { m } from "../../../i18n";
 
 export type Book = CommandResults["reference.list"]["references"][number];
 export type SortKey = "recent" | "opened" | "title" | "author" | "year";
@@ -11,23 +12,23 @@ export type ShelfFilter =
   | { kind: "similar" };
 
 export const SORT_LABELS: Record<SortKey, string> = {
-  recent: "最近导入",
-  opened: "最近阅读",
-  title: "书名",
-  author: "作者",
-  year: "年份",
+  recent: m("最近导入"),
+  opened: m("最近阅读"),
+  title: m("书名"),
+  author: m("作者"),
+  year: m("年份"),
 };
 export const KIND_LABELS: Record<Book["kind"], string> = {
-  novel: "小说",
-  paper: "论文",
-  report: "报告",
-  material: "资料",
-  other: "其他",
+  novel: m("小说"),
+  paper: m("论文"),
+  report: m("报告"),
+  material: m("资料"),
+  other: m("其他"),
 };
 export const STATUS_LABELS: Record<Book["status"], string> = {
-  unread: "未读",
-  reading: "在读",
-  finished: "读完",
+  unread: m("未读"),
+  reading: m("在读"),
+  finished: m("读完"),
 };
 
 /** 筛选框：空格分隔的词都要命中（书名、作者、标签、出版方、DOI、ISBN、备注），不区分大小写。 */

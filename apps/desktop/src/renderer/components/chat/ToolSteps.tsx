@@ -1,6 +1,7 @@
 import { Check, ChevronRight, Loader, X } from "lucide-react";
 import type { ToolStep } from "../../state/types";
-import { summarizeTools } from "./toolSummary";
+import { summarizeTools, targetText } from "./toolSummary";
+import { t, tm } from "../../../i18n";
 
 function StateIcon({ status }: { status: ToolStep["status"] }) {
   const Icon = status === "running" ? Loader : status === "error" ? X : Check;
@@ -36,9 +37,11 @@ export function ToolSteps({ tools }: { tools: ToolStep[] }) {
         {tools.map((tool) => (
           <li key={tool.id}>
             <StateIcon status={tool.status} />
-            <span>{tool.label}</span>
-            {tool.target && <span className="tool-target">{tool.target}</span>}
-            {tool.status === "error" && <span>未成功</span>}
+            <span>{tm(tool.label)}</span>
+            {tool.target && (
+              <span className="tool-target">{targetText(tool.target)}</span>
+            )}
+            {tool.status === "error" && <span>{t("未成功")}</span>}
           </li>
         ))}
       </ol>

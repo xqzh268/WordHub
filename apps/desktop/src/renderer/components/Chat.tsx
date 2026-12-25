@@ -2,10 +2,16 @@ import { Feather } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { memo, useEffect, useRef } from "react";
 import { useWorkbench } from "../state/store";
+import {
+  ACADEMIC_STARTERS,
+  NOVEL_STARTERS,
+  reviewCommand,
+} from "../lib/commands";
 import type { ChatItem } from "../state/types";
 import { Entry } from "./chat/Entry";
 import { NotesBar } from "./chat/NotesBar";
 import { Composer } from "./Composer";
+import { t } from "../../i18n";
 
 const enter = {
   initial: { opacity: 0, y: 8 },
@@ -64,7 +70,7 @@ export function ChatPane() {
   }, [signal, session?.id]);
 
   return (
-    <section className="chat" aria-label="Agent 群聊">
+    <section className="chat" aria-label={t("Agent 群聊")}>
       <NotesBar />
       <div
         className="chat-scroll selectable"
@@ -80,16 +86,16 @@ export function ChatPane() {
           <div className="session-loading" role="status">
             {session.history.status === "failed" ? (
               <>
-                未能加载本会话的历史记录
+                {t("未能加载本会话的历史记录")}
                 <button
                   type="button"
                   onClick={() => void selectSession(session.id)}
                 >
-                  重新加载
+                  {t("重新加载")}
                 </button>
               </>
             ) : (
-              "正在加载会话…"
+              t("正在加载会话…")
             )}
           </div>
         ) : items.length === 0 ? (
@@ -106,42 +112,28 @@ export function ChatPane() {
       </div>
       {usage.input + usage.output > 0 && (
         <div className="usage-summary" data-testid="session-usage">
-          本会话用量：输入{usage.input} · 输出{usage.output} token · $
-          {usage.cost.toFixed(6)}
+          {t("本会话用量：输入{input} · 输出{output} token · {cost}", {
+            input: usage.input,
+            output: usage.output,
+            cost: `$${usage.cost.toFixed(6)}`,
+          })}
         </div>
       )}
       {project.folder && !activeRunId && !session?.history && (
         <button
           className="btn review-shortcut"
           data-testid="request-review"
-          onClick={() =>
-            void send(
-              project.kind === "academic"
-                ? "请评审当前文稿的一致性与证据"
-                : "请评审当前章节的一致性",
-            )
-          }
+          onClick={() => void send(reviewCommand(project.kind === "academic"))}
         >
-          {project.kind === "academic" ? "请评审当前文稿" : "请评审当前章节"}
+          {project.kind === "academic"
+            ? t("请评审当前文稿")
+            : t("请评审当前章节")}
         </button>
       )}
       <Composer />
     </section>
   );
 }
-
-const NOVEL_STARTERS = [
-  "写一部唐代悬疑短篇，主角是个不良人",
-  "为这本书建立人物档案",
-  "帮我梳理第三章的节奏",
-];
-
-const ACADEMIC_STARTERS = [
-  "帮我梳理毕业论文的章节结构与研究主线",
-  "起草第一章绪论：交代研究背景、问题与贡献",
-  "整理发明专利的权利要求书与具体实施方式框架",
-  "规划基金申请书的立项依据与研究内容",
-];
 
 function EmptyChat() {
   const setComposer = useWorkbench((s) => s.setComposer);
@@ -150,20 +142,24 @@ function EmptyChat() {
   return (
     <div className="empty-chat" data-testid="empty-chat">
       <Feather size={26} strokeWidth={1.25} aria-hidden="true" />
-      <h2>{academic ? "从研究问题开始" : "从一个念头开始"}</h2>
+      <h2>{academic ? t("从研究问题开始") : t("从一个念头开始")}</h2>
       <p>
         {academic
-          ? "告诉纲领论文、专利或基金的目标与资料。它会先和调研梳理结构与依据，再和写手、编辑、评审协作起草与核验。"
-          : "告诉纲领你想写什么。它会先问清几件必要的事，再和写手、编辑、评审一起把故事一章章写出来。"}
+          ? t(
+              "告诉纲领论文、专利或基金的目标与资料。它会先和调研梳理结构与依据，再和写手、编辑、评审协作起草与核验。",
+            )
+          : t(
+              "告诉纲领你想写什么。它会先问清几件必要的事，再和写手、编辑、评审一起把故事一章章写出来。",
+            )}
       </p>
       <div className="starters">
         {starters.map((text) => (
           <button
             key={text}
             className="starter"
-            onClick={() => setComposer(text)}
+            onClick={() => setComposer(t(text))}
           >
-            {text}
+            {t(text)}
           </button>
         ))}
       </div>

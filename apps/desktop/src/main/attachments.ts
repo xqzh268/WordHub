@@ -26,9 +26,11 @@ import {
   isTextAttachment,
   normalizeAttachmentMime,
 } from "@wordhub/contracts";
+import { m } from "../i18n";
 
 const SUPPORTED_IMAGE = new Set<string>(CHAT_ATTACHMENT_IMAGE_MIMES);
 
+const MISSING = m("附件不存在");
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
 
 const stripControlChars = (value: string): string =>
@@ -41,7 +43,7 @@ export function sanitizeAttachmentStoredName(rawName: string): {
   const baseName = stripControlChars(rawName.split(/[\\/]/u).at(-1) ?? "");
   const trimmed = baseName.trim();
   const displayName =
-    Array.from(trimmed).slice(0, 160).join("").trim() || "附件";
+    Array.from(trimmed).slice(0, 160).join("").trim() || m("附件");
   let safe = displayName
     .replace(/[<>:"/\\|?*]/gu, "_")
     .replace(/\s+/gu, " ")
@@ -88,13 +90,15 @@ function isValidBase64(compact: string): boolean {
 }
 
 function decodeBase64(raw: unknown): Buffer {
-  if (typeof raw !== "string") throw new Error("附件内容格式无效");
+  if (typeof raw !== "string") throw new Error(m("附件内容格式无效"));
   const compact = raw.replace(/\s+/gu, "");
-  if (!isValidBase64(compact)) throw new Error("附件内容不是有效的 Base64");
+  if (!isValidBase64(compact)) throw new Error(m("附件内容不是有效的 Base64"));
   const approximateBytes = Math.floor((compact.length * 3) / 4);
   if (approximateBytes > CHAT_ATTACHMENT_LIMITS.maxFileBytes + 3)
     throw new Error(
-      `单个文件不能超过 ${Math.round(CHAT_ATTACHMENT_LIMITS.maxFileBytes / (1024 * 1024))} MB`,
+      m("单个文件不能超过 {n} MB", {
+        n: Math.round(CHAT_ATTACHMENT_LIMITS.maxFileBytes / (1024 * 1024)),
+      }),
     );
   return Buffer.from(compact, "base64");
 }
@@ -125,28 +129,38 @@ export async function saveAttachmentFile(
   let mime: string;
   if (detectedImage) {
     if (buffer.length === 0)
-      throw new Error(`无法识别的图片文件：${displayName}`);
+      throw new Error(m("无法识别的图片文件：{name}", { name: displayName }));
     if (buffer.length > CHAT_ATTACHMENT_LIMITS.maxImageBytes)
       throw new Error(
-        `图片 ${displayName} 超过 ${Math.round(CHAT_ATTACHMENT_LIMITS.maxImageBytes / (1024 * 1024))} MB 上限`,
+        m("图片 {name} 超过 {n} MB 上限", {
+          name: displayName,
+          n: Math.round(CHAT_ATTACHMENT_LIMITS.maxImageBytes / (1024 * 1024)),
+        }),
       );
     kind = "image";
     mime = detectedImage;
   } else {
     if (isKnownUnsupportedImage(displayName, suppliedMime))
       throw new Error(
-        `暂不支持该图片格式：${displayName}（支持 PNG、JPEG、WebP、GIF）`,
+        m("暂不支持该图片格式：{name}（支持 PNG、JPEG、WebP、GIF）", {
+          name: displayName,
+        }),
       );
     if (
       isSupportedImageExtension(displayName) ||
       isSupportedImageMime(suppliedMime)
     )
       throw new Error(
-        `无法识别的图片文件：${displayName}（文件内容与图片格式不符或已损坏）`,
+        m("无法识别的图片文件：{name}（文件内容与图片格式不符或已损坏）", {
+          name: displayName,
+        }),
       );
     if (buffer.length > CHAT_ATTACHMENT_LIMITS.maxFileBytes)
       throw new Error(
-        `文件 ${displayName} 超过 ${Math.round(CHAT_ATTACHMENT_LIMITS.maxFileBytes / (1024 * 1024))} MB 上限`,
+        m("文件 {name} 超过 {n} MB 上限", {
+          name: displayName,
+          n: Math.round(CHAT_ATTACHMENT_LIMITS.maxFileBytes / (1024 * 1024)),
+        }),
       );
     kind = "file";
     mime =
@@ -184,7 +198,7 @@ async function assertNotSymlink(target: string, missingMessage: string) {
       throw new Error(missingMessage);
     throw error;
   }
-  if (stats.isSymbolicLink()) throw new Error("附件路径不能是符号链接");
+  if (stats.isSymbolicLink()) throw new Error(m("附件路径不能是符号链接"));
   return stats;
 }
 
@@ -192,21 +206,21 @@ export async function resolveAttachmentFile(
   projectRoot: string,
   relativePath: string,
 ): Promise<ResolvedAttachmentFile> {
-  if (!isSafeAttachmentPath(relativePath)) throw new Error("无效的附件路径");
+  if (!isSafeAttachmentPath(relativePath)) throw new Error(m("无效的附件路径"));
   const root = path.resolve(projectRoot);
   const attachmentsRoot = path.join(root, ".wordhub", "attachments");
   const parts = relativePath.split("/");
   const target = path.resolve(root, ...parts);
   const relative = path.relative(attachmentsRoot, target);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
-    throw new Error("无效的附件路径");
+    throw new Error(m("无效的附件路径"));
   const id = attachmentIdFromPath(relativePath)!;
   const storedName = parts[3]!;
-  await assertNotSymlink(attachmentsRoot, "附件不存在");
+  await assertNotSymlink(attachmentsRoot, MISSING);
   const idDirectory = path.join(attachmentsRoot, id);
-  await assertNotSymlink(idDirectory, "附件不存在");
-  const stats = await assertNotSymlink(target, "附件不存在");
-  if (!stats.isFile()) throw new Error("附件不存在");
+  await assertNotSymlink(idDirectory, MISSING);
+  const stats = await assertNotSymlink(target, MISSING);
+  if (!stats.isFile()) throw new Error(MISSING);
   return { absolutePath: target, id, storedName };
 }
 
@@ -231,7 +245,7 @@ export async function inspectAttachmentPreview(
       preview: "unsupported",
       kind: "file",
       mime: "application/octet-stream",
-      note: "文件超过预览大小上限，暂不支持内嵌预览。",
+      note: m("文件超过预览大小上限，暂不支持内嵌预览。"),
     };
   }
   const bytes = await readFile(resolved.absolutePath);
@@ -243,7 +257,7 @@ export async function inspectAttachmentPreview(
         preview: "unsupported",
         kind,
         mime: detected,
-        note: "图片超过预览大小上限，暂不支持内嵌预览。",
+        note: m("图片超过预览大小上限，暂不支持内嵌预览。"),
       };
     }
     return {
@@ -261,7 +275,7 @@ export async function inspectAttachmentPreview(
         preview: "unsupported",
         kind: "file",
         mime: "application/pdf",
-        note: "这张 PDF 文件头无效或已损坏，无法预览。",
+        note: m("这张 PDF 文件头无效或已损坏，无法预览。"),
       };
     }
     if (bytes.length > CHAT_ATTACHMENT_LIMITS.previewPdfBytes) {
@@ -269,7 +283,9 @@ export async function inspectAttachmentPreview(
         preview: "unsupported",
         kind: "file",
         mime: "application/pdf",
-        note: `PDF 超过 ${Math.round(CHAT_ATTACHMENT_LIMITS.previewPdfBytes / (1024 * 1024))} MB，暂不支持内嵌预览。`,
+        note: m("PDF 超过 {n} MB，暂不支持内嵌预览。", {
+          n: Math.round(CHAT_ATTACHMENT_LIMITS.previewPdfBytes / (1024 * 1024)),
+        }),
       };
     }
     return {
@@ -284,7 +300,7 @@ export async function inspectAttachmentPreview(
       preview: "unsupported",
       kind: "file",
       mime,
-      note: "正在读取 DOCX 正文…",
+      note: m("正在读取 DOCX 正文…"),
     };
   }
   if (isTextAttachment(resolved.storedName, mime)) {
@@ -304,7 +320,9 @@ export async function inspectAttachmentPreview(
     preview: "unsupported",
     kind: "file",
     mime,
-    note: "此文件格式暂不支持内嵌预览；文件已保存，可被 Agent 作为附件读取。",
+    note: m(
+      "此文件格式暂不支持内嵌预览；文件已保存，可被 Agent 作为附件读取。",
+    ),
   };
 }
 
@@ -316,7 +334,7 @@ export async function removeAttachmentFile(
   try {
     resolved = await resolveAttachmentFile(projectRoot, relativePath);
   } catch (error) {
-    if (error instanceof Error && error.message === "附件不存在") return false;
+    if (error instanceof Error && error.message === MISSING) return false;
     throw error;
   }
   try {
@@ -346,45 +364,47 @@ export async function normalizeRunAttachments(
   raw: unknown,
 ): Promise<ChatAttachment[]> {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw)) throw new Error("附件信息格式无效");
+  if (!Array.isArray(raw)) throw new Error(m("附件信息格式无效"));
   if (raw.length === 0) return [];
   if (raw.length > CHAT_ATTACHMENT_LIMITS.maxCount)
     throw new Error(
-      `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件`,
+      m("每条消息最多添加 {n} 个附件", {
+        n: CHAT_ATTACHMENT_LIMITS.maxCount,
+      }),
     );
-  if (!projectRoot) throw new Error("请先链接项目文件夹后再发送附件");
+  if (!projectRoot) throw new Error(m("请先链接项目文件夹后再发送附件"));
   const result: ChatAttachment[] = [];
   const seen = new Set<string>();
   let totalBytes = 0;
   for (const entry of raw) {
     if (!entry || typeof entry !== "object")
-      throw new Error("附件信息格式无效");
+      throw new Error(m("附件信息格式无效"));
     const value = entry as Record<string, unknown>;
     const relativePath = typeof value.path === "string" ? value.path : "";
-    if (!isSafeAttachmentPath(relativePath)) throw new Error("附件路径无效");
+    if (!isSafeAttachmentPath(relativePath)) throw new Error(m("附件路径无效"));
     const id = attachmentIdFromPath(relativePath);
-    if (!id || id !== value.id) throw new Error("附件信息无效");
+    if (!id || id !== value.id) throw new Error(m("附件信息无效"));
     if (seen.has(relativePath)) continue;
     let resolved: ResolvedAttachmentFile;
     try {
       resolved = await resolveAttachmentFile(projectRoot, relativePath);
     } catch {
-      throw new Error("附件不存在或已被移除，请重新添加");
+      throw new Error(m("附件不存在或已被移除，请重新添加"));
     }
     const stats = await lstat(resolved.absolutePath);
     const head = await readHead(resolved.absolutePath);
     const detectedImage = detectAttachmentImageMime(head);
     const claimedKind =
       value.kind === "image" ? "image" : value.kind === "file" ? "file" : null;
-    if (!claimedKind) throw new Error("附件信息无效");
+    if (!claimedKind) throw new Error(m("附件信息无效"));
     if (claimedKind === "image" && !detectedImage)
-      throw new Error("附件信息无效：图片内容无法识别");
+      throw new Error(m("附件信息无效：图片内容无法识别"));
     const kind: ChatAttachmentKind = detectedImage ? "image" : "file";
     const maxBytes =
       kind === "image"
         ? CHAT_ATTACHMENT_LIMITS.maxImageBytes
         : CHAT_ATTACHMENT_LIMITS.maxFileBytes;
-    if (stats.size > maxBytes) throw new Error("附件超过大小上限");
+    if (stats.size > maxBytes) throw new Error(m("附件超过大小上限"));
     const storedName = resolved.storedName;
     const rawName =
       typeof value.name === "string"
@@ -399,7 +419,9 @@ export async function normalizeRunAttachments(
     totalBytes += stats.size;
     if (totalBytes > CHAT_ATTACHMENT_LIMITS.maxTotalBytes)
       throw new Error(
-        `附件总大小不能超过 ${Math.round(CHAT_ATTACHMENT_LIMITS.maxTotalBytes / (1024 * 1024))} MB`,
+        m("附件总大小不能超过 {n} MB", {
+          n: Math.round(CHAT_ATTACHMENT_LIMITS.maxTotalBytes / (1024 * 1024)),
+        }),
       );
     seen.add(relativePath);
     result.push({

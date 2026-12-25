@@ -2,6 +2,7 @@ import type { GraphKind, TimelineEntry } from "@wordhub/contracts";
 import { Pause, Play } from "lucide-react";
 import type { CSSProperties } from "react";
 import { GRAPH_KINDS, kindLabels } from "./shared";
+import { chapterText, t } from "../../../i18n";
 
 /** 右上角：三个类型开关兼图例，以及推演、居中。 */
 export function GraphTools({
@@ -46,7 +47,7 @@ export function GraphTools({
         onClick={onConfirmedOnly}
         data-testid="graph-confirmed-only"
       >
-        只看已确认
+        {t("只看已确认")}
       </button>
       {!academic && (
         <button
@@ -56,7 +57,7 @@ export function GraphTools({
           onClick={onSim}
           data-testid="sim-open"
         >
-          推演
+          {t("推演")}
         </button>
       )}
       <button
@@ -65,7 +66,7 @@ export function GraphTools({
         onClick={onFit}
         data-testid="graph-fit"
       >
-        居中
+        {t("居中")}
       </button>
     </div>
   );
@@ -86,14 +87,15 @@ export function GraphTime({
   onChange(position: number): void;
 }) {
   const last = timeline.length - 1;
-  const current = timeline[position]?.label;
+  const label = timeline[position]?.label;
+  const current = label && chapterText(label);
   const Icon = playing ? Pause : Play;
   const played = { "--played": `${(position / Math.max(last, 1)) * 100}%` };
   return (
     <div className="graph-time">
       <button
         type="button"
-        aria-label={playing ? "暂停" : "一章一章播放"}
+        aria-label={playing ? t("暂停") : t("一章一章播放")}
         disabled={last < 1}
         onClick={onPlay}
         data-testid="graph-play"
@@ -112,7 +114,7 @@ export function GraphTime({
         value={position}
         disabled={last < 1}
         style={played as CSSProperties}
-        aria-label="截至章节"
+        aria-label={t("截至章节")}
         aria-valuetext={current}
         onChange={(event) => onChange(Number(event.target.value))}
         data-testid="graph-time"

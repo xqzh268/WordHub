@@ -10,6 +10,7 @@ import { useWorkbench } from "../../state/store";
 import { promotionOf } from "./decisionView";
 import { groupEntries, inactiveNote, summaryMeta } from "./summaryView";
 import { TurnSource } from "./TurnSource";
+import { m, t, tm } from "../../../i18n";
 
 type Location = { projectId: string; sessionId: string };
 
@@ -63,7 +64,9 @@ export function SummaryPanel({
     setConfirming(false);
     void act(async () => {
       if (!(await useWorkbench.getState().rebuildSessionSummary(sessionId)))
-        throw new Error("没有开始整理：可能正在整理，或还没有可整理的内容。");
+        throw new Error(
+          m("没有开始整理：可能正在整理，或还没有可整理的内容。"),
+        );
     });
   };
 
@@ -88,22 +91,26 @@ export function SummaryPanel({
 
   return (
     <div id={id} className="summary-panel selectable">
-      {!state.enabled && <p>自动整理已在项目设置里关闭，现有摘要不会带入。</p>}
+      {!state.enabled && (
+        <p>{t("自动整理已在项目设置里关闭，现有摘要不会带入。")}</p>
+      )}
       {state.error && (
-        <p className="summary-error">上次整理失败：{state.error}</p>
+        <p className="summary-error">
+          {t("上次整理失败：{error}", { error: tm(state.error) })}
+        </p>
       )}
       {groups.map((group) => (
         <section key={group.kind}>
-          <h3>{group.title}</h3>
+          <h3>{t(group.title)}</h3>
           {rows(group.entries)}
         </section>
       ))}
       {summary && entries.length === 0 && (
-        <p>已整理的内容里没有需要记下的条目。</p>
+        <p>{t("已整理的内容里没有需要记下的条目。")}</p>
       )}
       {summary?.progress && (
         <section>
-          <h3>进展</h3>
+          <h3>{t("进展")}</h3>
           <p className="summary-text">{summary.progress}</p>
         </section>
       )}
@@ -111,7 +118,7 @@ export function SummaryPanel({
         <details className="summary-inactive" data-testid="summary-inactive">
           <summary>
             <ChevronRight size={13} strokeWidth={1.6} aria-hidden />
-            已替换、已了结、已作废 · {inactive.length} 条
+            {t("已替换、已了结、已作废 · {n} 条", { n: inactive.length })}
           </summary>
           {rows(inactive)}
         </details>
@@ -121,14 +128,16 @@ export function SummaryPanel({
         {confirming ? (
           <div className="summary-confirm">
             <p>
-              会从头整理本会话的全部内容，并产生少量费用。已作废的条目仍然作废。
+              {t(
+                "会从头整理本会话的全部内容，并产生少量费用。已作废的条目仍然作废。",
+              )}
             </p>
             <button
               type="button"
               className="btn"
               onClick={() => setConfirming(false)}
             >
-              取消
+              {t("取消")}
             </button>
             <button
               type="button"
@@ -137,7 +146,7 @@ export function SummaryPanel({
               disabled={busy || state.updating}
               onClick={rebuild}
             >
-              确认重新整理
+              {t("确认重新整理")}
             </button>
           </div>
         ) : (
@@ -148,12 +157,12 @@ export function SummaryPanel({
             disabled={busy || state.updating}
             onClick={() => setConfirming(true)}
           >
-            重新整理
+            {t("重新整理")}
           </button>
         )}
         {failure && !failure.entryId && (
           <p className="summary-error" role="alert">
-            {failure.text}
+            {tm(failure.text)}
           </p>
         )}
       </footer>
@@ -187,7 +196,7 @@ function EntryRow({
       {entry.quote && <q className="summary-quote">{entry.quote}</q>}
       {note && <p>{note}</p>}
       <div className="summary-actions">
-        <span>第 {entry.turn} 轮</span>
+        <span>{t("第 {turn} 轮", { turn: entry.turn })}</span>
         <button
           type="button"
           className="summary-action"
@@ -195,7 +204,7 @@ function EntryRow({
           aria-expanded={showSource}
           onClick={() => setShowSource(!showSource)}
         >
-          {showSource ? "收起出处" : "查看出处"}
+          {showSource ? t("收起出处") : t("查看出处")}
         </button>
         {promotion?.note && <span>{promotion.note}</span>}
         {promotion && !promotion.note && (
@@ -203,11 +212,11 @@ function EntryRow({
             type="button"
             className="summary-action"
             data-testid={`summary-promote-${entry.id}`}
-            title="所有会话和角色都会遵守"
+            title={t("所有会话和角色都会遵守")}
             disabled={busy}
             onClick={() => onPromote(entry)}
           >
-            升为项目决定
+            {t("升为项目决定")}
           </button>
         )}
         {entry.status === "active" && (
@@ -215,11 +224,11 @@ function EntryRow({
             type="button"
             className="summary-action"
             data-testid={`summary-dismiss-${entry.id}`}
-            title="不再带给后面的角色"
+            title={t("不再带给后面的角色")}
             disabled={busy}
             onClick={() => onSetActive(entry.id, false)}
           >
-            作废
+            {t("作废")}
           </button>
         )}
         {entry.status === "dismissed" && (
@@ -227,17 +236,17 @@ function EntryRow({
             type="button"
             className="summary-action"
             data-testid={`summary-restore-${entry.id}`}
-            title="重新带给后面的角色"
+            title={t("重新带给后面的角色")}
             disabled={busy}
             onClick={() => onSetActive(entry.id, true)}
           >
-            恢复
+            {t("恢复")}
           </button>
         )}
       </div>
       {error && (
         <p className="summary-error" role="alert">
-          {error}
+          {tm(error)}
         </p>
       )}
       {showSource && (

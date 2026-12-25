@@ -7,6 +7,7 @@ import { DecisionsPanel } from "./DecisionsPanel";
 import { decisionsHeadline } from "./decisionView";
 import { SummaryPanel } from "./SessionSummary";
 import { summaryHeadline } from "./summaryView";
+import { t } from "../../../i18n";
 
 /** 聊天顶部的项目决定与会话摘要。只订阅这两项，流式输出时不重新渲染。 */
 export const NotesBar = memo(function NotesBar() {
@@ -90,10 +91,10 @@ function Notes({
           >
             <span>{headline.text}</span>
             {headline.updating && (
-              <span className="summary-updating">正在整理…</span>
+              <span className="summary-updating">{t("正在整理…")}</span>
             )}
             {headline.failed && (
-              <span className="summary-failed">上次整理失败</span>
+              <span className="summary-failed">{t("上次整理失败")}</span>
             )}
           </NotesToggle>
           {open === "summary" && (

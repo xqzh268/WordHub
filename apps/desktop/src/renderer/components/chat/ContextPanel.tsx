@@ -1,34 +1,34 @@
 import { ChevronRight } from "lucide-react";
 import type { ContextEntry } from "../../state/contextManifest";
-
-const numbers = new Intl.NumberFormat("zh-CN");
+import { t } from "../../../i18n";
+import { formatNumber } from "../../../i18n/format";
 
 function sourceName(entry: ContextEntry): string {
   switch (entry.id) {
     case "current-prompt":
-      return "本轮指令";
+      return t("本轮指令");
     case "session-history":
-      return "本会话问答";
+      return t("本会话问答");
     case "session-summary":
-      return "会话摘要";
+      return t("会话摘要");
     case "project-decisions":
-      return "项目决定";
+      return t("项目决定");
     case "user-attachments":
-      return "附件";
+      return t("附件");
     default:
       switch (entry.kind) {
         case "outline":
-          return entry.id === "academic-brief" ? "项目说明" : "大纲";
+          return entry.id === "academic-brief" ? t("项目说明") : t("大纲");
         case "bible":
-          return "设定";
+          return t("设定");
         case "memory":
-          return "项目记忆";
+          return t("项目记忆");
         case "document":
-          return "正文";
+          return t("正文");
         case "recent":
-          return "近期对话";
+          return t("近期对话");
         default:
-          return "补充资料";
+          return t("补充资料");
       }
   }
 }
@@ -36,10 +36,14 @@ function sourceName(entry: ContextEntry): string {
 function detail(entry: ContextEntry): string | undefined {
   if (entry.id === "current-prompt") return undefined;
   if (entry.id === "session-history" && entry.includedTurns !== undefined)
-    return `沿用 ${entry.includedTurns} 轮`;
+    return t("沿用 {n} 轮", { n: entry.includedTurns });
   if (entry.id === "session-summary")
-    return `整理了 ${entry.coveredTurns ?? 0} 轮 · 带入 ${entry.entries ?? 0} 条`;
-  if (entry.id === "project-decisions") return `带入 ${entry.entries ?? 0} 条`;
+    return [
+      t("整理了 {n} 轮", { n: entry.coveredTurns ?? 0 }),
+      t("带入 {n} 条", { n: entry.entries ?? 0 }),
+    ].join(" · ");
+  if (entry.id === "project-decisions")
+    return t("带入 {n} 条", { n: entry.entries ?? 0 });
   return entry.sourcePath || entry.id;
 }
 
@@ -61,21 +65,31 @@ export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
     <details className="context-panel">
       <summary>
         <ChevronRight size={13} strokeWidth={1.6} aria-hidden />
-        <span>查看上下文</span>
+        <span>{t("查看上下文")}</span>
         {history?.includedTurns !== undefined && (
-          <span>沿用 {history.includedTurns} 轮</span>
+          <span>
+            {t("沿用 {n} 轮", {
+              n: history.includedTurns,
+            })}
+          </span>
         )}
-        {decisions && <span>含项目决定</span>}
-        {summary && <span>含会话摘要</span>}
-        <span>约 {numbers.format(total)} token</span>
+        {decisions && <span>{t("含项目决定")}</span>}
+        {summary && <span>{t("含会话摘要")}</span>}
+        <span>{t("约 {n} token", { n: formatNumber(total) })}</span>
         {!!history?.excerptedTurns && (
-          <span className="context-note">上一轮已节选</span>
+          <span className="context-note">{t("上一轮已节选")}</span>
         )}
         {!!history?.omittedTurns && (
-          <span className="context-note">{history.omittedTurns} 轮未带入</span>
+          <span className="context-note">
+            {t("{n} 轮未带入", {
+              n: history.omittedTurns,
+            })}
+          </span>
         )}
         {shortened > 0 && (
-          <span className="context-note">{shortened} 项已裁剪</span>
+          <span className="context-note">
+            {t("{n} 项已裁剪", { n: shortened })}
+          </span>
         )}
       </summary>
       <ul className="context-list">
@@ -87,25 +101,28 @@ export function ContextPanel({ entries }: { entries: ContextEntry[] }) {
               {!!entry.omittedEntries && (
                 <span className="context-note">
                   {" "}
-                  {entry.omittedEntries} 条未带入
+                  {t("{n} 条未带入", {
+                    n: entry.omittedEntries,
+                  })}
                 </span>
               )}
               {isShortened(entry) && (
                 <span className="context-note">
-                  {entry.estimatedTokens ? " 已裁剪" : " 未带入"}
+                  {" "}
+                  {entry.estimatedTokens ? t("已裁剪") : t("未带入")}
                 </span>
               )}
             </span>
             <span className="context-tokens">
-              {numbers.format(entry.estimatedTokens)}
+              {formatNumber(entry.estimatedTokens)}
               {entry.tokenBudget !== undefined && (
-                <span> / {numbers.format(entry.tokenBudget)}</span>
+                <span> / {formatNumber(entry.tokenBudget)}</span>
               )}
             </span>
           </li>
         ))}
       </ul>
-      <p>仅估算清单中的文本，斜线后为该项上限。实际用量见模型回报。</p>
+      <p>{t("仅估算清单中的文本，斜线后为该项上限。实际用量见模型回报。")}</p>
     </details>
   );
 }

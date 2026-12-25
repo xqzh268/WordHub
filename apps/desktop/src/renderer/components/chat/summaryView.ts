@@ -4,11 +4,13 @@ import type {
   SummaryEntry,
   SummaryEntryKind,
 } from "@wordhub/contracts";
+import { m, t } from "../../../i18n";
+import { formatDateTime } from "../../../i18n/format";
 
 const KINDS: { kind: SummaryEntryKind; title: string }[] = [
-  { kind: "constraint", title: "约定" },
-  { kind: "decision", title: "决定" },
-  { kind: "open", title: "待办" },
+  { kind: "constraint", title: m("约定") },
+  { kind: "decision", title: m("决定") },
+  { kind: "open", title: m("待办") },
 ];
 
 /** 有效条目按“约定 / 决定 / 待办”分组，空组不列出；其余状态归入 inactive。 */
@@ -41,8 +43,12 @@ export function summaryHeadline(
   const active = summary?.entries.filter((entry) => entry.status === "active");
   return {
     text: summary
-      ? `会话摘要 · 已整理 ${summary.coveredTurns} 轮 · ${active?.length ?? 0} 条`
-      : "会话摘要",
+      ? [
+          t("会话摘要"),
+          t("已整理 {n} 轮", { n: summary.coveredTurns }),
+          t("{n} 条", { n: active?.length ?? 0 }),
+        ].join(" · ")
+      : t("会话摘要"),
     updating,
     failed,
   };
@@ -55,14 +61,14 @@ export function inactiveNote(
 ): string | undefined {
   switch (entry.status) {
     case "replaced": {
-      if (!entry.replacedBy) return "已替换";
+      if (!entry.replacedBy) return t("已替换");
       const next = entries.find((item) => item.id === entry.replacedBy);
-      return `已替换为：${next?.text ?? entry.replacedBy}`;
+      return t("已替换为：{text}", { text: next?.text ?? entry.replacedBy });
     }
     case "closed":
-      return "已了结";
+      return t("已了结");
     case "dismissed":
-      return "已作废，不再带给后面的角色";
+      return t("已作废，不再带给后面的角色");
     default:
       return undefined;
   }
@@ -72,15 +78,10 @@ export function inactiveNote(
 export function summaryMeta(summary: SessionSummaryPayload): string[] {
   const updated = new Date(summary.updatedAt);
   return [
-    summary.model && `模型 ${summary.model}`,
-    summary.costUsd !== undefined && `累计费用 $${summary.costUsd.toFixed(6)}`,
+    summary.model && t("模型 {model}", { model: summary.model }),
+    summary.costUsd !== undefined &&
+      t("累计费用 {cost}", { cost: `$${summary.costUsd.toFixed(6)}` }),
     !Number.isNaN(updated.getTime()) &&
-      `更新于 ${updated.toLocaleString("zh-CN", {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })}`,
+      t("更新于 {time}", { time: formatDateTime(updated) }),
   ].filter((part): part is string => !!part);
 }

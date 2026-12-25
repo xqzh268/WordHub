@@ -5,6 +5,7 @@ import { apiProtocolLabel } from "../../lib/models";
 import { CcSwitchImportPanel } from "./CcSwitchImportPanel";
 import { CustomProviderForm } from "./CustomProviderForm";
 import type { ProviderPresetItem } from "./types";
+import { t, tm } from "../../../i18n";
 
 const POPULAR_PRESETS = new Set([
   "openai",
@@ -76,24 +77,25 @@ export function AddProviderPanel({
     <div className="provider-detail-card" data-testid="add-provider-panel">
       <div className="detail-card-head">
         <div>
-          <h3>添加服务商</h3>
+          <h3>{t("添加服务商")}</h3>
           <span className="section-note">
-            从 Pi 内置目录一键启用官方服务商，或接入任意 OpenAI / Anthropic
-            兼容中转站。
+            {t(
+              "从 Pi 内置目录一键启用官方服务商，或接入任意 OpenAI / Anthropic 兼容中转站。",
+            )}
           </span>
         </div>
         <button
           type="button"
           className="btn"
           onClick={onClose}
-          aria-label="关闭添加服务商面板"
+          aria-label={t("关闭添加服务商面板")}
         >
           <X size={13} />
-          <span>返回详情</span>
+          <span>{t("返回详情")}</span>
         </button>
       </div>
 
-      <div className="add-mode-tabs" role="tablist" aria-label="添加方式">
+      <div className="add-mode-tabs" role="tablist" aria-label={t("添加方式")}>
         <button
           type="button"
           role="tab"
@@ -105,7 +107,7 @@ export function AddProviderPanel({
             setMode("preset");
           }}
         >
-          预设服务商目录（{presets.length}）
+          {t("预设服务商目录（{n}）", { n: presets.length })}
         </button>
         <button
           type="button"
@@ -118,7 +120,7 @@ export function AddProviderPanel({
             setMode("custom");
           }}
         >
-          自定义服务商…
+          {t("自定义服务商…")}
         </button>
         <button
           type="button"
@@ -131,13 +133,13 @@ export function AddProviderPanel({
             setMode("ccswitch");
           }}
         >
-          从 CC Switch 导入
+          {t("从 CC Switch 导入")}
         </button>
       </div>
 
       {error && (
         <p className="provider-inline-error" role="alert">
-          {error}
+          {tm(error)}
         </p>
       )}
 
@@ -149,14 +151,14 @@ export function AddProviderPanel({
               className="text-input mp-search-input"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索预设服务商名称、ID 或域名…"
-              aria-label="搜索预设服务商"
+              placeholder={t("搜索预设服务商名称、ID 或域名…")}
+              aria-label={t("搜索预设服务商")}
             />
           </div>
 
           {!q && quickRecommendations.length > 0 && (
             <div className="preset-quick-row">
-              <span className="preset-quick-label">常用推荐</span>
+              <span className="preset-quick-label">{t("常用推荐")}</span>
               <div className="preset-quick-chips">
                 {quickRecommendations.map((item) => (
                   <button
@@ -190,7 +192,11 @@ export function AddProviderPanel({
                   <div className="preset-card-meta">
                     <code className="mono">{item.id}</code>
                     <span>·</span>
-                    <span>{item.modelCount} 个模型</span>
+                    <span>
+                      {t("{n} 个模型", {
+                        n: item.modelCount,
+                      })}
+                    </span>
                   </div>
                   {item.baseUrl && (
                     <div className="preset-card-url mono" title={item.baseUrl}>
@@ -205,7 +211,7 @@ export function AddProviderPanel({
                     onClick={() => onInspectExisting(item.id)}
                   >
                     <Check size={12} />
-                    <span>已添加</span>
+                    <span>{t("已添加")}</span>
                   </button>
                 ) : (
                   <button
@@ -216,14 +222,16 @@ export function AddProviderPanel({
                     onClick={() => void handleAddPreset(item.id)}
                   >
                     <Plus size={12} />
-                    <span>{busyId === item.id ? "添加中…" : "添加"}</span>
+                    <span>{busyId === item.id ? t("添加中…") : t("添加")}</span>
                   </button>
                 )}
               </div>
             ))}
             {filteredPresets.length === 0 && (
               <p className="section-note" style={{ margin: "10px 0" }}>
-                没有找到匹配的预设服务商，可切换到「自定义服务商」手动接入。
+                {t(
+                  "没有找到匹配的预设服务商，可切换到「自定义服务商」手动接入。",
+                )}
               </p>
             )}
           </div>

@@ -26,7 +26,7 @@ const {
 async function openPackaged(userData, workspaceRoot, check) {
   const app = await _electron.launch({
     executablePath,
-    args: [`--user-data-dir=${userData}`],
+    args: ["--lang=zh-CN", `--user-data-dir=${userData}`],
     cwd,
     env: {
       ...env,

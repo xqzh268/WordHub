@@ -1,4 +1,5 @@
 import type { ProjectKind } from "@wordhub/contracts";
+import { englishName, m, t, tm } from "../../i18n";
 
 export type AgentMeta = {
   id: string;
@@ -13,41 +14,41 @@ export type AgentMeta = {
 export const AGENTS: AgentMeta[] = [
   {
     id: "planner",
-    name: "纲领",
+    name: m("纲领"),
     color: "var(--agent-planner)",
-    role: "问询需求，规划大纲与人物",
+    role: m("问询需求，规划大纲与人物"),
     model: "deepseek-v4-pro",
     reasoning: "high",
   },
   {
     id: "writer",
-    name: "写手",
+    name: m("写手"),
     color: "var(--agent-writer)",
-    role: "按章撰写正文",
+    role: m("按章撰写正文"),
     model: "deepseek-v4-pro",
     reasoning: "high",
   },
   {
     id: "editor",
-    name: "编辑",
+    name: m("编辑"),
     color: "var(--agent-editor)",
-    role: "语言、格式与字数校验",
+    role: m("语言、格式与字数校验"),
     model: "deepseek-flash",
     reasoning: "low",
   },
   {
     id: "reviewer",
-    name: "评审",
+    name: m("评审"),
     color: "var(--agent-reviewer)",
-    role: "核验设定，纠正偏离大纲",
+    role: m("核验设定，纠正偏离大纲"),
     model: "deepseek-v4-pro",
     reasoning: "max",
   },
   {
     id: "observer",
-    name: "史官",
+    name: m("史官"),
     color: "var(--agent-observer)",
-    role: "抽取人物、事实与关系",
+    role: m("抽取人物、事实与关系"),
     model: "deepseek-flash",
     reasoning: "low",
   },
@@ -57,49 +58,49 @@ export const AGENTS: AgentMeta[] = [
 export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "planner",
-    name: "纲领",
+    name: m("纲领"),
     color: "var(--agent-planner)",
-    role: "拆解写作任务，规划论文大纲与结构",
+    role: m("拆解写作任务，规划论文大纲与结构"),
     model: "deepseek-v4-pro",
     reasoning: "high",
   },
   {
     id: "researcher",
-    name: "调研",
+    name: m("调研"),
     color: "var(--agent-researcher)",
-    role: "梳理文献、代码仓与实验证据",
+    role: m("梳理文献、代码仓与实验证据"),
     model: "deepseek-v4-pro",
     reasoning: "high",
   },
   {
     id: "writer",
-    name: "写手",
+    name: m("写手"),
     color: "var(--agent-writer)",
-    role: "按章撰写规范学术正文",
+    role: m("按章撰写规范学术正文"),
     model: "deepseek-v4-pro",
     reasoning: "high",
   },
   {
     id: "editor",
-    name: "编辑",
+    name: m("编辑"),
     color: "var(--agent-editor)",
-    role: "润色学术表达、格式与术语",
+    role: m("润色学术表达、格式与术语"),
     model: "deepseek-flash",
     reasoning: "low",
   },
   {
     id: "reviewer",
-    name: "评审",
+    name: m("评审"),
     color: "var(--agent-reviewer)",
-    role: "核查证据来源、引用与论证逻辑",
+    role: m("核查证据来源、引用与论证逻辑"),
     model: "deepseek-v4-pro",
     reasoning: "max",
   },
   {
     id: "observer",
-    name: "记录员",
+    name: m("记录员"),
     color: "var(--agent-observer)",
-    role: "整理术语表、核心结论与章节摘要",
+    role: m("整理术语表、核心结论与章节摘要"),
     model: "deepseek-flash",
     reasoning: "low",
   },
@@ -131,7 +132,7 @@ const unknownAgent = (id: string): AgentMeta => ({
   id,
   name: id,
   color: "var(--ink-4)",
-  role: "已不存在的 Agent",
+  role: m("已不存在的 Agent"),
   model: "",
   reasoning: "",
 });
@@ -139,8 +140,39 @@ const unknownAgent = (id: string): AgentMeta => ({
 export const agentById = (id: string): AgentMeta =>
   allAgents().find((agent) => agent.id === id) ?? unknownAgent(id);
 
+/** 自建角色的名字与说明由作者写，照原样显示。 */
+export const agentName = (agent: Pick<AgentMeta, "id" | "name">): string =>
+  activeBuiltinAgents().some((item) => item.id === agent.id)
+    ? t(agent.name)
+    : agent.name;
+export const agentRole = (agent: AgentMeta): string =>
+  customAgents.some((item) => item.id === agent.id)
+    ? tm(agent.role)
+    : t(agent.role);
+
+/** 内置角色的中英文名都认，英文不分大小写；与自建角色同名时以自建的为准。 */
 export const agentByName = (name: string): AgentMeta | undefined =>
-  allAgents().find((agent) => agent.name === name);
+  allAgents().find((agent) => agent.name === name) ??
+  activeBuiltinAgents().find(
+    (agent) => englishName(agent.name)?.toLowerCase() === name.toLowerCase(),
+  );
+
+/** 把文字里认得出的 @名字 逐个换掉。 */
+const replaceMentions = (
+  text: string,
+  nameOf: (agent: AgentMeta) => string,
+): string =>
+  text.replace(/(^|\s)@(\S+)/gu, (all, before: string, name: string) => {
+    const agent = agentByName(name);
+    return agent ? `${before}@${nameOf(agent)}` : all;
+  });
+
+/** 后台与记录里一律用中文名。 */
+export const toBackendMentions = (text: string): string =>
+  replaceMentions(text, (agent) => agent.name);
+/** 历史消息按界面语言换名。 */
+export const showMentions = (text: string): string =>
+  replaceMentions(text, agentName);
 
 /** 解析消息开头的 @mention，未指定时交给纲领（协调器默认入口）。 */
 export function routeMessage(text: string): { agent: AgentMeta; body: string } {
@@ -152,38 +184,38 @@ export function routeMessage(text: string): { agent: AgentMeta; body: string } {
 }
 
 const TOOL_LABELS: Record<string, string> = {
-  wordhub_echo: "回声工具",
-  "doc.read": "读取文档",
-  "doc.write": "写入文档",
-  "bible.read": "读取项目设定",
-  "bible.propose": "提出设定修改",
-  "bible.edit": "修改项目设定",
-  "history.search": "检索对话与文稿",
-  "history.get": "读取历史原文",
-  "reference.list": "列出参考库",
-  "reference.search": "检索参考库",
-  "reference.read": "阅读参考库章节",
-  "workspace.tree": "浏览工作区目录",
-  "workspace.search": "检索工作区代码与资料",
-  "workspace.read": "只读查看工作区文件",
-  "latex.read": "读取 LaTeX 源码",
-  "latex.write": "修改 LaTeX 正文（需审批）",
-  "latex.edit": "修改 LaTeX 正文",
+  wordhub_echo: m("回声工具"),
+  "doc.read": m("读取文档"),
+  "doc.write": m("写入文档"),
+  "bible.read": m("读取项目设定"),
+  "bible.propose": m("提出设定修改"),
+  "bible.edit": m("修改项目设定"),
+  "history.search": m("检索对话与文稿"),
+  "history.get": m("读取历史原文"),
+  "reference.list": m("列出参考库"),
+  "reference.search": m("检索参考库"),
+  "reference.read": m("阅读参考库章节"),
+  "workspace.tree": m("浏览工作区目录"),
+  "workspace.search": m("检索工作区代码与资料"),
+  "workspace.read": m("只读查看工作区文件"),
+  "latex.read": m("读取 LaTeX 源码"),
+  "latex.write": m("修改 LaTeX 正文（需审批）"),
+  "latex.edit": m("修改 LaTeX 正文"),
 };
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name;
 
 const TASK_KIND_LABELS: Record<string, string> = {
-  "agent.run": "答复",
-  research: "调研",
-  write: "撰写",
-  edit: "润色",
-  review: "核验",
-  rework: "返工",
-  consult: "征询意见",
-  summary: "汇总",
-  observe: "定稿整理",
-  layout: "修正排版",
-  ledger: "同步台账",
+  "agent.run": m("答复"),
+  research: m("调研"),
+  write: m("撰写"),
+  edit: m("润色"),
+  review: m("核验"),
+  rework: m("返工"),
+  consult: m("征询意见"),
+  summary: m("汇总"),
+  observe: m("定稿整理"),
+  layout: m("修正排版"),
+  ledger: m("同步台账"),
 };
 /** 任务行的显示名：「写手 · 撰写」。 */
 export const taskLabel = (agentId?: string, kind?: string): string => {
@@ -191,16 +223,16 @@ export const taskLabel = (agentId?: string, kind?: string): string => {
     ? allAgents().find((item) => item.id === agentId || item.name === agentId)
     : undefined;
   const action = kind ? (TASK_KIND_LABELS[kind] ?? kind) : "";
-  return [agent?.name, action].filter(Boolean).join(" · ") || "Agent任务";
+  return [agent?.name, action].filter(Boolean).join(" · ") || m("Agent任务");
 };
 
 export const WORKER_LABEL: Record<string, string> = {
-  offline: "后台未启动",
-  starting: "后台启动中",
-  ready: "后台待命",
-  busy: "后台工作中",
-  stopped: "后台已停止",
-  crashed: "后台已崩溃",
+  offline: m("后台未启动"),
+  starting: m("后台启动中"),
+  ready: m("后台待命"),
+  busy: m("后台工作中"),
+  stopped: m("后台已停止"),
+  crashed: m("后台已崩溃"),
 };
 
 /** settings.models 的结果里，项目级（自建）Agent 对应的展示信息。 */
@@ -220,7 +252,7 @@ export function customAgentsFromModels(
       id: agent.id,
       name: agent.displayName,
       color: agent.avatar?.color || "var(--ink-3)",
-      role: agent.description ?? "自建 Agent",
+      role: agent.description ?? m("自建 Agent"),
       model: agent.model.id,
       reasoning: agent.model.reasoning,
     }));

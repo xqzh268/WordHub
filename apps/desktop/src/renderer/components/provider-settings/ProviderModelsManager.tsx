@@ -29,6 +29,8 @@ import type {
   ProviderModelItem,
   RemoteModel,
 } from "./types";
+import { m, t, tm } from "../../../i18n";
+import { joinList } from "../../../i18n/format";
 
 type FetchApi = CommandPayloads["settings.fetchModels"]["api"];
 
@@ -77,7 +79,7 @@ export function ProviderModelsManager({
   const testModel = async (modelId: string) => {
     const report = (result: { ok?: boolean; text: string }) =>
       setTests((current) => ({ ...current, [modelId]: result }));
-    report({ text: "测试中…" });
+    report({ text: t("测试中…") });
     try {
       const result = await window.wordhub?.invoke("settings.testConnection", {
         provider: provider.id,
@@ -89,10 +91,12 @@ export function ProviderModelsManager({
               ok: true,
               text:
                 result.latencyMs === undefined
-                  ? "测试成功"
-                  : `测试成功 · ${result.latencyMs} ms`,
+                  ? t("测试成功")
+                  : t("测试成功 · {ms} ms", {
+                      ms: result.latencyMs,
+                    }),
             }
-          : { ok: false, text: result?.message || "测试失败" },
+          : { ok: false, text: tm(result?.message || m("测试失败")) },
       );
     } catch (cause) {
       report({ ok: false, text: cleanIpcError(cause) });
@@ -184,7 +188,7 @@ export function ProviderModelsManager({
       ? [...new Set([...currentVisible, model.id])]
       : currentVisible.filter((id) => id !== model.id);
     if (next.length === 0) {
-      setError("每个服务商至少需要保留 1 个可见模型");
+      setError(t("每个服务商至少需要保留 1 个可见模型"));
       return;
     }
     void mutateProvider({
@@ -245,13 +249,13 @@ export function ProviderModelsManager({
       .filter((item) => !seen.has(item.id))
       .map(remoteModelToInput);
     if (added.length === 0) {
-      setNotice("所选模型已在服务商列表中");
+      setNotice(t("所选模型已在服务商列表中"));
       setShowSync(false);
       return;
     }
     await saveEditableModels(
       [...current, ...added],
-      `已追加 ${added.length} 个模型`,
+      t("已追加 {n} 个模型", { n: added.length }),
     );
     setShowSync(false);
   };
@@ -259,7 +263,7 @@ export function ProviderModelsManager({
   const handleManualAdd = async () => {
     const id = manualRow.id.trim();
     if (!id) {
-      setError("请填写要添加的模型 ID");
+      setError(t("请填写要添加的模型 ID"));
       return;
     }
     const problem = contextProblem([manualRow]);
@@ -269,12 +273,12 @@ export function ProviderModelsManager({
     }
     const current = editableModels();
     if (current.some((item) => item.id === id)) {
-      setError(`模型 ${id} 已在自定义/追加列表中`);
+      setError(t("模型 {id} 已在自定义/追加列表中", { id }));
       return;
     }
     await saveEditableModels(
       [...current, rowToInputModel(manualRow)],
-      `已添加模型 ${id}`,
+      t("已添加模型 {id}", { id }),
     );
     setManualRow({ ...EMPTY_ROW, think: "auto" });
     setShowManualAdd(false);
@@ -282,11 +286,21 @@ export function ProviderModelsManager({
 
   const handleDeleteModel = (modelId: string) => {
     const remaining = editableModels().filter((item) => item.id !== modelId);
-    void saveEditableModels(remaining, `已移除模型 ${modelId}`);
+    void saveEditableModels(remaining, t("已移除模型 {id}", { id: modelId }));
   };
 
   const baseUrlForSync = provider.baseUrl ?? provider.defaultBaseUrl ?? "";
   const rendered = filteredModels.slice(0, 100);
+  const firstUnpriced = joinList(
+    unpricedVisible.slice(0, 5).map((model) => model.id),
+  );
+  const unpricedNames =
+    unpricedVisible.length > 5
+      ? t("{names} 等 {n} 个模型", {
+          n: unpricedVisible.length,
+          names: firstUnpriced,
+        })
+      : firstUnpriced;
 
   return (
     <section
@@ -295,10 +309,16 @@ export function ProviderModelsManager({
     >
       <div className="provider-models-head">
         <div>
-          <h4>模型目录管理</h4>
+          <h4>{t("模型目录管理")}</h4>
           <span className="section-note">
-            共 {models.length} 个模型 · 选择器可见 {visibleCount} 个
-            {pinnedIds.length > 0 ? ` · 已置顶 ${pinnedIds.length} 个` : ""}
+            {[
+              t("共 {n} 个模型", { n: models.length }),
+              t("选择器可见 {n} 个", { n: visibleCount }),
+              pinnedIds.length > 0 &&
+                t("已置顶 {n} 个", { n: pinnedIds.length }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </div>
         <div className="provider-models-actions">
@@ -314,7 +334,7 @@ export function ProviderModelsManager({
               }}
             >
               <RefreshCw size={12} />
-              <span>{showSync ? "收起同步" : "从接口同步"}</span>
+              <span>{showSync ? t("收起同步") : t("从接口同步")}</span>
             </button>
           )}
           <button
@@ -328,7 +348,7 @@ export function ProviderModelsManager({
             }}
           >
             <Plus size={12} />
-            <span>{showManualAdd ? "取消添加" : "手动添加模型"}</span>
+            <span>{showManualAdd ? t("取消添加") : t("手动添加模型")}</span>
           </button>
         </div>
       </div>
@@ -338,17 +358,14 @@ export function ProviderModelsManager({
           className="provider-inline-warn"
           data-testid={`unpriced-${provider.id}`}
         >
-          价格未知（预算估算将不计入这部分费用）：
-          {unpricedVisible
-            .slice(0, 5)
-            .map((m) => m.id)
-            .join("、")}
-          {unpricedVisible.length > 5
-            ? ` 等 ${unpricedVisible.length} 个模型`
-            : ""}
-          {provider.userDefined && onEditCustom
-            ? "，可点上方“编辑”补充单价。"
-            : "。"}
+          {t(
+            provider.userDefined && onEditCustom
+              ? m(
+                  "价格未知（预算估算将不计入这部分费用）：{models}，可点上方“编辑”补充单价。",
+                )
+              : m("价格未知（预算估算将不计入这部分费用）：{models}。"),
+            { models: unpricedNames },
+          )}
         </p>
       )}
 
@@ -362,7 +379,7 @@ export function ProviderModelsManager({
             existingIds={models.map((m) => m.id)}
             showApiKeyField={!provider.auth.configured}
             onApiKeyChange={setManualApiKey}
-            triggerLabel="拉取 /models 列表"
+            triggerLabel={t("拉取 /models 列表")}
             onPicked={(picked) => void handlePickedRemote(picked)}
             setError={setError}
           />
@@ -376,7 +393,7 @@ export function ProviderModelsManager({
         >
           <div className="model-row-grid">
             <label className="form-field">
-              <span>模型 ID *</span>
+              <span>{t("模型 ID *")}</span>
               <input
                 className="text-input mono"
                 value={manualRow.id}
@@ -384,24 +401,24 @@ export function ProviderModelsManager({
                   setManualRow((row) => withRowId(row, event.target.value))
                 }
                 onBlur={() => manualDetection.auto(0, manualRow)}
-                placeholder="如 deepseek-chat-proxy"
-                aria-label="新增模型ID"
+                placeholder={t("如 deepseek-chat-proxy")}
+                aria-label={t("新增模型ID")}
               />
             </label>
             <label className="form-field">
-              <span>显示名称</span>
+              <span>{t("显示名称")}</span>
               <input
                 className="text-input"
                 value={manualRow.label}
                 onChange={(event) =>
                   setManualRow({ ...manualRow, label: event.target.value })
                 }
-                placeholder="留空则使用模型 ID"
-                aria-label="新增模型显示名"
+                placeholder={t("留空则使用模型 ID")}
+                aria-label={t("新增模型显示名")}
               />
             </label>
             <label className="form-field">
-              <span>思考能力</span>
+              <span>{t("思考能力")}</span>
               <select
                 className="text-input"
                 value={manualRow.think}
@@ -411,7 +428,7 @@ export function ProviderModelsManager({
                     think: event.target.value as ModelRow["think"],
                   })
                 }
-                aria-label="新增模型思考档位"
+                aria-label={t("新增模型思考档位")}
               >
                 {Object.entries(THINK_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
@@ -421,7 +438,7 @@ export function ProviderModelsManager({
               </select>
             </label>
             <label className="form-field">
-              <span>图片输入</span>
+              <span>{t("图片输入")}</span>
               <select
                 className="text-input"
                 value={manualRow.vision}
@@ -431,12 +448,12 @@ export function ProviderModelsManager({
                     vision: event.target.value as VisionSetting,
                   })
                 }
-                aria-label="新增模型图片输入"
+                aria-label={t("新增模型图片输入")}
               >
                 {(Object.keys(VISION_LABELS) as VisionSetting[]).map(
                   (value) => (
                     <option key={value} value={value}>
-                      {VISION_LABELS[value]}
+                      {t(VISION_LABELS[value])}
                     </option>
                   ),
                 )}
@@ -445,7 +462,7 @@ export function ProviderModelsManager({
             <ContextWindowField
               row={manualRow}
               testId="new"
-              ariaLabel="新增模型上下文"
+              ariaLabel={t("新增模型上下文")}
               canDetect={manualDetection.ready}
               onChange={(text) =>
                 setManualRow((row) => withRowContext(row, text))
@@ -453,31 +470,31 @@ export function ProviderModelsManager({
               onDetect={() => manualDetection.again(0, manualRow)}
             />
             <label className="form-field">
-              <span>输入价 $/1M</span>
+              <span>{t("输入价 $/1M")}</span>
               <input
                 className="text-input mono"
                 value={manualRow.input}
                 onChange={(event) =>
                   setManualRow({ ...manualRow, input: event.target.value })
                 }
-                placeholder="可留空"
-                aria-label="新增模型输入价格"
+                placeholder={t("可留空")}
+                aria-label={t("新增模型输入价格")}
               />
             </label>
             <label className="form-field">
-              <span>输出价 $/1M</span>
+              <span>{t("输出价 $/1M")}</span>
               <input
                 className="text-input mono"
                 value={manualRow.output}
                 onChange={(event) =>
                   setManualRow({ ...manualRow, output: event.target.value })
                 }
-                placeholder="可留空"
-                aria-label="新增模型输出价格"
+                placeholder={t("可留空")}
+                aria-label={t("新增模型输出价格")}
               />
             </label>
           </div>
-          <span className="probe-note">{DETECT_COST_NOTE}</span>
+          <span className="probe-note">{t(DETECT_COST_NOTE)}</span>
           <div className="credential-row" style={{ marginTop: 6 }}>
             <button
               type="button"
@@ -485,14 +502,14 @@ export function ProviderModelsManager({
               disabled={busy || !manualRow.id.trim()}
               onClick={() => void handleManualAdd()}
             >
-              确认添加
+              {t("确认添加")}
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => setShowManualAdd(false)}
             >
-              取消
+              {t("取消")}
             </button>
           </div>
         </div>
@@ -505,18 +522,22 @@ export function ProviderModelsManager({
             className="text-input mp-search-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={`筛选 ${models.length} 个模型…`}
-            aria-label="筛选服务商模型"
+            placeholder={t("筛选 {n} 个模型…", { n: models.length })}
+            aria-label={t("筛选服务商模型")}
             data-testid="provider-models-filter"
           />
         </div>
 
-        <div className="pm-filter-pills" role="group" aria-label="模型筛选视图">
+        <div
+          className="pm-filter-pills"
+          role="group"
+          aria-label={t("模型筛选视图")}
+        >
           {(
             [
-              ["all", "全部"],
-              ["visible", "仅可见"],
-              ["pinned", "已置顶"],
+              ["all", t("全部")],
+              ["visible", t("仅可见")],
+              ["pinned", t("已置顶")],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -539,12 +560,15 @@ export function ProviderModelsManager({
               onClick={() =>
                 void mutateProvider(
                   { visibleModels: filteredModels.map((m) => m.id) },
-                  `已仅保留匹配“${query.trim()}”的 ${filteredModels.length} 个模型在选择器显示`,
+                  t("已仅保留匹配“{query}”的 {n} 个模型在选择器显示", {
+                    query: query.trim(),
+                    n: filteredModels.length,
+                  }),
                 )
               }
             >
               <Eye size={12} />
-              <span>仅保留匹配项</span>
+              <span>{t("仅保留匹配项")}</span>
             </button>
           )}
           {pinnedIds.length > 0 && visibleCount !== pinnedIds.length && (
@@ -555,11 +579,13 @@ export function ProviderModelsManager({
               onClick={() =>
                 void mutateProvider(
                   { visibleModels: pinnedIds },
-                  `已将选择器收敛为 ${pinnedIds.length} 个已置顶模型`,
+                  t("已将选择器收敛为 {n} 个已置顶模型", {
+                    n: pinnedIds.length,
+                  }),
                 )
               }
             >
-              仅显示已置顶
+              {t("仅显示已置顶")}
             </button>
           )}
           {visibleCount < models.length && (
@@ -570,11 +596,11 @@ export function ProviderModelsManager({
               onClick={() =>
                 void mutateProvider(
                   { visibleModels: null },
-                  "已恢复全部模型可见",
+                  t("已恢复全部模型可见"),
                 )
               }
             >
-              全部显示
+              {t("全部显示")}
             </button>
           )}
         </div>
@@ -586,7 +612,7 @@ export function ProviderModelsManager({
           role={error ? "alert" : "status"}
           style={{ margin: "2px 0" }}
         >
-          {error || notice}
+          {tm(error || notice)}
         </p>
       )}
 
@@ -604,7 +630,7 @@ export function ProviderModelsManager({
             >
               <label
                 className="pm-check-wrap"
-                title="是否在模型选择器中优先展示"
+                title={t("是否在模型选择器中优先展示")}
               >
                 <input
                   type="checkbox"
@@ -613,7 +639,7 @@ export function ProviderModelsManager({
                   onChange={(event) =>
                     toggleVisible(model, event.target.checked)
                   }
-                  aria-label={`显示模型 ${model.id}`}
+                  aria-label={t("显示模型 {id}", { id: model.id })}
                 />
               </label>
 
@@ -621,7 +647,9 @@ export function ProviderModelsManager({
                 <div className="pm-item-title">
                   <strong>{model.label}</strong>
                   <code className="mono">{model.id}</code>
-                  {model.isExtra && <span className="tag">自定义追加</span>}
+                  {model.isExtra && (
+                    <span className="tag">{t("自定义追加")}</span>
+                  )}
                 </div>
                 <ModelContextEditor
                   model={model}
@@ -642,13 +670,13 @@ export function ProviderModelsManager({
                   {model.supportsReasoning && (
                     <>
                       <span>·</span>
-                      <span>支持思考</span>
+                      <span>{t("支持思考")}</span>
                     </>
                   )}
                   {model.supportsImages === true && (
                     <>
                       <span>·</span>
-                      <span>支持图片</span>
+                      <span>{t("支持图片")}</span>
                     </>
                   )}
                 </ModelContextEditor>
@@ -658,7 +686,7 @@ export function ProviderModelsManager({
                     role="status"
                     data-testid={`test-model-result-${model.id}`}
                   >
-                    {test.text}
+                    {tm(test.text)}
                   </div>
                 )}
               </div>
@@ -668,19 +696,19 @@ export function ProviderModelsManager({
                   type="button"
                   className="btn"
                   data-testid={`test-model-${model.id}`}
-                  aria-label={`测试模型 ${model.id}`}
-                  title="向该模型发送一次极小请求"
+                  aria-label={t("测试模型 {id}", { id: model.id })}
+                  title={t("向该模型发送一次极小请求")}
                   disabled={test !== undefined && test.ok === undefined}
                   onClick={() => void testModel(model.id)}
                 >
-                  测试
+                  {t("测试")}
                 </button>
                 <button
                   type="button"
                   className={`icon-btn sm pm-pin-btn ${model.pinned ? "is-pinned" : ""}`}
-                  aria-label={`置顶模型 ${model.id}`}
+                  aria-label={t("置顶模型 {id}", { id: model.id })}
                   aria-pressed={Boolean(model.pinned)}
-                  title={model.pinned ? "取消置顶" : "置顶到常用模型"}
+                  title={model.pinned ? t("取消置顶") : t("置顶到常用模型")}
                   disabled={busy}
                   onClick={() => togglePin(model)}
                 >
@@ -690,8 +718,8 @@ export function ProviderModelsManager({
                   <button
                     type="button"
                     className="icon-btn sm pm-del-btn"
-                    aria-label={`删除模型 ${model.id}`}
-                    title="移除该模型"
+                    aria-label={t("删除模型 {id}", { id: model.id })}
+                    title={t("移除该模型")}
                     disabled={busy}
                     onClick={() => handleDeleteModel(model.id)}
                   >
@@ -704,12 +732,14 @@ export function ProviderModelsManager({
         })}
         {filteredModels.length > 100 && (
           <li className="pm-truncated-note">
-            当前匹配 {filteredModels.length} 个模型，仅渲染前 100
-            条；输入更具体关键词即可精准定位。
+            {t(
+              "当前匹配 {n} 个模型，仅渲染前 100 条；输入更具体关键词即可精准定位。",
+              { n: filteredModels.length },
+            )}
           </li>
         )}
         {filteredModels.length === 0 && (
-          <li className="pm-truncated-note">没有符合当前条件的模型。</li>
+          <li className="pm-truncated-note">{t("没有符合当前条件的模型。")}</li>
         )}
       </ul>
     </section>

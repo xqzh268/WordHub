@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
 import type { ProviderItem } from "./types";
+import { t } from "../../../i18n";
 
 function authSummary(auth: ProviderItem["auth"]) {
-  if (!auth.configured) return "尚未配置密钥";
-  if (auth.source === "stored credential") return "密钥已加密保存";
-  return `环境变量 ${auth.source ?? ""}`.trim();
+  if (!auth.configured) return t("尚未配置密钥");
+  if (auth.source === "stored credential") return t("密钥已加密保存");
+  return t("环境变量 {source}", { source: auth.source ?? "" }).trim();
 }
 
 export function ProviderSidebar({
@@ -21,9 +22,9 @@ export function ProviderSidebar({
   onStartAdd: () => void;
 }) {
   return (
-    <aside className="provider-sidebar" aria-label="服务商列表">
+    <aside className="provider-sidebar" aria-label={t("服务商列表")}>
       <div className="provider-sidebar-head">
-        <strong>已配置服务商</strong>
+        <strong>{t("已配置服务商")}</strong>
         <button
           type="button"
           className="btn btn-accent provider-add-btn"
@@ -31,7 +32,7 @@ export function ProviderSidebar({
           onClick={onStartAdd}
         >
           <Plus size={13} />
-          <span>添加服务商</span>
+          <span>{t("添加服务商")}</span>
         </button>
       </div>
 
@@ -46,8 +47,11 @@ export function ProviderSidebar({
           const visible = provider.visibleCount ?? provider.modelCount;
           const modelSummary =
             visible < provider.modelCount
-              ? `${visible}/${provider.modelCount} 模型`
-              : `${provider.modelCount} 模型`;
+              ? t("{visible}/{n} 模型", {
+                  n: provider.modelCount,
+                  visible,
+                })
+              : t("{n} 模型", { n: provider.modelCount });
           return (
             <li key={provider.id}>
               <button
@@ -65,10 +69,10 @@ export function ProviderSidebar({
                   <span className="psi-name">{provider.label}</span>
                   <span className="psi-kind">
                     {!provider.enabled
-                      ? "已停用"
+                      ? t("已停用")
                       : provider.userDefined
-                        ? "自定义"
-                        : "预设"}
+                        ? t("自定义")
+                        : t("预设")}
                   </span>
                 </span>
                 <span className="psi-sub">

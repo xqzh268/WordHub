@@ -13,6 +13,7 @@ import type {
 } from "@wordhub/contracts";
 import { parse as parseToml } from "smol-toml";
 import { catalogEntryToInput } from "../shared/model-input.js";
+import { m } from "../i18n";
 
 /**
  * 从 CC Switch 读取服务商配置。只读打开它的数据库，绝不写入它的目录，也不执行库里的脚本。
@@ -52,9 +53,9 @@ type Parsed = {
 /** 单条配置不能导入的原因；文案会显示在界面上，不得包含配置原文。 */
 class SkipError extends Error {}
 
-const OFFICIAL_LOGIN = "使用官方账号登录，没有可导入的 API 密钥";
-const NO_KEY = "没有填写 API 密钥";
-const NO_BASE_URL = "没有填写接口地址";
+const OFFICIAL_LOGIN = m("使用官方账号登录，没有可导入的 API 密钥");
+const NO_KEY = m("没有填写 API 密钥");
+const NO_BASE_URL = m("没有填写接口地址");
 const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
 const CUSTOM_APIS: readonly string[] = [
@@ -88,14 +89,14 @@ function parseJson(value: unknown): Json {
   } catch {
     // 统一走下面的固定文案
   }
-  throw new SkipError("配置内容不是有效的 JSON");
+  throw new SkipError(m("配置内容不是有效的 JSON"));
 }
 
 function parseConfigToml(value: unknown): Json {
   try {
     return parseToml(text(value)) as Json;
   } catch {
-    throw new SkipError("配置内容不是有效的 TOML");
+    throw new SkipError(m("配置内容不是有效的 TOML"));
   }
 }
 
@@ -105,7 +106,7 @@ function metaApi(meta: Json): CustomProviderApiPayload | undefined {
   if (format === "anthropic") return "anthropic-messages";
   if (format === "openai_chat") return "openai-completions";
   if (format === "openai_responses") return "openai-responses";
-  throw new SkipError("暂不支持该接口格式");
+  throw new SkipError(m("暂不支持该接口格式"));
 }
 
 function parseClaude(config: Json, meta: Json, official: boolean): Parsed {
@@ -158,7 +159,7 @@ function parseCodex(config: Json, meta: Json, official: boolean): Parsed {
   if (!baseUrl && providerName === "openai") baseUrl = OPENAI_BASE_URL;
   const wireApi = text(provider.wire_api) || "responses";
   if (wireApi !== "responses" && wireApi !== "chat")
-    throw new SkipError("暂不支持该接口格式");
+    throw new SkipError(m("暂不支持该接口格式"));
   const catalog = record(config.modelCatalog).models;
   return {
     baseUrl,
@@ -178,7 +179,7 @@ function parseCodex(config: Json, meta: Json, official: boolean): Parsed {
 function parseDsh(config: Json, official: boolean): Parsed {
   const options = record(config.options);
   const api = text(config.api);
-  if (!CUSTOM_APIS.includes(api)) throw new SkipError("暂不支持该接口格式");
+  if (!CUSTOM_APIS.includes(api)) throw new SkipError(m("暂不支持该接口格式"));
   const secret = text(options.apiKey);
   if (!secret) throw new SkipError(official ? OFFICIAL_LOGIN : NO_KEY);
   return {
@@ -209,7 +210,7 @@ function parseGrok(config: Json, official: boolean): Parsed {
         : NO_KEY,
     );
   const api = GROK_BACKENDS[text(main.api_backend) || "chat"];
-  if (!api) throw new SkipError("暂不支持该接口格式");
+  if (!api) throw new SkipError(m("暂不支持该接口格式"));
   return {
     baseUrl: text(main.base_url),
     api,
@@ -231,13 +232,13 @@ function normalizeBaseUrl(raw: string, api: CustomProviderApiPayload): URL {
   try {
     url = new URL(raw);
   } catch {
-    throw new SkipError("接口地址无效");
+    throw new SkipError(m("接口地址无效"));
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
-    throw new SkipError("接口地址不是 http(s) 地址");
+    throw new SkipError(m("接口地址不是 http(s) 地址"));
   // 地址会显示在界面上并写入配置文件，不能夹带凭据。
   if (url.username || url.password || url.search || url.hash)
-    throw new SkipError("接口地址里带有账号或参数，无法导入");
+    throw new SkipError(m("接口地址里带有账号或参数，无法导入"));
   let pathname = url.pathname.replace(/\/+$/u, "");
   if (api === "anthropic-messages")
     pathname = pathname.replace(/\/v1$/iu, "").replace(/\/+$/u, "");
@@ -273,12 +274,12 @@ function parseRow(row: Json, app: string, name: string): CcSwitchEntry {
     parsed = parseDsh(parseJson(row.settings_config), official);
   else if (app === "grokbuild")
     parsed = parseGrok(parseJson(row.settings_config), official);
-  else throw new SkipError("暂不支持该类型");
+  else throw new SkipError(m("暂不支持该类型"));
 
   const url = normalizeBaseUrl(parsed.baseUrl, parsed.api);
   const baseUrl = url.href.replace(/\/+$/u, "");
   if (baseUrl.includes(parsed.secret))
-    throw new SkipError("接口地址里带有密钥，无法导入");
+    throw new SkipError(m("接口地址里带有密钥，无法导入"));
   return {
     secret: parsed.secret,
     candidate: {
@@ -313,7 +314,7 @@ function openReadOnly(file: string): DatabaseSync {
     if (!wal?.size) url.searchParams.set("immutable", "1");
     else if (!fs.existsSync(`${file}-shm`))
       throw new SkipError(
-        "CC Switch 上次没有正常退出，请先打开一次 CC Switch 再重试",
+        m("CC Switch 上次没有正常退出，请先打开一次 CC Switch 再重试"),
       );
   }
   return new DatabaseSync(url, { readOnly: true, timeout: 1000 });
@@ -340,7 +341,7 @@ export function readCcSwitch(dir = ccSwitchDir()): CcSwitchData {
         .map((column) => String(column.name)),
     );
     if (!["id", "app_type", "settings_config"].every((c) => columns.has(c))) {
-      data.error = "CC Switch 数据库的结构与预期不符，可能是版本不兼容";
+      data.error = m("CC Switch 数据库的结构与预期不符，可能是版本不兼容");
       return data;
     }
     const wanted = [
@@ -356,7 +357,7 @@ export function readCcSwitch(dir = ccSwitchDir()): CcSwitchData {
       .prepare(`SELECT ${wanted.join(", ")} FROM providers ORDER BY rowid`)
       .all() as Json[];
     for (const row of rows) {
-      const app = text(row.app_type) || "未知";
+      const app = text(row.app_type) || m("未知");
       const name = text(row.name) || String(row.id);
       try {
         data.entries.push(parseRow(row, app, name));
@@ -364,7 +365,8 @@ export function readCcSwitch(dir = ccSwitchDir()): CcSwitchData {
         data.skipped.push({
           app,
           name,
-          reason: error instanceof SkipError ? error.message : "配置无法解析",
+          reason:
+            error instanceof SkipError ? error.message : m("配置无法解析"),
         });
       }
     }
@@ -374,7 +376,7 @@ export function readCcSwitch(dir = ccSwitchDir()): CcSwitchData {
     data.error =
       error instanceof SkipError
         ? error.message
-        : "无法读取 CC Switch 数据库，文件可能已损坏或正被占用";
+        : m("无法读取 CC Switch 数据库，文件可能已损坏或正被占用");
   } finally {
     db?.close();
   }
@@ -406,18 +408,20 @@ export function scanResult(
 
 /** 按 key 重新读库取一条配置。 */
 export function findEntry(data: CcSwitchData, key: string): CcSwitchEntry {
-  if (!data.found) throw new Error("没有找到 CC Switch 的数据库");
+  if (!data.found) throw new Error(m("没有找到 CC Switch 的数据库"));
   if (data.error) throw new Error(data.error);
   const entry = data.entries.find((item) => item.candidate.key === key);
   if (!entry)
-    throw new Error("CC Switch 里已没有这个配置，或它不再可导入，请重新扫描");
+    throw new Error(
+      m("CC Switch 里已没有这个配置，或它不再可导入，请重新扫描"),
+    );
   return entry;
 }
 
 /** 错误信息可能回显请求内容，交给界面前去掉密钥。 */
 export function redactedError(error: unknown, secret: string): Error {
   const message = error instanceof Error ? error.message : String(error);
-  return new Error(message.replaceAll(secret, "[已隐藏]"));
+  return new Error(message.replaceAll(secret, m("[已隐藏]")));
 }
 
 /** 生成服务商 ID：cc-<名称或主机名>；已被占用时加由来源 key 算出的短后缀，结果可重复。 */
@@ -440,7 +444,7 @@ export function providerIdFor(
   for (const length of [6, 12])
     if (!taken.has(`${base}-${hash.slice(0, length)}`))
       return `${base}-${hash.slice(0, length)}`;
-  throw new Error("无法生成不重名的服务商 ID，请先整理现有服务商");
+  throw new Error(m("无法生成不重名的服务商 ID，请先整理现有服务商"));
 }
 
 export type ImportDeps = {
@@ -470,7 +474,7 @@ async function importOne(
     const id = model.id.trim();
     if (id && !merged.has(id)) merged.set(id, { ...model, id });
   }
-  if (merged.size === 0) throw new Error("请至少选择一个模型");
+  if (merged.size === 0) throw new Error(m("请至少选择一个模型"));
   const id =
     existing?.id ??
     providerIdFor(
@@ -493,15 +497,20 @@ async function importOne(
   } catch (error) {
     const reason = redactedError(error, secret).message;
     if (existing)
-      throw new Error(`服务商已更新，但新密钥没有保存成功：${reason}`);
+      throw new Error(
+        m("服务商已更新，但新密钥没有保存成功：{reason}", { reason }),
+      );
     const removed = await deps.removeProvider(id).then(
       () => true,
       () => false,
     );
     throw new Error(
       removed
-        ? `密钥保存失败，已撤销导入：${reason}`
-        : `密钥保存失败，且未能撤销，请手动移除服务商 ${id}：${reason}`,
+        ? m("密钥保存失败，已撤销导入：{reason}", { reason })
+        : m("密钥保存失败，且未能撤销，请手动移除服务商 {id}：{reason}", {
+            id,
+            reason,
+          }),
     );
   }
   return { provider: id, updated: Boolean(existing) };
@@ -515,7 +524,7 @@ export async function importEntries(
 ): Promise<{ results: ImportResult[] }> {
   if (!deps.encryptionAvailable())
     throw new Error(
-      "当前系统的安全存储不可用，无法加密保存密钥，未导入任何配置",
+      m("当前系统的安全存储不可用，无法加密保存密钥，未导入任何配置"),
     );
   const results: ImportResult[] = [];
   // 必须逐项进行：后一项的 ID 要避开前一项刚创建的服务商。

@@ -3,6 +3,7 @@ import { app, safeStorage } from "electron";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { m } from "../i18n";
 
 type StoredSecrets = Record<string, string>;
 
@@ -39,7 +40,7 @@ export class ElectronCredentialStore {
 
   async set(provider: string, secret: string): Promise<void> {
     if (!this.encryptionAvailable())
-      throw new Error("当前系统的安全存储不可用，未保存密钥");
+      throw new Error(m("当前系统的安全存储不可用，未保存密钥"));
     const values = await this.read();
     values[provider] = safeStorage.encryptString(secret).toString("base64");
     await this.write(values);

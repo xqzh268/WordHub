@@ -12,6 +12,8 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
 import { useWorkbench } from "../state/store";
+import { t, tm } from "../../i18n";
+import { joinList } from "../../i18n/format";
 
 type TreeResult = CommandResults["academic.workspaceTree"];
 type SearchResult = CommandResults["academic.workspaceSearch"];
@@ -244,31 +246,33 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
   return (
     <section
       className="academic-sources-panel"
-      aria-label="工作区代码仓与只读挂载配置"
+      aria-label={t("工作区代码仓与只读挂载配置")}
       data-testid="academic-sources-panel"
     >
       <div className="academic-sources-head">
         <div>
-          <strong>方式 C · 代码仓与只读外部目录</strong>
+          <strong>{t("方式 C · 代码仓与只读外部目录")}</strong>
           <span>
-            代码仓与挂载目录仅支持只读检索引用；所有写作修订仅落在受控文稿目录。
+            {t(
+              "代码仓与挂载目录仅支持只读检索引用；所有写作修订仅落在受控文稿目录。",
+            )}
           </span>
         </div>
         <button
           type="button"
           className="btn"
           onClick={onClose}
-          aria-label="收起工作区与挂载面板"
+          aria-label={t("收起工作区与挂载面板")}
           data-testid="academic-sources-close"
         >
           <X size={13} strokeWidth={1.7} />
-          <span>收起</span>
+          <span>{t("收起")}</span>
         </button>
       </div>
 
       {(error || treeError) && (
         <p className="academic-sources-error" role="alert">
-          {error || treeError}
+          {tm(error || treeError || "")}
         </p>
       )}
 
@@ -279,7 +283,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
             onSubmit={handleSaveManuscriptDir}
           >
             <label htmlFor="academic-manuscript-dir-input">
-              受控文稿目录（仅此处可写）
+              {t("受控文稿目录（仅此处可写）")}
             </label>
             <div className="academic-dir-input-row">
               <input
@@ -289,7 +293,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                 data-testid="academic-manuscript-dir-input"
                 value={dirInput}
                 onChange={(event) => setDirInput(event.target.value)}
-                placeholder="例如 manuscript 或 thesis/drafts"
+                placeholder={t("例如 manuscript 或 thesis/drafts")}
                 disabled={savingDir}
               />
               <button
@@ -298,14 +302,14 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                 data-testid="academic-manuscript-dir-save"
                 disabled={savingDir || !dirInput.trim()}
               >
-                {savingDir ? "保存中…" : "保存"}
+                {savingDir ? t("保存中…") : t("保存")}
               </button>
             </div>
           </form>
 
           <div className="academic-mounts-block">
             <div className="academic-mounts-head">
-              <span>外部只读挂载目录（{mounts.length}）</span>
+              <span>{t("外部只读挂载目录（{n}）", { n: mounts.length })}</span>
               <button
                 type="button"
                 className="btn"
@@ -314,12 +318,14 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                 disabled={mounting}
               >
                 <FolderPlus size={13} strokeWidth={1.7} />
-                <span>{mounting ? "挂载中…" : "挂载只读目录"}</span>
+                <span>{mounting ? t("挂载中…") : t("挂载只读目录")}</span>
               </button>
             </div>
             {mounts.length === 0 ? (
               <p className="academic-sources-empty">
-                尚未挂载外部目录。可直接打开代码仓作为当前项目，或在此挂载外部代码/实验数据目录。
+                {t(
+                  "尚未挂载外部目录。可直接打开代码仓作为当前项目，或在此挂载外部代码/实验数据目录。",
+                )}
               </p>
             ) : (
               <ul className="academic-mounts-list">
@@ -332,7 +338,9 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                     <div className="academic-mount-meta">
                       <div className="academic-mount-title">
                         <strong>{mount.label}</strong>
-                        <span className="academic-readonly-badge">只读</span>
+                        <span className="academic-readonly-badge">
+                          {t("只读")}
+                        </span>
                         <code>mount:{mount.id}</code>
                       </div>
                       <span className="academic-mount-path" title={mount.path}>
@@ -344,10 +352,10 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                       className="btn"
                       data-testid={`academic-remove-mount-${mount.id}`}
                       onClick={() => void handleRemoveMount(mount.id)}
-                      title={`移除挂载 ${mount.label}`}
+                      title={t("移除挂载 {label}", { label: mount.label })}
                     >
                       <Trash2 size={12} strokeWidth={1.7} />
-                      <span>移除</span>
+                      <span>{t("移除")}</span>
                     </button>
                   </li>
                 ))}
@@ -360,7 +368,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
             data-testid="academic-template-section"
           >
             <div className="academic-mounts-head">
-              <span>Word 模板（.docx）</span>
+              <span>{t("Word 模板（.docx）")}</span>
               <button
                 type="button"
                 className="btn"
@@ -369,13 +377,16 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                 disabled={choosingTemplate}
               >
                 <FileText size={13} strokeWidth={1.7} />
-                <span>{choosingTemplate ? "解析中…" : "选择 Word 模板"}</span>
+                <span>
+                  {choosingTemplate ? t("解析中…") : t("选择 Word 模板")}
+                </span>
               </button>
             </div>
             {!templatePath ? (
               <p className="academic-sources-empty">
-                未绑定 Word 模板。绑定学校/期刊 .docx
-                模板后，导出时保留封面、页眉页脚、页边距、标题样式与目录域，并导出为新文件。
+                {t(
+                  "未绑定 Word 模板。绑定学校/期刊 .docx 模板后，导出时保留封面、页眉页脚、页边距、标题样式与目录域，并导出为新文件。",
+                )}
               </p>
             ) : (
               <div className="academic-template-card">
@@ -388,7 +399,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                           templatePath}
                       </strong>
                       <span className="academic-readonly-badge">
-                        不改动原件
+                        {t("不改动原件")}
                       </span>
                     </div>
                     <span className="academic-mount-path" title={templatePath}>
@@ -400,15 +411,17 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                     className="btn"
                     data-testid="academic-clear-template"
                     onClick={() => void handleClearTemplate()}
-                    title="清除已绑定的 Word 模板"
+                    title={t("清除已绑定的 Word 模板")}
                   >
                     <Trash2 size={12} strokeWidth={1.7} />
-                    <span>清除</span>
+                    <span>{t("清除")}</span>
                   </button>
                 </div>
                 {templateInfo?.error ? (
                   <p className="academic-sources-error" role="alert">
-                    模板读取失败：{templateInfo.error}
+                    {t("模板读取失败：{error}", {
+                      error: tm(templateInfo.error),
+                    })}
                   </p>
                 ) : (
                   templateInfo?.inspection && (
@@ -417,22 +430,31 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                       data-testid="academic-template-summary"
                     >
                       <span>
-                        样式：H1=
-                        {templateInfo.inspection.headingStyles.h1 ?? "无"}
-                        ，正文={templateInfo.inspection.bodyStyleId} · 页眉{" "}
-                        {templateInfo.inspection.headerCount} / 页脚{" "}
-                        {templateInfo.inspection.footerCount} ·{" "}
-                        {templateInfo.inspection.hasToc
-                          ? "含目录域"
-                          : "无目录域"}
+                        {t(
+                          "样式：H1={h1}，正文={body} · 页眉 {headers} / 页脚 {footers} · {toc}",
+                          {
+                            h1:
+                              templateInfo.inspection.headingStyles.h1 ??
+                              t("无"),
+                            body: templateInfo.inspection.bodyStyleId,
+                            headers: templateInfo.inspection.headerCount,
+                            footers: templateInfo.inspection.footerCount,
+                            toc: templateInfo.inspection.hasToc
+                              ? t("含目录域")
+                              : t("无目录域"),
+                          },
+                        )}
                       </span>
                       {templateInfo.inspection.sections.length > 0 && (
                         <span>
-                          骨架节：
-                          {templateInfo.inspection.sections
-                            .filter((s) => s.level === 1)
-                            .map((s) => s.title)
-                            .join("、") || "已检测到标题样式"}
+                          {t("骨架节：{sections}", {
+                            sections:
+                              joinList(
+                                templateInfo.inspection.sections
+                                  .filter((s) => s.level === 1)
+                                  .map((s) => s.title),
+                              ) || t("已检测到标题样式"),
+                          })}
                         </span>
                       )}
                     </div>
@@ -448,17 +470,20 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
             <select
               className="academic-root-select"
               data-testid="academic-workspace-root-select"
-              aria-label="选择浏览根目录"
+              aria-label={t("选择浏览根目录")}
               value={activeRoot}
               onChange={(event) => {
                 setActiveRoot(event.target.value);
                 setBasePath("");
               }}
             >
-              <option value="project">当前项目仓（project）</option>
+              <option value="project">{t("当前项目仓（project）")}</option>
               {mounts.map((mount) => (
                 <option key={mount.id} value={`mount:${mount.id}`}>
-                  {mount.label}（mount:{mount.id}）
+                  {t("{label}（mount:{id}）", {
+                    label: mount.label,
+                    id: mount.id,
+                  })}
                 </option>
               ))}
             </select>
@@ -473,7 +498,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                   setSearchQuery(next);
                   if (!next.trim()) setSearchResult(null);
                 }}
-                placeholder="搜索代码或实验数据关键词…"
+                placeholder={t("搜索代码或实验数据关键词…")}
               />
               <button
                 type="submit"
@@ -482,7 +507,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                 disabled={searching || !searchQuery.trim()}
               >
                 <Search size={12} strokeWidth={1.7} />
-                <span>搜索</span>
+                <span>{t("搜索")}</span>
               </button>
             </form>
           </div>
@@ -496,19 +521,23 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                 <div>
                   <div className="academic-tree-bar">
                     <span>
-                      搜索“{searchResult.query}”命中{" "}
-                      {searchResult.matches.length} 条
+                      {t("搜索“{query}”命中 {n} 条", {
+                        query: searchResult.query,
+                        n: searchResult.matches.length,
+                      })}
                     </span>
                     <button
                       type="button"
                       className="btn"
                       onClick={() => setSearchResult(null)}
                     >
-                      返回目录
+                      {t("返回目录")}
                     </button>
                   </div>
                   {searchResult.matches.length === 0 ? (
-                    <p className="academic-sources-empty">没有匹配结果。</p>
+                    <p className="academic-sources-empty">
+                      {t("没有匹配结果。")}
+                    </p>
                   ) : (
                     <ul>
                       {searchResult.matches.map((hit, idx) => (
@@ -545,15 +574,17 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                         className="btn"
                         onClick={() => setBasePath(parentDir)}
                       >
-                        上一级
+                        {t("上一级")}
                       </button>
                     </div>
                   )}
                   {loadingTree ? (
-                    <p className="academic-sources-empty">正在读取目录…</p>
+                    <p className="academic-sources-empty">
+                      {t("正在读取目录…")}
+                    </p>
                   ) : !tree || tree.entries.length === 0 ? (
                     <p className="academic-sources-empty">
-                      该目录下没有可显示的代码或资料文件。
+                      {t("该目录下没有可显示的代码或资料文件。")}
                     </p>
                   ) : (
                     <ul>
@@ -583,7 +614,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                             </span>
                             <small>
                               {entry.kind === "directory"
-                                ? "目录"
+                                ? t("目录")
                                 : entry.size !== undefined
                                   ? `${Math.max(1, Math.ceil(entry.size / 1024))} KB`
                                   : ""}
@@ -602,10 +633,14 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
               data-testid="academic-workspace-preview"
             >
               {loadingPreview && !preview ? (
-                <p className="academic-sources-empty">正在加载文件内容…</p>
+                <p className="academic-sources-empty">
+                  {t("正在加载文件内容…")}
+                </p>
               ) : !preview ? (
                 <p className="academic-sources-empty">
-                  点击左侧文件或搜索结果，只读查看源码或实验数据内容（带行号）。
+                  {t(
+                    "点击左侧文件或搜索结果，只读查看源码或实验数据内容（带行号）。",
+                  )}
                 </p>
               ) : (
                 <>
@@ -615,12 +650,18 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                     </code>
                     <span>
                       {preview.binary
-                        ? "二进制文件"
-                        : `${preview.startLine}–${preview.endLine} / ${preview.totalLines} 行`}
+                        ? t("二进制文件")
+                        : t("{from}–{to} / {n} 行", {
+                            n: preview.totalLines,
+                            from: preview.startLine,
+                            to: preview.endLine,
+                          })}
                     </span>
                   </div>
                   {preview.notice && (
-                    <p className="academic-preview-notice">{preview.notice}</p>
+                    <p className="academic-preview-notice">
+                      {tm(preview.notice)}
+                    </p>
                   )}
                   {!preview.binary && (
                     <pre className="academic-preview-code mono">
@@ -641,7 +682,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                         )
                       }
                     >
-                      {loadingPreview ? "加载中…" : "继续读取更多行"}
+                      {loadingPreview ? t("加载中…") : t("继续读取更多行")}
                     </button>
                   )}
                 </>

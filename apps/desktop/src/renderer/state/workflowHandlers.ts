@@ -9,6 +9,7 @@ import type { RunMessage } from "./messages";
 import type { ChatItem } from "./types";
 import { taskLabel } from "../lib/agents";
 import { uid } from "./util";
+import { m } from "../../i18n";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
 export function handleWorkflow(
@@ -35,7 +36,13 @@ export function handleWorkflow(
           kind: "notice",
           id: uid("workflow"),
           at: Date.now(),
-          text: `${message.label ?? "工作流"}已启动 · 预估${Number((message.estimate as { costUsd?: number } | undefined)?.costUsd ?? 0).toFixed(4)}美元`,
+          text: m("{label}已启动 · 预估{cost}美元", {
+            label: message.label ?? m("工作流"),
+            cost: Number(
+              (message.estimate as { costUsd?: number } | undefined)?.costUsd ??
+                0,
+            ).toFixed(4),
+          }),
         },
       ]);
       break;
@@ -47,7 +54,7 @@ export function handleWorkflow(
           kind: "notice",
           id: uid("workflow-done"),
           at: Date.now(),
-          text: "工作流已完成",
+          text: m("工作流已完成"),
         },
       ]);
       break;
@@ -59,7 +66,7 @@ export function handleWorkflow(
           kind: "notice",
           id: uid("workflow-failed"),
           at: Date.now(),
-          text: "工作流未完成，请查看失败节点和质询卡。",
+          text: m("工作流未完成，请查看失败节点和质询卡。"),
           tone: "warn",
         },
       ]);
@@ -72,7 +79,7 @@ export function handleWorkflow(
           kind: "notice",
           id: uid("workflow-cancelled"),
           at: Date.now(),
-          text: "工作流已停止",
+          text: m("工作流已停止"),
         },
       ]);
       break;
@@ -166,7 +173,7 @@ export function handleWorkflow(
         patchRun(runId, (item) => ({
           ...item,
           status: "error",
-          error: message.error ?? "未知错误",
+          error: message.error ?? m("未知错误"),
         }));
         if (get().activeRunId === runId) set({ activeRunId: null });
       }

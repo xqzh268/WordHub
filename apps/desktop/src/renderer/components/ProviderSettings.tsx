@@ -5,6 +5,8 @@ import { CustomProviderForm } from "./provider-settings/CustomProviderForm";
 import { ProviderDetail } from "./provider-settings/ProviderDetail";
 import { ProviderSidebar } from "./provider-settings/ProviderSidebar";
 import type { ProviderList } from "./provider-settings/types";
+import { t, tm } from "../../i18n";
+import { joinSentences } from "../../i18n/format";
 
 type RightMode =
   | { kind: "detail" }
@@ -61,10 +63,12 @@ export function ProviderSettings({
     <section className="panel-section" data-testid="provider-settings">
       <div className="provider-section-head">
         <div>
-          <h2>服务商与密钥</h2>
+          <h2>{t("服务商与密钥")}</h2>
           <p className="section-note">
-            密钥由系统安全存储加密保存，项目文件夹中不会写入密钥。
-            {!encryption && "（当前系统安全存储不可用，无法保存密钥。）"}
+            {joinSentences([
+              t("密钥由系统安全存储加密保存，项目文件夹中不会写入密钥。"),
+              !encryption && t("（当前系统安全存储不可用，无法保存密钥。）"),
+            ])}
           </p>
         </div>
       </div>
@@ -75,7 +79,7 @@ export function ProviderSettings({
           role="alert"
           style={{ marginTop: 10 }}
         >
-          {error}
+          {tm(error)}
         </p>
       )}
 
@@ -156,7 +160,7 @@ export function ProviderSettings({
             />
           ) : (
             <div className="provider-detail-card">
-              <p className="section-note">正在读取服务商配置…</p>
+              <p className="section-note">{t("正在读取服务商配置…")}</p>
             </div>
           )}
         </div>

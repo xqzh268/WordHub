@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { formatContextWindow, formatModelPrice } from "../lib/models";
+import { t } from "../../i18n";
 
 export type PickerProvider =
   CommandResults["settings.models"]["providers"][number];
@@ -28,7 +29,7 @@ export function ModelPicker({
   value,
   onChange,
   ariaLabel,
-  placeholder = "选择模型…",
+  placeholder = t("选择模型…"),
   compact = false,
   disabled = false,
   dataTestId,
@@ -250,10 +251,10 @@ export function ModelPicker({
             )}
             <strong>{model.label}</strong>
             {model.pinned && (
-              <Pin size={11} className="mp-pin-icon" aria-label="已置顶" />
+              <Pin size={11} className="mp-pin-icon" aria-label={t("已置顶")} />
             )}
             {model.visible === false && (
-              <span className="mp-tag-hidden">已隐藏</span>
+              <span className="mp-tag-hidden">{t("已隐藏")}</span>
             )}
           </span>
           {selected && <Check size={14} className="mp-check" />}
@@ -272,9 +273,9 @@ export function ModelPicker({
               </span>
             )}
             {model.supportsReasoning && (
-              <span className="mp-reason-badge" title="支持思考模式">
+              <span className="mp-reason-badge" title={t("支持思考模式")}>
                 <Brain size={11} />
-                思考
+                {t("思考")}
               </span>
             )}
           </span>
@@ -315,15 +316,15 @@ export function ModelPicker({
               <Brain
                 size={12}
                 className="mp-trigger-brain"
-                aria-label="支持思考"
+                aria-label={t("支持思考")}
               />
             )}
             {unconfigured && (
               <span
                 className="mp-warn-pill"
-                title="该服务商尚未配置 API 密钥，运行时会失败"
+                title={t("该服务商尚未配置 API 密钥，运行时会失败")}
               >
-                未配密钥
+                {t("未配密钥")}
               </span>
             )}
           </span>
@@ -360,8 +361,8 @@ export function ModelPicker({
                   className="text-input mp-search-input"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="搜索服务商、模型名称或 ID…"
-                  aria-label="搜索可选模型"
+                  placeholder={t("搜索服务商、模型名称或 ID…")}
+                  aria-label={t("搜索可选模型")}
                 />
               </div>
               <label className="toggle-row mp-auth-filter">
@@ -370,7 +371,7 @@ export function ModelPicker({
                   checked={onlyConfigured}
                   onChange={(event) => setOnlyConfigured(event.target.checked)}
                 />
-                <span>仅已配密钥</span>
+                <span>{t("仅已配密钥")}</span>
               </label>
             </div>
 
@@ -380,7 +381,7 @@ export function ModelPicker({
                   <div className="mp-group-head">
                     <span>
                       <Pin size={11} style={{ marginRight: 4 }} />
-                      常用模型
+                      {t("常用模型")}
                     </span>
                     <span>{pinnedEntries.length}</span>
                   </div>
@@ -404,7 +405,7 @@ export function ModelPicker({
                         <span
                           className={`mp-group-auth ${authed ? "is-ok" : "is-warn"}`}
                         >
-                          {authed ? "密钥就绪" : "未配密钥"}
+                          {authed ? t("密钥就绪") : t("未配密钥")}
                         </span>
                       )}
                     </div>
@@ -423,7 +424,9 @@ export function ModelPicker({
                           })
                         }
                       >
-                        展开其余 {hiddenCount} 个隐藏模型
+                        {t("展开其余 {n} 个隐藏模型", {
+                          n: hiddenCount,
+                        })}
                       </button>
                     )}
                   </div>
@@ -431,7 +434,9 @@ export function ModelPicker({
               })}
 
               {pinnedEntries.length === 0 && providerGroups.length === 0 && (
-                <p className="mp-empty">没有匹配当前筛选条件的可用模型。</p>
+                <p className="mp-empty">
+                  {t("没有匹配当前筛选条件的可用模型。")}
+                </p>
               )}
             </div>
           </div>,

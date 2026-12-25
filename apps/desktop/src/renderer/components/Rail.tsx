@@ -7,11 +7,12 @@ import {
 } from "lucide-react";
 import { useWorkbench } from "../state/store";
 import type { View } from "../state/types";
+import { m, t } from "../../i18n";
 
 const TOP: { view: View; label: string; Icon: LucideIcon }[] = [
-  { view: "workspace", label: "工作区", Icon: PenLine },
-  { view: "references", label: "参考库", Icon: LibraryBig },
-  { view: "graph", label: "关系图谱", Icon: Waypoints },
+  { view: "workspace", label: m("工作区"), Icon: PenLine },
+  { view: "references", label: m("参考库"), Icon: LibraryBig },
+  { view: "graph", label: m("关系图谱"), Icon: Waypoints },
 ];
 
 export function Rail() {
@@ -36,7 +37,7 @@ export function Rail() {
     <button
       key={target}
       className={`rail-btn ${view === target ? "active" : ""}`}
-      aria-label={label}
+      aria-label={t(label)}
       aria-current={view === target ? "page" : undefined}
       data-testid={`rail-${target}`}
       onClick={() => setView(target)}
@@ -48,17 +49,17 @@ export function Rail() {
 
   const topItems = TOP.map((entry) =>
     academic && entry.view === "graph"
-      ? { ...entry, label: "概念图谱" }
+      ? { ...entry, label: m("概念图谱") }
       : entry,
   );
 
   return (
-    <nav className="rail" aria-label="主导航">
+    <nav className="rail" aria-label={t("主导航")}>
       <div className="rail-group">{topItems.map((entry) => item(entry))}</div>
       <div className="rail-group">
         {item({
           view: "settings",
-          label: "设置",
+          label: m("设置"),
           Icon: Settings2,
           badge: hasPendingUpdate,
         })}

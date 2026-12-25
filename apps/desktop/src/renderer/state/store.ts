@@ -35,14 +35,17 @@ import {
   registerCustomAgents,
   routeMessage,
   setActiveProjectKind,
+  toBackendMentions,
 } from "../lib/agents";
 import { DEMO_CHAPTER, DEMO_PROJECT, demoSessions } from "../lib/demo";
+import { toBackendCommand } from "../lib/commands";
 import { prepareAttachmentFile } from "../lib/attachments";
 import { cleanIpcError } from "../lib/errors";
 import { handleApproval } from "./approvalHandlers";
 import { handleIntake } from "./intakeHandlers";
 import { createLatestReader } from "./latestReader";
-import { PREFS_KEY, type Prefs, type ReadingFont, loadPrefs } from "./prefs";
+import { CHOICES } from "./choices";
+import { type Prefs, type ReadingFont, loadPrefs, savePrefs } from "./prefs";
 import { restoreItems } from "./restore";
 import { handleRun } from "./runHandlers";
 import { createSummaryReader } from "./sessionSummary";
@@ -65,6 +68,7 @@ import type {
   View,
   WorkerState,
 } from "./types";
+import { m } from "../../i18n";
 
 export type SettingsTab = "models" | "writing" | "appearance";
 
@@ -80,17 +84,33 @@ function runEstimateNotice(
 ): string | undefined {
   if (!estimate && budget == null) return undefined;
   const estimateText = estimate
-    ? `${estimate.label ?? "本次运行"}预估：约${estimate.inputTokens}输入Token、${estimate.outputTokens}输出Token，${estimate.costUsd.toFixed(4)}美元。`
-    : "本次费用暂无法预估。";
-  let budgetText = "项目预算暂无法读取。已保存的上限仍适用。";
-  if (budget === null) budgetText = "运行不设上限。";
+    ? m("{label}预估：约{input}输入Token、{output}输出Token，{cost}美元。", {
+        label: estimate.label ?? m("本次运行"),
+        input: estimate.inputTokens,
+        output: estimate.outputTokens,
+        cost: estimate.costUsd.toFixed(4),
+      })
+    : m("本次费用暂无法预估。");
+  let budgetText = m("项目预算暂无法读取。已保存的上限仍适用。");
+  if (budget === null) budgetText = m("运行不设上限。");
   else if (budget !== undefined)
-    budgetText = `本次运行预算上限：${budget} 美元。每次调用按模型的上下文与输出上限预留费用。即使预估低于上限，运行也会在余额不足以发起下一次调用时停止。`;
+    budgetText = m(
+      "本次运行预算上限：{n} 美元。每次调用按模型的上下文与输出上限预留费用。即使预估低于上限，运行也会在余额不足以发起下一次调用时停止。",
+      { n: budget },
+    );
   const unknown = estimate?.unpricedModels;
   if (!unknown?.length) return estimateText + budgetText;
   const unknownText =
-    budget == null ? "这部分费用未计入预估。" : "启用预算时无法调用这些模型。";
-  return `${estimateText}${budgetText}注意：${unknown.join("、")} 的价格未知。${unknownText}可在服务商设置中补充价格。`;
+    budget == null
+      ? m("这部分费用未计入预估。")
+      : m("启用预算时无法调用这些模型。");
+  return [
+    estimateText,
+    budgetText,
+    m("注意：{models} 的价格未知。", { models: unknown.join("、") }),
+    unknownText,
+    m("可在服务商设置中补充价格。"),
+  ].join("");
 }
 
 function isActiveDocPath(
@@ -168,6 +188,7 @@ export type State = Prefs & {
 
   setTheme(theme: ThemePreference): void;
   setReading(reading: ReadingFont): void;
+  setLocale(locale: Prefs["locale"]): void;
   setView(view: View): void;
   settingsTab: SettingsTab;
   setSettingsTab(tab: SettingsTab): void;
@@ -247,7 +268,7 @@ export type State = Prefs & {
 
 const isDemo = new URLSearchParams(window.location.search).get("demo") === "1";
 
-const initialSessions = isDemo ? demoSessions() : [emptySession("新会话")];
+const initialSessions = isDemo ? demoSessions() : [emptySession(m("新会话"))];
 
 export const useWorkbench = create<State>((set, get) => {
   const patchItems = (
@@ -301,7 +322,7 @@ export const useWorkbench = create<State>((set, get) => {
     settingsTab: "models",
     appUpdate: null,
     paperTab: "paper",
-    project: isDemo ? DEMO_PROJECT : { name: "未命名项目", folder: null },
+    project: isDemo ? DEMO_PROJECT : { name: m("未命名项目"), folder: null },
     academicConfig: null,
     worker: "offline",
     sessions: initialSessions,
@@ -371,17 +392,15 @@ export const useWorkbench = create<State>((set, get) => {
 
     setTheme(theme) {
       set({ theme });
-      localStorage.setItem(
-        PREFS_KEY,
-        JSON.stringify({ theme, reading: get().reading }),
-      );
+      savePrefs(get());
     },
     setReading(reading) {
       set({ reading });
-      localStorage.setItem(
-        PREFS_KEY,
-        JSON.stringify({ theme: get().theme, reading }),
-      );
+      savePrefs(get());
+    },
+    setLocale(locale) {
+      set({ locale });
+      savePrefs(get());
     },
     setView: (view) => set({ view }),
     setSettingsTab: (settingsTab) => set({ settingsTab }),
@@ -602,11 +621,11 @@ export const useWorkbench = create<State>((set, get) => {
       if (!incoming.length) return;
       const projectId = get().project.id;
       if (get().demo) {
-        set({ composerError: "演示模式不支持添加附件" });
+        set({ composerError: m("演示模式不支持添加附件") });
         return;
       }
       if (!projectId || !window.wordhub) {
-        set({ composerError: "请先链接项目文件夹后再添加图片或文件" });
+        set({ composerError: m("请先链接项目文件夹后再添加图片或文件") });
         return;
       }
       if (get().composerUploading) return;
@@ -614,7 +633,9 @@ export const useWorkbench = create<State>((set, get) => {
         CHAT_ATTACHMENT_LIMITS.maxCount - get().composerAttachments.length;
       if (slots <= 0) {
         set({
-          composerError: `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件`,
+          composerError: m("每条消息最多添加 {n} 个附件", {
+            n: CHAT_ATTACHMENT_LIMITS.maxCount,
+          }),
         });
         return;
       }
@@ -622,7 +643,10 @@ export const useWorkbench = create<State>((set, get) => {
       const errors: string[] = [];
       if (incoming.length > batch.length)
         errors.push(
-          `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件，已忽略其余 ${incoming.length - batch.length} 个文件`,
+          m("每条消息最多添加 {max} 个附件，已忽略其余 {n} 个文件", {
+            max: CHAT_ATTACHMENT_LIMITS.maxCount,
+            n: incoming.length - batch.length,
+          }),
         );
       set({ composerUploading: true, composerError: undefined });
       try {
@@ -656,7 +680,9 @@ export const useWorkbench = create<State>((set, get) => {
                 })
                 .catch(() => undefined);
               errors.push(
-                `每条消息最多添加 ${CHAT_ATTACHMENT_LIMITS.maxCount} 个附件`,
+                m("每条消息最多添加 {n} 个附件", {
+                  n: CHAT_ATTACHMENT_LIMITS.maxCount,
+                }),
               );
               continue;
             }
@@ -712,7 +738,7 @@ export const useWorkbench = create<State>((set, get) => {
 
     async newSession() {
       const count = get().sessions.length + 1;
-      const session = emptySession(`新会话 ${count}`);
+      const session = emptySession(m("新会话 {n}", { n: count }));
       const projectId = get().project.id;
       if (projectId) {
         const created = await window.wordhub?.invoke("session.create", {
@@ -744,7 +770,7 @@ export const useWorkbench = create<State>((set, get) => {
         }));
       update(session.history, { history: loading });
       try {
-        if (!project.id || !window.wordhub) throw new Error("项目尚未连接");
+        if (!project.id || !window.wordhub) throw new Error(m("项目尚未连接"));
         const chat = await window.wordhub.invoke("chat.list", {
           projectId: project.id,
           sessionId: id,
@@ -766,7 +792,7 @@ export const useWorkbench = create<State>((set, get) => {
 
     async setSummaryEntry(sessionId, entryId, active) {
       const { id: projectId } = get().project;
-      if (!projectId || !window.wordhub) throw new Error("项目尚未连接");
+      if (!projectId || !window.wordhub) throw new Error(m("项目尚未连接"));
       const updated = await window.wordhub.invoke("session.summary.setEntry", {
         projectId,
         sessionId,
@@ -778,7 +804,7 @@ export const useWorkbench = create<State>((set, get) => {
 
     async rebuildSessionSummary(sessionId) {
       const { id: projectId } = get().project;
-      if (!projectId || !window.wordhub) throw new Error("项目尚未连接");
+      if (!projectId || !window.wordhub) throw new Error(m("项目尚未连接"));
       const { started } = await window.wordhub.invoke(
         "session.summary.rebuild",
         { projectId, sessionId },
@@ -795,7 +821,7 @@ export const useWorkbench = create<State>((set, get) => {
 
     async addDecision(input) {
       const { project, activeSessionId: sessionId } = get();
-      if (!project.id || !window.wordhub) throw new Error("项目尚未连接");
+      if (!project.id || !window.wordhub) throw new Error(m("项目尚未连接"));
       const added = await window.wordhub.invoke("decision.add", {
         projectId: project.id,
         sessionId,
@@ -807,7 +833,7 @@ export const useWorkbench = create<State>((set, get) => {
 
     async updateDecision(id, patch) {
       const { project, activeSessionId: sessionId } = get();
-      if (!project.id || !window.wordhub) throw new Error("项目尚未连接");
+      if (!project.id || !window.wordhub) throw new Error(m("项目尚未连接"));
       const updated = await window.wordhub.invoke("decision.update", {
         projectId: project.id,
         sessionId,
@@ -912,8 +938,8 @@ export const useWorkbench = create<State>((set, get) => {
     },
 
     async send(text) {
-      const trimmed = text.trim();
       const state = get();
+      let trimmed = toBackendCommand(text.trim());
       const pending = state.composerAttachments;
       if (
         (!trimmed && pending.length === 0) ||
@@ -925,6 +951,7 @@ export const useWorkbench = create<State>((set, get) => {
       // 开头的 @名字 不认识：可能是刚手写/外部新增了 AGENT.md，先刷新一次再路由
       const mention = /^@(\S+)/u.exec(trimmed)?.[1];
       if (mention && !agentByName(mention)) await get().refreshAgents();
+      trimmed = toBackendMentions(trimmed);
       const { agent, body } = routeMessage(trimmed);
       const runId = uid("run");
       const now = Date.now();
@@ -962,7 +989,7 @@ export const useWorkbench = create<State>((set, get) => {
       if (mentioned && mentioned !== state.activeChapter)
         void get().selectChapter(mentioned);
       if (!window.wordhub) return;
-      const fallbackPrompt = "请查看并处理这条消息中的附件。";
+      const fallbackPrompt = m("请查看并处理这条消息中的附件。");
       const prompt =
         body ||
         (pending.length
@@ -1068,11 +1095,11 @@ export const useWorkbench = create<State>((set, get) => {
           await window.wordhub?.invoke("challenge.decide", {
             workflowId: item.workflowId,
             threadId: item.threadId,
-            decision: choice === "接受修改" ? "accept" : "keep",
+            decision: choice === CHOICES.accept ? "accept" : "keep",
           });
           return;
         }
-        if (choice === "重新发起") {
+        if (choice === CHOICES.retry) {
           const session = get().sessions.find((candidate) =>
             candidate.items.some(
               (candidateItem) => candidateItem.id === item.id,
@@ -1088,7 +1115,7 @@ export const useWorkbench = create<State>((set, get) => {
         try {
           await window.wordhub?.invoke("run.approve", {
             runId: item.runId,
-            approved: choice === "批准",
+            approved: choice === CHOICES.approve,
           });
         } catch (error) {
           patchItems(get().activeSessionId, (items) => [
@@ -1245,7 +1272,7 @@ export const useWorkbench = create<State>((set, get) => {
               patchRun(runId, (item) => ({
                 ...item,
                 status: "error",
-                error: "后台进程意外退出，已准备重启。",
+                error: m("后台进程意外退出，已准备重启。"),
               }));
             set({ activeRunId: null });
           }

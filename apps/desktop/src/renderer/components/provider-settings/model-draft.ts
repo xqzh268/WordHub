@@ -6,6 +6,7 @@ import type {
   ProviderModelItem,
   RemoteModel,
 } from "./types";
+import { m, t } from "../../../i18n";
 
 export { catalogEntryToInput } from "../../../shared/model-input";
 
@@ -23,17 +24,17 @@ type ThinkLevel = (typeof THINK_LEVELS)[number];
 export type ThinkSetting = "none" | "auto" | ThinkLevel;
 export type VisionSetting = "auto" | "yes" | "no";
 export const VISION_LABELS: Record<VisionSetting, string> = {
-  auto: "图片输入：自动",
-  yes: "支持图片输入",
-  no: "仅文本",
+  auto: m("图片输入：自动"),
+  yes: m("支持图片输入"),
+  no: m("仅文本"),
 };
 
 export const CONTEXT_SOURCE_LABELS: Record<ContextSource, string> = {
-  user: "手动填写",
-  remote: "接口提供",
-  catalog: "目录匹配",
-  probe: "探测得到",
-  default: "默认值，未检测到",
+  user: m("手动填写"),
+  remote: m("接口提供"),
+  catalog: m("目录匹配"),
+  probe: m("探测得到"),
+  default: m("默认值，未检测到"),
 };
 
 export type ModelRow = {
@@ -118,7 +119,9 @@ export function settleDetection(
 export function contextProblem(rows: ModelRow[]): string {
   const row = rows.find((item) => contextInvalid(item.contextWindow));
   return row
-    ? `${row.id.trim() || "未命名模型"}的上下文长度无效，请改正后再保存`
+    ? t("{id}的上下文长度无效，请改正后再保存", {
+        id: row.id.trim() || t("未命名模型"),
+      })
     : "";
 }
 

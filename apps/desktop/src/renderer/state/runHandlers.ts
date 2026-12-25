@@ -9,6 +9,7 @@ import type { RunMessage } from "./messages";
 import { toolLabel } from "../lib/agents";
 import type { ToolStep } from "./types";
 import { uid } from "./util";
+import { m } from "../../i18n";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
 export function handleRun(
@@ -185,8 +186,8 @@ export function handleRun(
           tone: "warn",
           text:
             typeof message.reason === "string"
-              ? `权限被拒：${message.reason}`
-              : "权限被拒：该工具或路径不在Agent授权范围内。",
+              ? m("权限被拒：{reason}", { reason: message.reason })
+              : m("权限被拒：该工具或路径不在Agent授权范围内。"),
         },
       ]);
       break;

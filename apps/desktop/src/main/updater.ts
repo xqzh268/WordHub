@@ -15,6 +15,7 @@ import type {
   ProgressInfo,
   UpdateInfo,
 } from "electron-updater";
+import { m } from "../i18n";
 
 export const RELEASES_BASE_URL = "https://github.com/xqzh268/WordHub/releases";
 
@@ -254,20 +255,24 @@ export function formatUpdateError(
     )
   ) {
     return allowPrerelease
-      ? "未在 GitHub Releases 找到可用的发布版本或更新清单（latest.yml）"
-      : "未在 GitHub Releases 找到可用的正式发布版本（如仅发布了预发布版，可勾选“接收预发布版”后再试）";
+      ? m("未在 GitHub Releases 找到可用的发布版本或更新清单（latest.yml）")
+      : m(
+          "未在 GitHub Releases 找到可用的正式发布版本（如仅发布了预发布版，可勾选“接收预发布版”后再试）",
+        );
   }
   if (
     /ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ERR_CONNECTION|net::ERR_|socket hang up|fetch failed/i.test(
       message,
     )
   ) {
-    return "无法连接到 GitHub 检查更新，请检查网络或代理设置后重试";
+    return m("无法连接到 GitHub 检查更新，请检查网络或代理设置后重试");
   }
   if (/sha512|checksum|integrity/i.test(message)) {
-    return "安装包校验失败（SHA-512 不匹配），已取消安装，请重新下载或前往 GitHub Releases 手动获取";
+    return m(
+      "安装包校验失败（SHA-512 不匹配），已取消安装，请重新下载或前往 GitHub Releases 手动获取",
+    );
   }
-  return message || "检查或下载更新失败";
+  return message || m("检查或下载更新失败");
 }
 
 function isCancelledError(error: unknown): boolean {
@@ -622,7 +627,7 @@ export class AppUpdaterService {
   async downloadUpdate(): Promise<AppUpdateState> {
     if (!this.state.canAutoUpdate)
       throw new Error(
-        "当前版本不支持应用内自动安装，请前往 GitHub Releases 手动下载",
+        m("当前版本不支持应用内自动安装，请前往 GitHub Releases 手动下载"),
       );
     if (
       this.state.status === "downloading" ||
@@ -630,7 +635,7 @@ export class AppUpdaterService {
     )
       return this.getState();
     if (!this.state.availableVersion)
-      throw new Error("当前没有可下载的更新，请先检查更新");
+      throw new Error(m("当前没有可下载的更新，请先检查更新"));
 
     const adapter = this.ensureAdapter();
     const token = adapter.createCancellationToken();
@@ -697,13 +702,13 @@ export class AppUpdaterService {
   installUpdate(): { installing: boolean } {
     if (!this.state.canAutoUpdate)
       throw new Error(
-        "当前版本不支持应用内自动安装，请前往 GitHub Releases 手动下载",
+        m("当前版本不支持应用内自动安装，请前往 GitHub Releases 手动下载"),
       );
     if (this.state.status !== "downloaded")
-      throw new Error("更新包尚未下载完成，请先下载更新");
+      throw new Error(m("更新包尚未下载完成，请先下载更新"));
     if (this.options.isBusy?.())
       throw new Error(
-        "当前有正在运行的写作任务，请等待完成或中止后再重启安装更新",
+        m("当前有正在运行的写作任务，请等待完成或中止后再重启安装更新"),
       );
     const adapter = this.ensureAdapter();
     this.options.beforeQuitAndInstall?.();

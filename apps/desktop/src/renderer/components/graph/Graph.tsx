@@ -15,15 +15,18 @@ import { Knowledge } from "./Knowledge";
 import { type SimState, Simulation, initialSim } from "./Simulation";
 import { GraphEmpty, GraphStatus } from "./Status";
 import { GRAPH_KINDS, kindLabels } from "./shared";
+import { chapterText, m, t } from "../../../i18n";
+import { joinPhrases } from "../../../i18n/format";
+import { projectTitle } from "../../lib/names";
 
 /** 详情面板连同右侧边距的宽度，与 graph.css 的 --graph-side 一致 */
 const PANEL = 346;
 const PLAY_INTERVAL = 1100;
 
 const TABS = [
-  ["detail", "概要"],
-  ["knowledge", "认知"],
-  ["interview", "采访"],
+  ["detail", m("概要")],
+  ["knowledge", m("认知")],
+  ["interview", m("采访")],
 ] as const;
 
 /** 关系图谱：人物、事件与伏笔的投影，可以拖动、按章节回看，并查看改动会牵动谁。 */
@@ -223,8 +226,8 @@ export function GraphView() {
   };
 
   const labels = kindLabels(academic);
-  const scribe = academic ? "记录员" : "史官";
-  const title = academic ? "概念图谱" : "关系图谱";
+  const scribe = academic ? t("记录员") : t("史官");
+  const title = academic ? t("概念图谱") : t("关系图谱");
   const people = graph.nodes.filter((item) => item.kind === "person").length;
   const relations = graph.edges.filter((edge) => edge.kind === "person").length;
   const ready = Boolean(project.folder) && hasContent;
@@ -249,14 +252,19 @@ export function GraphView() {
       <header className="graph-top">
         <div className="graph-head">
           <h1>
-            {project.name}
+            {projectTitle(project.name)}
             <span className="sr-only">{title}</span>
           </h1>
           {ready && (
             <>
               <p data-testid="graph-count">
-                {people} 个{labels.person}，{relations} 条关系，
-                {graph.nodes.length - people} 处事件与伏笔
+                {joinPhrases([
+                  academic
+                    ? t("{n} 个概念", { n: people })
+                    : t("{n} 个人物", { n: people }),
+                  t("{n} 条关系", { n: relations }),
+                  t("{n} 处事件与伏笔", { n: graph.nodes.length - people }),
+                ])}
               </p>
               <GraphStatus pending={pending} scribe={scribe} />
             </>
@@ -284,7 +292,9 @@ export function GraphView() {
       {!ready && <GraphEmpty academic={academic} scribe={scribe} />}
       {ready && graph.nodes.length === 0 && (
         <p className="graph-none" data-testid="graph-none">
-          到这一章为止，还没有{confirmedOnly ? "已确认的" : ""}内容。
+          {confirmedOnly
+            ? t("到这一章为止，还没有已确认的内容。")
+            : t("到这一章为止，还没有内容。")}
         </p>
       )}
       {ready && (
@@ -303,13 +313,13 @@ export function GraphView() {
         <aside
           ref={panel}
           className="graph-detail selectable"
-          aria-label="详情"
+          aria-label={t("详情")}
           data-testid="graph-detail"
         >
           <button
             type="button"
             className="icon-btn graph-close"
-            aria-label="关闭"
+            aria-label={t("关闭")}
             onClick={close}
             data-testid="graph-close"
           >
@@ -319,7 +329,7 @@ export function GraphView() {
             <Simulation
               candidates={candidates}
               chapter={current.chapter}
-              chapterLabel={current.label}
+              chapterLabel={chapterText(current.label)}
               state={sim}
               setState={(update) => setSim(update)}
             />
@@ -344,7 +354,7 @@ export function GraphView() {
                       }}
                       data-testid={`graph-tab-${id}`}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
@@ -361,7 +371,7 @@ export function GraphView() {
                 <Interview
                   node={node.id}
                   chapter={current.chapter}
-                  chapterLabel={current.label}
+                  chapterLabel={chapterText(current.label)}
                   talk={talks[`${node.id}@${current.chapter}`] ?? emptyTalk()}
                   setTalk={(update) =>
                     setTalks((all) => {

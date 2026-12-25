@@ -25,6 +25,7 @@ import {
 } from "../../lib/attachments";
 import { cleanIpcError } from "../../lib/errors";
 import type { RenderableAttachment } from "../../state/types";
+import { m, t, tm } from "../../../i18n";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -69,7 +70,7 @@ function PdfPage({ pdf, number }: { pdf: PDFDocumentProxy; number: number }) {
         canvas.width = Math.ceil(viewport.width * ratio);
         canvas.height = Math.ceil(viewport.height * ratio);
         const context = canvas.getContext("2d");
-        if (!context) throw new Error("无法初始化 PDF 画布");
+        if (!context) throw new Error(m("无法初始化 PDF 画布"));
         task = page.render({
           canvas,
           canvasContext: context,
@@ -106,7 +107,10 @@ function PdfPage({ pdf, number }: { pdf: PDFDocumentProxy; number: number }) {
       style={size ? { width: size.width, minHeight: size.height } : undefined}
       data-page={number}
     >
-      <canvas ref={canvasRef} aria-label={`PDF 第 ${number} 页`} />
+      <canvas
+        ref={canvasRef}
+        aria-label={t("PDF 第 {number} 页", { number })}
+      />
     </div>
   );
 }
@@ -150,14 +154,14 @@ function PdfAttachmentPreview({ dataUrl }: { dataUrl: string }) {
     return (
       <div className="attachment-preview-note error" role="alert">
         <AlertTriangle size={20} strokeWidth={1.6} />
-        <p>PDF 预览失败：{error}</p>
+        <p>{t("PDF 预览失败：{error}", { error: tm(error) })}</p>
       </div>
     );
   if (!pdf)
     return (
       <div className="attachment-preview-loading" role="status">
         <Loader2 size={18} className="spin" />
-        <span>正在渲染 PDF…</span>
+        <span>{t("正在渲染 PDF…")}</span>
       </div>
     );
   return (
@@ -255,7 +259,7 @@ export function AttachmentPreviewModal({
         className="attachment-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={`附件预览：${attachment.name}`}
+        aria-label={t("附件预览：{name}", { name: attachment.name })}
         data-testid="attachment-preview-modal"
       >
         <header className="attachment-modal-head">
@@ -277,8 +281,8 @@ export function AttachmentPreviewModal({
               <button
                 className="icon-btn sm"
                 onClick={() => setZoomed((value) => !value)}
-                aria-label={zoomed ? "适应窗口" : "原始大小"}
-                title={zoomed ? "适应窗口" : "原始大小"}
+                aria-label={zoomed ? t("适应窗口") : t("原始大小")}
+                title={zoomed ? t("适应窗口") : t("原始大小")}
                 data-testid="attachment-preview-zoom"
               >
                 {zoomed ? (
@@ -292,8 +296,8 @@ export function AttachmentPreviewModal({
               <>
                 <button
                   className="icon-btn sm"
-                  aria-label="上一个附件"
-                  title="上一个附件"
+                  aria-label={t("上一个附件")}
+                  title={t("上一个附件")}
                   onClick={() =>
                     onIndexChange(
                       (index - 1 + attachments.length) % attachments.length,
@@ -307,8 +311,8 @@ export function AttachmentPreviewModal({
                 </span>
                 <button
                   className="icon-btn sm"
-                  aria-label="下一个附件"
-                  title="下一个附件"
+                  aria-label={t("下一个附件")}
+                  title={t("下一个附件")}
                   onClick={() =>
                     onIndexChange((index + 1) % attachments.length)
                   }
@@ -320,8 +324,8 @@ export function AttachmentPreviewModal({
             <button
               ref={closeRef}
               className="icon-btn sm"
-              aria-label="关闭预览"
-              title="关闭预览 (Esc)"
+              aria-label={t("关闭预览")}
+              title={t("关闭预览 (Esc)")}
               data-testid="attachment-preview-close"
               onClick={onClose}
             >
@@ -333,7 +337,7 @@ export function AttachmentPreviewModal({
           {error ? (
             <div className="attachment-preview-note error" role="alert">
               <AlertTriangle size={20} strokeWidth={1.6} />
-              <p>{error}</p>
+              <p>{tm(error)}</p>
             </div>
           ) : preview?.preview === "image" && preview.dataUrl ? (
             <div
@@ -342,8 +346,8 @@ export function AttachmentPreviewModal({
               <button
                 type="button"
                 className="attachment-image-button"
-                aria-label={zoomed ? "适应窗口" : "原始大小"}
-                title={zoomed ? "适应窗口" : "原始大小"}
+                aria-label={zoomed ? t("适应窗口") : t("原始大小")}
+                title={zoomed ? t("适应窗口") : t("原始大小")}
                 onClick={() => setZoomed((value) => !value)}
               >
                 <img
@@ -359,17 +363,22 @@ export function AttachmentPreviewModal({
             <div className="attachment-text-stage">
               {preview.truncated && (
                 <p className="attachment-preview-caption">
-                  内容较长，仅显示前 {preview.text?.length ?? 0} 个字符
+                  {t("内容较长，仅显示前 {n} 个字符", {
+                    n: preview.text?.length ?? 0,
+                  })}
                 </p>
               )}
               <pre data-testid="attachment-preview-text">
-                {preview.text || "（未提取到文字）"}
+                {preview.text || t("（未提取到文字）")}
               </pre>
             </div>
           ) : preview?.preview === "unsupported" ? (
             <div className="attachment-preview-note">
               <FileText size={24} strokeWidth={1.4} />
-              <p>{preview.note ?? "此文件暂不支持内嵌预览。"}</p>
+              <p>
+                {(preview.note && tm(preview.note)) ??
+                  t("此文件暂不支持内嵌预览。")}
+              </p>
             </div>
           ) : loading && imageUrl ? (
             <div
@@ -378,8 +387,8 @@ export function AttachmentPreviewModal({
               <button
                 type="button"
                 className="attachment-image-button"
-                aria-label={zoomed ? "适应窗口" : "原始大小"}
-                title={zoomed ? "适应窗口" : "原始大小"}
+                aria-label={zoomed ? t("适应窗口") : t("原始大小")}
+                title={zoomed ? t("适应窗口") : t("原始大小")}
                 onClick={() => setZoomed((value) => !value)}
               >
                 <img
@@ -396,7 +405,7 @@ export function AttachmentPreviewModal({
               data-testid="attachment-preview-loading"
             >
               <Loader2 size={18} className="spin" />
-              <span>正在加载预览…</span>
+              <span>{t("正在加载预览…")}</span>
             </div>
           ) : null}
         </div>

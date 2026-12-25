@@ -147,6 +147,7 @@ async function runTrial(index) {
     app = await _electron.launch({
       executablePath: electron,
       args: [
+        "--lang=zh-CN",
         path.join(root, "out/main/index.js"),
         `--user-data-dir=${userData}`,
       ],

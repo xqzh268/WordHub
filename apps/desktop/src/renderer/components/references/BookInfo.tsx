@@ -6,6 +6,8 @@ import type {
 } from "@wordhub/contracts";
 import { cleanIpcError } from "../../lib/errors";
 import { type Book, KIND_LABELS, STATUS_LABELS } from "./model";
+import { t, tm } from "../../../i18n";
+import { formatDate, formatNumber } from "../../../i18n/format";
 
 type Draft = {
   title: string;
@@ -144,57 +146,57 @@ export function BookInfo({
       }}
     >
       <label>
-        <span>书名</span>
+        <span>{t("书名")}</span>
         <input
           className="text-input"
           value={draft.title}
           onChange={(e) => set({ title: e.target.value })}
-          aria-label="书名"
+          aria-label={t("书名")}
         />
       </label>
       <label>
-        <span>作者</span>
+        <span>{t("作者")}</span>
         <input
           className="text-input"
           value={draft.author}
           onChange={(e) => set({ author: e.target.value })}
-          aria-label="作者"
+          aria-label={t("作者")}
         />
       </label>
       <div className="book-info-row">
         <label>
-          <span>年份</span>
+          <span>{t("年份")}</span>
           <input
             className="text-input"
             inputMode="numeric"
             value={draft.year}
             onChange={(e) => set({ year: e.target.value })}
-            aria-label="年份"
+            aria-label={t("年份")}
           />
         </label>
         <label>
-          <span>类型</span>
+          <span>{t("类型")}</span>
           <select
             className="text-input"
             value={draft.kind}
             onChange={(e) => set({ kind: e.target.value as Book["kind"] })}
-            aria-label="类型"
+            aria-label={t("类型")}
           >
             {(Object.keys(KIND_LABELS) as Book["kind"][]).map((kind) => (
               <option key={kind} value={kind}>
-                {KIND_LABELS[kind]}
+                {t(KIND_LABELS[kind])}
               </option>
             ))}
           </select>
         </label>
       </div>
       <label>
-        <span>出版方</span>
+        <span>{t("出版方")}</span>
         <input
           className="text-input"
           value={draft.publisher}
           onChange={(e) => set({ publisher: e.target.value })}
-          aria-label="出版方"
+          aria-label={t("出版方")}
         />
       </label>
       <div className="book-info-row">
@@ -220,16 +222,16 @@ export function BookInfo({
       </div>
       <div className="book-info-row">
         <label>
-          <span>阅读状态</span>
+          <span>{t("阅读状态")}</span>
           <select
             className="text-input"
             value={draft.status}
             onChange={(e) => set({ status: e.target.value as Book["status"] })}
-            aria-label="阅读状态"
+            aria-label={t("阅读状态")}
           >
             {(["unread", "reading", "finished"] as const).map((status) => (
               <option key={status} value={status}>
-                {STATUS_LABELS[status]}
+                {t(STATUS_LABELS[status])}
               </option>
             ))}
           </select>
@@ -239,20 +241,20 @@ export function BookInfo({
             type="checkbox"
             checked={draft.favorite}
             onChange={(e) => set({ favorite: e.target.checked })}
-            aria-label="收藏"
+            aria-label={t("收藏")}
           />
-          <span>收藏</span>
+          <span>{t("收藏")}</span>
         </label>
       </div>
       <div className="book-info-field">
-        <span>标签</span>
+        <span>{t("标签")}</span>
         <div className="tag-editor">
           {draft.tags.map((tag) => (
             <em className="tag-chip on" key={tag}>
               {tag}
               <button
                 type="button"
-                aria-label={`移除标签 ${tag}`}
+                aria-label={t("移除标签 {tag}", { tag })}
                 onClick={() =>
                   set({ tags: draft.tags.filter((t) => t !== tag) })
                 }
@@ -264,8 +266,8 @@ export function BookInfo({
           <input
             className="text-input"
             value={tagText}
-            placeholder="输入后按回车添加"
-            aria-label="添加标签"
+            placeholder={t("输入后按回车添加")}
+            aria-label={t("添加标签")}
             data-testid="tag-input"
             onChange={(e) => setTagText(e.target.value)}
             onKeyDown={(event) => {
@@ -279,9 +281,9 @@ export function BookInfo({
         </div>
       </div>
       <div className="book-info-field">
-        <span>所在集合</span>
+        <span>{t("所在集合")}</span>
         {collections.length === 0 ? (
-          <small className="muted">还没有集合，可在书架左侧新建。</small>
+          <small className="muted">{t("还没有集合，可在书架左侧新建。")}</small>
         ) : (
           <div className="collection-picks">
             {collections.map((collection) => (
@@ -298,7 +300,7 @@ export function BookInfo({
                           ),
                     })
                   }
-                  aria-label={`集合：${collection.name}`}
+                  aria-label={t("集合：{name}", { name: collection.name })}
                 />
                 <span>{collection.name}</span>
               </label>
@@ -307,24 +309,24 @@ export function BookInfo({
         )}
       </div>
       <label>
-        <span>备注</span>
+        <span>{t("备注")}</span>
         <textarea
           className="text-input"
           rows={4}
           value={draft.note}
           onChange={(e) => set({ note: e.target.value })}
-          aria-label="备注"
+          aria-label={t("备注")}
         />
       </label>
       {error && (
         <p className="refs-message bad" role="alert" data-testid="info-error">
-          {error}
+          {tm(error)}
         </p>
       )}
       <div className="book-info-actions">
         {saved && !dirty && (
           <small className="muted" role="status">
-            已保存
+            {t("已保存")}
           </small>
         )}
         <button
@@ -333,13 +335,15 @@ export function BookInfo({
           disabled={busy || (!dirty && !tagText.trim())}
           data-testid="info-save"
         >
-          保存
+          {t("保存")}
         </button>
       </div>
       <p className="refs-note">
-        原件：{book.originalName} · 导入于{" "}
-        {new Date(book.importedAt).toLocaleDateString("zh-CN")} ·{" "}
-        {book.totalChars.toLocaleString("zh-CN")} 字
+        {t("原件：{name} · 导入于 {date} · {n} 字", {
+          name: book.originalName,
+          date: formatDate(book.importedAt),
+          n: formatNumber(book.totalChars),
+        })}
       </p>
     </form>
   );

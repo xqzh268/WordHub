@@ -3,6 +3,7 @@ import {
   sanitizeChatAttachments,
 } from "@wordhub/contracts";
 import { taskLabel, toolLabel } from "../lib/agents";
+import { CHOICES } from "./choices";
 import { readContextManifest } from "./contextManifest";
 import type { ChatItem } from "./types";
 
@@ -56,7 +57,7 @@ export function restoreItems(raw: unknown, events?: unknown): ChatItem[] {
           body: String(value.body ?? ""),
           options: Array.isArray(value.options)
             ? value.options.map(String)
-            : ["批准", "拒绝"],
+            : [CHOICES.approve, CHOICES.reject],
           runId: typeof value.runId === "string" ? value.runId : undefined,
           resolved:
             typeof value.resolved === "string" ? value.resolved : undefined,

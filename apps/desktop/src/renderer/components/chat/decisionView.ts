@@ -6,6 +6,7 @@ import {
   type SummaryEntry,
 } from "@wordhub/contracts";
 import { routeMessage } from "../../lib/agents";
+import { t } from "../../../i18n";
 
 /** 有效的按“约定 / 决定”分组，空组不列出；已撤回的归入 retired。 */
 export function groupDecisions(decisions: readonly ProjectDecision[]) {
@@ -26,7 +27,7 @@ export function decisionsHeadline(
 ): string | undefined {
   if (!decisions?.length) return undefined;
   const active = decisions.filter((item) => item.status === "active");
-  return `项目决定 · ${active.length} 条`;
+  return t("项目决定 · {n} 条", { n: active.length });
 }
 
 /** 摘要条目对应的项目决定：由它升级而来，或文字相同。同时有多条时取仍有效的。 */
@@ -52,8 +53,8 @@ export function promotionOf(
   return {
     note:
       decision.status === "active"
-        ? `已是项目决定 ${decision.id}`
-        : `项目决定 ${decision.id} 已撤回`,
+        ? t("已是项目决定 {id}", { id: decision.id })
+        : t("项目决定 {id} 已撤回", { id: decision.id }),
   };
 }
 

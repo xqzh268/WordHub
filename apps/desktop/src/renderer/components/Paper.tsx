@@ -15,7 +15,7 @@ import { agentById } from "../lib/agents";
 import { textLang } from "../lib/lang";
 import { inlineMarkdown } from "./chat/MarkdownMessage";
 import { ExportPanel } from "./ExportPanel";
-import { formatUpdated, neighborChapter } from "../state/chapters";
+import { neighborChapter, UNNUMBERED } from "../state/chapters";
 import {
   FACT_KIND_LABELS,
   graphTimeline,
@@ -30,15 +30,20 @@ import {
   isLosslessMarkdown,
   markdownToHtml,
 } from "../state/markdown";
+import { chapterText, m, t, tm } from "../../i18n";
+import { rich } from "../../i18n/rich";
+import { countWords, formatUpdated, formatWords } from "../../i18n/format";
+import { finalizeCommand } from "../lib/commands";
 
 const TABS: { id: PaperTab; label: string }[] = [
-  { id: "paper", label: "纸面" },
-  { id: "outline", label: "大纲" },
-  { id: "facts", label: "事实" },
+  { id: "paper", label: m("纸面") },
+  { id: "outline", label: m("大纲") },
+  { id: "facts", label: m("事实") },
 ];
 
-const countChars = (text: string): number =>
-  (text.match(/[㐀-鿿]/g) ?? []).length;
+/** 认不出章号时是界面拼的“当前章节”。 */
+const paperNo = ({ no }: { no: string }): string =>
+  no === UNNUMBERED ? t(no) : chapterText(no);
 
 export function PaperPane() {
   const tab = useWorkbench((s) => s.paperTab);
@@ -65,13 +70,13 @@ export function PaperPane() {
   const prev = neighborChapter(chapters, activeChapter, -1);
   const next = neighborChapter(chapters, activeChapter, 1);
   const words = paper
-    ? paper.paragraphs.reduce((sum, p) => sum + countChars(p.text), 0)
+    ? paper.paragraphs.reduce((sum, p) => sum + countWords(p.text), 0)
     : 0;
 
   return (
-    <section className="paper-pane" aria-label="文档工作台">
+    <section className="paper-pane" aria-label={t("文档工作台")}>
       <header className="paper-bar">
-        <div className="seg" role="tablist" aria-label="工作台视图">
+        <div className="seg" role="tablist" aria-label={t("工作台视图")}>
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -87,7 +92,7 @@ export function PaperPane() {
                   transition={{ type: "spring", stiffness: 420, damping: 36 }}
                 />
               )}
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
               {item.id === "facts" && proposedCount > 0 && (
                 <span className="tab-badge" data-testid="facts-badge">
                   {proposedCount}
@@ -99,35 +104,35 @@ export function PaperPane() {
         <div className="paper-meta">
           {paper ? (
             <>
-              <span>{words.toLocaleString("zh-CN")} 字</span>
+              <span>{formatWords(words)}</span>
               <span aria-hidden="true">·</span>
               <span>
                 {demo
-                  ? "示例稿"
+                  ? t("示例稿")
                   : paper.mtimeMs !== undefined
                     ? formatUpdated(paper.mtimeMs)
-                    : "已保存"}
+                    : t("已保存")}
               </span>
             </>
           ) : (
-            <span>{academic ? "尚无文稿" : "尚无章节"}</span>
+            <span>{academic ? t("尚无文稿") : t("尚无章节")}</span>
           )}
         </div>
       </header>
 
       {chapters.length > 0 && tab === "paper" && (
-        <nav className="chapter-nav" aria-label="章节">
+        <nav className="chapter-nav" aria-label={t("章节")}>
           <button
             type="button"
             className="icon-btn"
-            aria-label="上一章"
+            aria-label={t("上一章")}
             disabled={!prev || editingPaper}
             onClick={() => prev && void selectChapter(prev)}
           >
             <ChevronLeft size={15} strokeWidth={1.5} />
           </button>
           <select
-            aria-label="选择章节"
+            aria-label={t("选择章节")}
             data-testid="chapter-select"
             value={activeChapter ?? ""}
             disabled={editingPaper}
@@ -135,14 +140,16 @@ export function PaperPane() {
           >
             {chapters.map((chapter) => (
               <option key={chapter.path} value={chapter.path}>
-                {chapter.name.replace(/\.(?:md|markdown|txt)$/iu, "")}
+                {chapterText(
+                  chapter.name.replace(/\.(?:md|markdown|txt)$/iu, ""),
+                )}
               </option>
             ))}
           </select>
           <button
             type="button"
             className="icon-btn"
-            aria-label="下一章"
+            aria-label={t("下一章")}
             disabled={!next || editingPaper}
             onClick={() => next && void selectChapter(next)}
           >
@@ -155,12 +162,14 @@ export function PaperPane() {
             disabled={busy || !activeChapter || editingPaper}
             title={
               academic
-                ? "记录员会整理术语、核心结论与章节摘要"
-                : "史官会抽取待确认的事实并写章节摘要"
+                ? t("记录员会整理术语、核心结论与章节摘要")
+                : t("史官会抽取待确认的事实并写章节摘要")
             }
-            onClick={() => activeChapter && void send(`定稿 ${activeChapter}`)}
+            onClick={() =>
+              activeChapter && void send(finalizeCommand(activeChapter))
+            }
           >
-            {isFinalized ? "重新定稿" : "定稿"}
+            {isFinalized ? t("重新定稿") : t("定稿")}
           </button>
           <ExportPanel activeChapter={activeChapter} disabled={editingPaper} />
         </nav>
@@ -176,10 +185,10 @@ export function PaperPane() {
             >
               <header className="chapter">
                 {paper.title === paper.no ? (
-                  <h2 className="chapter-no">{paper.no}</h2>
+                  <h2 className="chapter-no">{paperNo(paper)}</h2>
                 ) : (
                   <>
-                    <span className="chapter-no">{paper.no}</span>
+                    <span className="chapter-no">{paperNo(paper)}</span>
                     <h2>{paper.title}</h2>
                   </>
                 )}
@@ -203,22 +212,25 @@ export function PaperPane() {
               icon={<Quote size={26} strokeWidth={1.25} />}
               title={
                 !linked
-                  ? "开始写作"
+                  ? t("开始写作")
                   : academic
-                    ? "等待第一篇文稿"
-                    : "等待第一章"
+                    ? t("等待第一篇文稿")
+                    : t("等待第一章")
               }
               text={
-                linked ? (
-                  <>
-                    {academic
-                      ? "与 Agent 协作起草文稿，或将 Markdown 文件放入"
-                      : "与 Agent 协作写下开篇，或将已有章节放入"}{" "}
-                    <code>{documentDir}/</code>。
-                  </>
-                ) : (
-                  "点击左侧“新建项目”，选择写作类型和文件夹。"
-                )
+                linked
+                  ? rich(
+                      academic
+                        ? m(
+                            "与 Agent 协作起草文稿，或将 Markdown 文件放入 <1>{dir}/</1>。",
+                          )
+                        : m(
+                            "与 Agent 协作写下开篇，或将已有章节放入 <1>{dir}/</1>。",
+                          ),
+                      [(dir) => <code>{dir}</code>],
+                      { dir: documentDir },
+                    )
+                  : t("点击左侧“新建项目”，选择写作类型和文件夹。")
               }
             />
           ))}
@@ -226,11 +238,11 @@ export function PaperPane() {
         {tab === "outline" && (
           <Soft
             icon={<ListTree size={26} strokeWidth={1.25} />}
-            title="大纲尚未建立"
+            title={t("大纲尚未建立")}
             text={
               academic
-                ? "纲领完成规划后，章节大纲、研究主线与术语词典会列在这里。"
-                : "纲领完成问询后，章节大纲、悬念线与设定词典会列在这里。"
+                ? t("纲领完成规划后，章节大纲、研究主线与术语词典会列在这里。")
+                : t("纲领完成问询后，章节大纲、悬念线与设定词典会列在这里。")
             }
           />
         )}
@@ -458,13 +470,15 @@ function EditableSheet({
             disabled={busy || !lossless}
             title={
               lossless
-                ? "直接在纸面上修改，自动保存"
-                : "本章含编辑器会改写的写法（如 __粗体__、多行引用），为避免改动原文，请在外部编辑器修改"
+                ? t("直接在纸面上修改，自动保存")
+                : t(
+                    "本章含编辑器会改写的写法（如 __粗体__、多行引用），为避免改动原文，请在外部编辑器修改",
+                  )
             }
             onClick={() => setEditing(true)}
             data-testid="edit-paper"
           >
-            编辑
+            {t("编辑")}
           </button>
         ) : (
           <button
@@ -473,7 +487,7 @@ function EditableSheet({
             onClick={() => void finishEditing()}
             data-testid="finish-edit"
           >
-            完成
+            {t("完成")}
           </button>
         )}
         <button
@@ -481,25 +495,25 @@ function EditableSheet({
           className="btn"
           disabled={busy || editing || revisions < 2}
           onClick={() => void undo()}
-          title="以新 revision 撤销到上一版本"
+          title={t("以新 revision 撤销到上一版本")}
         >
           <Undo2 size={14} strokeWidth={1.5} />
-          撤销
+          {t("撤销")}
         </button>
         <span className={`save-state save-${status}`} role="status">
           {busy
             ? useWorkbench.getState().project.kind === "academic"
-              ? "纲领/调研/写手/编辑/评审/记录员正在写入，本文稿暂时只读"
-              : "纲领/写手/编辑/评审/史官正在写入，本章暂时只读"
+              ? t("纲领/调研/写手/编辑/评审/记录员正在写入，本文稿暂时只读")
+              : t("纲领/写手/编辑/评审/史官正在写入，本章暂时只读")
             : status === "saving"
-              ? "保存中…"
+              ? t("保存中…")
               : status === "dirty"
-                ? "待保存"
+                ? t("待保存")
                 : status === "conflict"
-                  ? "检测到冲突"
+                  ? t("检测到冲突")
                   : status === "error"
-                    ? "保存失败"
-                    : "已保存"}
+                    ? t("保存失败")
+                    : t("已保存")}
         </span>
       </div>
       {conflict && (
@@ -508,33 +522,38 @@ function EditableSheet({
           role="alert"
           data-testid="paper-conflict"
         >
-          <strong>磁盘上的章节已被外部或 Agent 修改。</strong>
-          <span>你的内容仍保留在编辑器中，请选择处理方式。</span>
+          <strong>{t("磁盘上的章节已被外部或 Agent 修改。")}</strong>
+          <span>{t("你的内容仍保留在编辑器中，请选择处理方式。")}</span>
           <div>
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => void keepMine()}
             >
-              保留我的版本
+              {t("保留我的版本")}
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => void loadLatest()}
             >
-              载入新版本
+              {t("载入新版本")}
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => setShowDiff(true)}
             >
-              查看差异
+              {t("查看差异")}
             </button>
           </div>
           {showDiff && (
-            <pre>{`--- 磁盘版本\n${conflict.latest}\n--- 你的版本\n${editor ? htmlToMarkdown(editor.getHTML()) : ""}`}</pre>
+            <pre>
+              {t("--- 磁盘版本\n{latest}\n--- 你的版本\n{mine}", {
+                latest: conflict.latest,
+                mine: editor ? htmlToMarkdown(editor.getHTML()) : "",
+              })}
+            </pre>
           )}
         </div>
       )}
@@ -560,8 +579,8 @@ function EditableSheet({
               {p.flag && (
                 <span
                   className="margin-pin tip"
-                  data-tip="评审提出了未决质询"
-                  aria-label="评审质询"
+                  data-tip={t("评审提出了未决质询")}
+                  aria-label={t("评审质询")}
                 >
                   <CircleAlert
                     size={15}
@@ -580,8 +599,8 @@ function EditableSheet({
 }
 
 const STATUS_LABELS = {
-  confirmed: "已确认",
-  rejected: "已驳回",
+  confirmed: m("已确认"),
+  rejected: m("已驳回"),
 };
 
 function FactsPanel() {
@@ -603,11 +622,15 @@ function FactsPanel() {
     return (
       <Soft
         icon={<BookOpenText size={26} strokeWidth={1.25} />}
-        title="还没有事实"
+        title={t("还没有事实")}
         text={
           academic
-            ? "文稿定稿时，记录员会把关键术语、核心结论与待核查问题整理成待确认的候选事实，由你确认或驳回。"
-            : "章节定稿时，史官会把人物状态、新名词与伏笔整理成待确认的候选事实，由你确认或驳回。"
+            ? t(
+                "文稿定稿时，记录员会把关键术语、核心结论与待核查问题整理成待确认的候选事实，由你确认或驳回。",
+              )
+            : t(
+                "章节定稿时，史官会把人物状态、新名词与伏笔整理成待确认的候选事实，由你确认或驳回。",
+              )
         }
       />
     );
@@ -625,7 +648,7 @@ function FactsPanel() {
             checked={onlyPending}
             onChange={(event) => setOnlyPending(event.target.checked)}
           />
-          只看待确认
+          {t("只看待确认")}
         </label>
         {pending.length > 0 && (
           <button
@@ -634,11 +657,11 @@ function FactsPanel() {
             data-testid="facts-confirm-all"
             onClick={() => void decide(pending, "confirm")}
           >
-            确认全部待确认（{pending.length}）
+            {t("确认全部待确认（{n}）", { n: pending.length })}
           </button>
         )}
         <span className="facts-hint">
-          只有“已确认”的事实会作为评审的硬校验依据。
+          {t("只有“已确认”的事实会作为评审的硬校验依据。")}
         </span>
       </div>
       {chapters.map((chapter) => {
@@ -649,9 +672,11 @@ function FactsPanel() {
           <section key={chapter} className="facts-chapter">
             <header>
               <h3>
-                {academic
-                  ? documentPathLabel(chapter, manuscriptDir)
-                  : chapterPathLabel(chapter)}
+                {chapterText(
+                  academic
+                    ? documentPathLabel(chapter, manuscriptDir)
+                    : chapterPathLabel(chapter),
+                )}
               </h3>
               {undecided.length > 0 && (
                 <button
@@ -660,7 +685,7 @@ function FactsPanel() {
                   data-testid="facts-confirm-chapter"
                   onClick={() => void decide(undecided, "confirm")}
                 >
-                  确认本章全部
+                  {t("确认本章全部")}
                 </button>
               )}
             </header>
@@ -703,7 +728,7 @@ function FactRow({
         </summary>
         <div className="fact-more">
           <span>
-            {FACT_KIND_LABELS[fact.kind]}
+            {tm(FACT_KIND_LABELS[fact.kind])}
             {fact.kind === "relation" && ` · ${fact.relation}`}
           </span>
           <q className="fact-quote">{fact.quote}</q>
@@ -717,7 +742,7 @@ function FactRow({
             className="btn"
             onClick={() => void decide([fact.id], "confirm")}
           >
-            确认
+            {t("确认")}
           </button>
         )}
         {fact.status !== "rejected" && (
@@ -726,11 +751,11 @@ function FactRow({
             className="btn"
             onClick={() => void decide([fact.id], "reject")}
           >
-            驳回
+            {t("驳回")}
           </button>
         )}
         {fact.status !== "proposed" && (
-          <span className="fact-status">{STATUS_LABELS[fact.status]}</span>
+          <span className="fact-status">{t(STATUS_LABELS[fact.status])}</span>
         )}
       </div>
     </li>

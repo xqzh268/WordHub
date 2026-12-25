@@ -7,6 +7,8 @@ import type {
 import { chapterPathLabel } from "@wordhub/novel";
 import { cleanIpcError } from "../../lib/errors";
 import { useWorkbench } from "../../state/store";
+import { chapterText, t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
 
 /**
  * 别名合并：同一个人在不同章节用了不同的称呼（“黑衣人”其实是“萧某”）。
@@ -18,7 +20,7 @@ export function Aliases({
   position,
   links,
   allNames,
-  noun,
+  academic,
 }: {
   node: FactGraphNode;
   timeline: readonly TimelineEntry[];
@@ -26,8 +28,7 @@ export function Aliases({
   links: readonly AliasLink[];
   /** 图上出现过的全部人物名（含还没登场的） */
   allNames: readonly string[];
-  /** 人物，学术项目为概念 */
-  noun: string;
+  academic: boolean;
 }) {
   const projectId = useWorkbench((s) => s.project.id);
   const refreshFacts = useWorkbench((s) => s.refreshFacts);
@@ -62,7 +63,11 @@ export function Aliases({
     }
   };
   const label = (link: AliasLink): string =>
-    link.chapter ? `${chapterPathLabel(link.chapter)}揭晓` : "一直是同一人";
+    link.chapter
+      ? t("{chapter}揭晓", {
+          chapter: chapterText(chapterPathLabel(link.chapter)),
+        })
+      : t("一直是同一人");
 
   return (
     <section data-testid="aliases">
@@ -70,7 +75,11 @@ export function Aliases({
         {intoThis.map((link) => (
           <li key={link.id} data-testid="alias-item">
             <span>
-              也称 <strong>{link.alias}</strong>（{label(link)}）
+              {rich(
+                "也称 <1>{name}</1>（{when}）",
+                [(name) => <strong>{name}</strong>],
+                { name: link.alias, when: label(link) },
+              )}
             </span>
             <button
               type="button"
@@ -87,14 +96,18 @@ export function Aliases({
               }
               data-testid={`alias-unlink-${link.id}`}
             >
-              取消
+              {t("取消")}
             </button>
           </li>
         ))}
         {thisInto.map((link) => (
           <li key={link.id} data-testid="alias-item">
             <span>
-              其实是 <strong>{link.canonical}</strong>（{label(link)}）
+              {rich(
+                "其实是 <1>{name}</1>（{when}）",
+                [(name) => <strong>{name}</strong>],
+                { name: link.canonical, when: label(link) },
+              )}
             </span>
             <button
               type="button"
@@ -111,7 +124,7 @@ export function Aliases({
               }
               data-testid={`alias-unlink-${link.id}`}
             >
-              取消
+              {t("取消")}
             </button>
           </li>
         ))}
@@ -134,14 +147,16 @@ export function Aliases({
           }}
         >
           <label>
-            <span>“{node.id}”其实是</span>
+            <span>{t("“{name}”其实是", { name: node.id })}</span>
             <select
               className="text-input"
               value={target}
               onChange={(event) => setTarget(event.target.value)}
               data-testid="alias-target"
             >
-              <option value="">选择{noun}…</option>
+              <option value="">
+                {academic ? t("选择概念…") : t("选择人物…")}
+              </option>
               {options.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -150,17 +165,17 @@ export function Aliases({
             </select>
           </label>
           <label>
-            <span>读者得知于</span>
+            <span>{t("读者得知于")}</span>
             <select
               className="text-input"
               value={reveal}
               onChange={(event) => setChapter(event.target.value)}
               data-testid="alias-chapter"
             >
-              <option value="">一直是同一人</option>
+              <option value="">{t("一直是同一人")}</option>
               {timeline.map((entry) => (
                 <option key={entry.chapter} value={entry.chapter}>
-                  {entry.label}
+                  {chapterText(entry.label)}
                 </option>
               ))}
             </select>
@@ -171,13 +186,13 @@ export function Aliases({
             disabled={busy || !target}
             data-testid="alias-link"
           >
-            合并
+            {t("合并")}
           </button>
         </form>
       )}
       {error && (
         <p className="refs-message bad" role="alert" data-testid="alias-error">
-          {error}
+          {tm(error)}
         </p>
       )}
     </section>

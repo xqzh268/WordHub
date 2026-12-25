@@ -5,6 +5,9 @@ import type {
   NovelFact,
   TimelineEntry,
 } from "@wordhub/contracts";
+import { chapterText, m, t } from "../../../i18n";
+import { joinList } from "../../../i18n/format";
+import { prefill } from "../../lib/commands";
 
 /** 改动一个节点会牵动什么：直接相连的一层、再往外的一层，以及要回头核对的章节。 */
 export type Impact = {
@@ -76,10 +79,17 @@ export function reviewRequest(
   impact: Impact,
   academic: boolean,
 ): string {
-  const what =
-    node.kind === "person"
-      ? `${node.label}的${academic ? "定义" : "设定"}`
-      : `“${node.label}”这${node.kind === "event" ? "件事" : "处伏笔"}`;
-  const where = impact.chapters.map((item) => item.label).join("、");
-  return `@评审 我打算改动${what}，请核对${where}里受影响的地方。`;
+  const { label } = node;
+  const chapters = impact.chapters.map((item) => item.label);
+  const text = {
+    person: academic
+      ? m("@评审 我打算改动{label}的定义，请核对{where}里受影响的地方。")
+      : m("@评审 我打算改动{label}的设定，请核对{where}里受影响的地方。"),
+    event: m("@评审 我打算改动“{label}”这件事，请核对{where}里受影响的地方。"),
+    clue: m("@评审 我打算改动“{label}”这处伏笔，请核对{where}里受影响的地方。"),
+  }[node.kind];
+  return prefill(
+    m(text, { label, where: chapters.join("、") }),
+    t(text, { label, where: joinList(chapters.map(chapterText)) }),
+  );
 }

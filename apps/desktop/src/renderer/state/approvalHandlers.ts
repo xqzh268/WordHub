@@ -1,8 +1,10 @@
 import { sanitizeApprovalEdits } from "@wordhub/contracts";
+import { CHOICES } from "./choices";
 import type { Ctx } from "./context";
 import type { RunMessage } from "./messages";
 import type { ChatItem } from "./types";
 import { uid } from "./util";
+import { m } from "../../i18n";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
 export function handleApproval(
@@ -19,8 +21,10 @@ export function handleApproval(
             kind: "approval",
             id: `approval_${runId}`,
             at: Date.now(),
-            title: "Agent请求写入",
-            body: `${message.tool ?? "写入工具"}需要你的确认后才能继续。`,
+            title: m("Agent请求写入"),
+            body: m("{tool}需要你的确认后才能继续。", {
+              tool: message.tool ?? m("写入工具"),
+            }),
             preview:
               typeof (message as { contentPreview?: unknown })
                 .contentPreview === "string"
@@ -43,7 +47,7 @@ export function handleApproval(
                   }
                 : undefined,
             edits: sanitizeApprovalEdits(message.edits),
-            options: ["批准", "拒绝"],
+            options: [CHOICES.approve, CHOICES.reject],
             runId,
             threadId:
               typeof (message as { threadId?: unknown }).threadId === "string"
@@ -65,10 +69,11 @@ export function handleApproval(
             kind: "approval",
             id: uid("escalation"),
             at: Date.now(),
-            title: "质询需要你的裁决",
+            title: m("质询需要你的裁决"),
             body:
-              message.reason ?? "两个Agent仍未达成一致，请选择后继续工作流。",
-            options: ["接受修改", "保留原文"],
+              message.reason ??
+              m("两个Agent仍未达成一致，请选择后继续工作流。"),
+            options: [CHOICES.accept, CHOICES.keep],
             runId,
             threadId: message.threadId,
             workflowId: message.workflowId ?? runId,
@@ -84,7 +89,9 @@ export function handleApproval(
               ? {
                   ...item,
                   resolved:
-                    message.type === "approval.granted" ? "批准" : "拒绝",
+                    message.type === "approval.granted"
+                      ? CHOICES.approve
+                      : CHOICES.reject,
                 }
               : item,
           ),
@@ -95,7 +102,7 @@ export function handleApproval(
         patchItems((items) =>
           items.map((item) =>
             item.kind === "approval" && item.runId === runId
-              ? { ...item, resolved: "已过期，可重新发起" }
+              ? { ...item, resolved: m("已过期，可重新发起") }
               : item,
           ),
         );
@@ -110,8 +117,8 @@ export function handleApproval(
                 ...item,
                 resolved:
                   (message as { decision?: string }).decision === "accept"
-                    ? "接受修改"
-                    : "保留原文",
+                    ? CHOICES.accept
+                    : CHOICES.keep,
               }
             : item,
         ),

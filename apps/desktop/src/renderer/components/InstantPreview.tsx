@@ -8,6 +8,7 @@ import {
   type PageRows,
   type PreviewSession,
 } from "../state/instant-preview";
+import { t } from "../../i18n";
 
 function Formula({ source }: { source: string }) {
   const node = useRef<HTMLSpanElement>(null);
@@ -34,7 +35,7 @@ function Typeset({ text }: { text: string }) {
     /^\\(?:chapter|(?:sub)*section)\*?\{([^{}]*)\}?$/u,
   );
   if (heading) return <strong>{heading[1]}</strong>;
-  if (!text) return <>空行</>;
+  if (!text) return <>{t("空行")}</>;
   const chunks = text.split(
     /(\$\$[^$]+\$\$|\$[^$]+\$|\\\(.+?\\\)|\\\[.+?\\\])/gu,
   );
@@ -113,7 +114,7 @@ export function InstantPreview({
     const { node, hit, scale } = match;
     return (
       <>
-        <div className="instant-label">即时预览 · 排版中</div>
+        <div className="instant-label">{t("即时预览 · 排版中")}</div>
         {createPortal(
           <div
             className="instant-inline"
@@ -147,7 +148,9 @@ export function InstantPreview({
   }
   return (
     <aside className="instant-excerpt" data-testid="instant-preview">
-      <small>即时预览 · 第 {edit.line} 行 · 等待 PDF 排版</small>
+      <small>
+        {t("即时预览 · 第 {line} 行 · 等待 PDF 排版", { line: edit.line })}
+      </small>
       <div>
         <Typeset text={excerpt(edit)} />
       </div>

@@ -3,6 +3,8 @@ import type { CommandResults } from "@wordhub/contracts";
 import { chapterPathLabel } from "@wordhub/novel";
 import { cleanIpcError } from "../../lib/errors";
 import { useWorkbench } from "../../state/store";
+import { chapterText, t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
 
 type Basis = CommandResults["graph.interview"]["basis"][number];
 export type Mode = "character" | "author";
@@ -31,7 +33,10 @@ function CitedText({ turn }: { turn: Turn }) {
           <sup
             key={`${index}-${ref}`}
             className="cite"
-            title={`${chapterPathLabel(basis?.chapter ?? "")}：${basis?.statement ?? ""}`}
+            title={t("{chapter}：{text}", {
+              chapter: chapterText(chapterPathLabel(basis?.chapter ?? "")),
+              text: basis?.statement,
+            })}
           >
             {number}
           </sup>
@@ -136,14 +141,17 @@ export function Interview({
   return (
     <div className="interview" data-testid="interview">
       <p className="graph-note" data-testid="interview-scope">
-        以截至{chapterLabel}时的<strong>{node}</strong>
-        的身份回答。只依据已确认的事实，不知道的事会说不知道。
+        {rich(
+          "以截至{chapter}时的<1>{name}</1>的身份回答。只依据已确认的事实，不知道的事会说不知道。",
+          [(name) => <strong>{name}</strong>],
+          { chapter: chapterLabel, name: node },
+        )}
       </p>
-      <div className="interview-modes" role="group" aria-label="采访模式">
+      <div className="interview-modes" role="group" aria-label={t("采访模式")}>
         {(
           [
-            ["character", "采访（人物口吻）"],
-            ["author", "作者（分析动机）"],
+            ["character", t("采访（人物口吻）")],
+            ["author", t("作者（分析动机）")],
           ] as const
         ).map(([mode, label]) => (
           <button
@@ -161,7 +169,9 @@ export function Interview({
       <div className="interview-log" ref={log} data-testid="interview-log">
         {talk.turns.length === 0 && (
           <p className="graph-note">
-            试着问问：你当时为什么这么做？你怎么看待某某？接下来你打算怎么办？
+            {t(
+              "试着问问：你当时为什么这么做？你怎么看待某某？接下来你打算怎么办？",
+            )}
           </p>
         )}
         {talk.turns.map((turn, index) => (
@@ -170,7 +180,7 @@ export function Interview({
             className={`turn ${turn.role}`}
             data-testid="interview-turn"
           >
-            <b>{turn.role === "user" ? "作者" : node}</b>
+            <b>{turn.role === "user" ? t("作者") : node}</b>
             <p>
               <CitedText turn={turn} />
             </p>
@@ -178,7 +188,7 @@ export function Interview({
               <ol className="interview-basis" data-testid="interview-basis">
                 {turn.basis.map((item) => (
                   <li key={item.ref}>
-                    <span>{chapterPathLabel(item.chapter)}</span>{" "}
+                    <span>{chapterText(chapterPathLabel(item.chapter))}</span>{" "}
                     {item.statement}
                     <q>{item.quote}</q>
                   </li>
@@ -192,14 +202,14 @@ export function Interview({
                 role="alert"
                 data-testid="interview-warning"
               >
-                {warning}
+                {tm(warning)}
               </p>
             ))}
           </div>
         ))}
         {busy && (
           <p className="graph-note" data-testid="interview-busy">
-            {node}正在想……
+            {t("{name}正在想……", { name: node })}
           </p>
         )}
       </div>
@@ -209,7 +219,7 @@ export function Interview({
           role="alert"
           data-testid="interview-error"
         >
-          {error}
+          {tm(error)}
         </p>
       )}
       <form
@@ -224,8 +234,8 @@ export function Interview({
           rows={2}
           value={draft}
           maxLength={1000}
-          placeholder={`向${node}提问…`}
-          aria-label="采访问题"
+          placeholder={t("向{name}提问…", { name: node })}
+          aria-label={t("采访问题")}
           data-testid="interview-input"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -245,7 +255,7 @@ export function Interview({
           disabled={busy || !draft.trim()}
           data-testid="interview-send"
         >
-          提问
+          {t("提问")}
         </button>
       </form>
       <div className="graph-actions">
@@ -256,7 +266,7 @@ export function Interview({
           onClick={() => void save()}
           data-testid="interview-save"
         >
-          保存对话
+          {t("保存对话")}
         </button>
         <button
           type="button"
@@ -265,16 +275,18 @@ export function Interview({
           onClick={() => setTalk(() => ({ ...emptyTalk(), mode: talk.mode }))}
           data-testid="interview-clear"
         >
-          清空
+          {t("清空")}
         </button>
         {talk.savedAs && (
           <span className="interview-saved" data-testid="interview-saved">
-            已保存：{talk.savedAs}
+            {t("已保存：{path}", { path: talk.savedAs })}
           </span>
         )}
       </div>
       <p className="graph-note">
-        回答由模型根据已确认事实生成，不是正文，也不会改变设定；所选章节的文字会发给你配置的模型服务商。
+        {t(
+          "回答由模型根据已确认事实生成，不是正文，也不会改变设定；所选章节的文字会发给你配置的模型服务商。",
+        )}
       </p>
     </div>
   );

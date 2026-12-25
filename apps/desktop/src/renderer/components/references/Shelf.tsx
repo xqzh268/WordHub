@@ -30,6 +30,7 @@ import {
   sortBooks,
   tagCounts,
 } from "./model";
+import { t, tm } from "../../../i18n";
 
 const PREFS_KEY = "wordhub.shelf.prefs";
 type Prefs = { view: "grid" | "list"; sort: SortKey };
@@ -172,12 +173,12 @@ export function Shelf(props: ShelfProps) {
 
   return (
     <div className="shelf" data-testid="shelf">
-      <nav className="shelf-nav" aria-label="书架导航">
+      <nav className="shelf-nav" aria-label={t("书架导航")}>
         <NavItem
           current={filter}
           onSelect={setFilter}
           target={{ kind: "all" }}
-          label="全部"
+          label={t("全部")}
           total={books.length}
           testId="nav-all"
         />
@@ -185,7 +186,7 @@ export function Shelf(props: ShelfProps) {
           current={filter}
           onSelect={setFilter}
           target={{ kind: "favorite" }}
-          label="收藏"
+          label={t("收藏")}
           total={count((b) => b.favorite)}
           testId="nav-favorite"
         />
@@ -195,7 +196,7 @@ export function Shelf(props: ShelfProps) {
             onSelect={setFilter}
             key={status}
             target={{ kind: "status", status }}
-            label={STATUS_LABELS[status]}
+            label={t(STATUS_LABELS[status])}
             total={count((b) => b.status === status)}
             testId={`nav-status-${status}`}
           />
@@ -205,18 +206,18 @@ export function Shelf(props: ShelfProps) {
             current={filter}
             onSelect={setFilter}
             target={{ kind: "similar" }}
-            label="可能重复"
+            label={t("可能重复")}
             total={similarIds.size}
             testId="nav-similar"
           />
         )}
 
         <div className="shelf-nav-head">
-          <span>集合</span>
+          <span>{t("集合")}</span>
           <button
             type="button"
             className="icon-btn sm"
-            aria-label="新建集合"
+            aria-label={t("新建集合")}
             data-testid="collection-new"
             onClick={() => setNaming({ id: null, text: "" })}
           >
@@ -237,8 +238,8 @@ export function Shelf(props: ShelfProps) {
               onChange={(event) =>
                 setNaming({ ...naming, text: event.target.value })
               }
-              placeholder={naming.id ? "新名字" : "集合名，如：毕业论文"}
-              aria-label="集合名"
+              placeholder={naming.id ? t("新名字") : t("集合名，如：毕业论文")}
+              aria-label={t("集合名")}
               data-testid="collection-name"
               // 刚展开时直接输入
               ref={(node) => node?.focus()}
@@ -246,7 +247,7 @@ export function Shelf(props: ShelfProps) {
             <button
               type="submit"
               className="icon-btn sm"
-              aria-label="确定"
+              aria-label={t("确定")}
               data-testid="collection-ok"
             >
               <Check size={14} strokeWidth={1.5} />
@@ -254,7 +255,7 @@ export function Shelf(props: ShelfProps) {
             <button
               type="button"
               className="icon-btn sm"
-              aria-label="取消"
+              aria-label={t("取消")}
               onClick={() => setNaming(null)}
             >
               <X size={14} strokeWidth={1.5} />
@@ -262,7 +263,7 @@ export function Shelf(props: ShelfProps) {
           </form>
         )}
         {collections.length === 0 && !naming && (
-          <p className="shelf-nav-empty">还没有集合</p>
+          <p className="shelf-nav-empty">{t("还没有集合")}</p>
         )}
         {collections.map((collection) => (
           <div className="shelf-nav-row" key={collection.id}>
@@ -277,7 +278,7 @@ export function Shelf(props: ShelfProps) {
             <button
               type="button"
               className="icon-btn sm"
-              aria-label={`重命名集合“${collection.name}”`}
+              aria-label={t("重命名集合“{name}”", { name: collection.name })}
               onClick={() =>
                 setNaming({ id: collection.id, text: collection.name })
               }
@@ -287,7 +288,7 @@ export function Shelf(props: ShelfProps) {
             <button
               type="button"
               className="icon-btn sm"
-              aria-label={`删除集合“${collection.name}”`}
+              aria-label={t("删除集合“{name}”", { name: collection.name })}
               onClick={() =>
                 void guard(() => props.onDeleteCollection(collection))
               }
@@ -300,7 +301,7 @@ export function Shelf(props: ShelfProps) {
         {tags.length > 0 && (
           <>
             <div className="shelf-nav-head">
-              <span>标签</span>
+              <span>{t("标签")}</span>
             </div>
             <div className="shelf-tags">
               {tags.map(([tag, total]) => (
@@ -327,15 +328,15 @@ export function Shelf(props: ShelfProps) {
         {props.samples}
       </nav>
 
-      <section className="shelf-main" aria-label="书架">
+      <section className="shelf-main" aria-label={t("书架")}>
         <header className="shelf-toolbar">
-          <h1>参考库</h1>
+          <h1>{t("参考库")}</h1>
           <input
             className="text-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="筛选书名、作者、标签或备注"
-            aria-label="筛选书架"
+            placeholder={t("筛选书名、作者、标签或备注")}
+            aria-label={t("筛选书架")}
             data-testid="shelf-filter"
           />
           <select
@@ -344,20 +345,20 @@ export function Shelf(props: ShelfProps) {
             onChange={(event) =>
               updatePrefs({ sort: event.target.value as SortKey })
             }
-            aria-label="排序"
+            aria-label={t("排序")}
             data-testid="shelf-sort"
           >
             {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
               <option key={key} value={key}>
-                {SORT_LABELS[key]}
+                {t(SORT_LABELS[key])}
               </option>
             ))}
           </select>
-          <span className="seg" role="group" aria-label="视图">
+          <span className="seg" role="group" aria-label={t("视图")}>
             <button
               type="button"
               className={prefs.view === "grid" ? "active" : ""}
-              aria-label="网格视图"
+              aria-label={t("网格视图")}
               aria-pressed={prefs.view === "grid"}
               onClick={() => updatePrefs({ view: "grid" })}
               data-testid="view-grid"
@@ -367,7 +368,7 @@ export function Shelf(props: ShelfProps) {
             <button
               type="button"
               className={prefs.view === "list" ? "active" : ""}
-              aria-label="列表视图"
+              aria-label={t("列表视图")}
               aria-pressed={prefs.view === "list"}
               onClick={() => updatePrefs({ view: "list" })}
               data-testid="view-list"
@@ -382,12 +383,13 @@ export function Shelf(props: ShelfProps) {
             disabled={props.busy}
             data-testid="ref-import"
           >
-            <FilePlus2 size={14} strokeWidth={1.5} /> 导入
+            <FilePlus2 size={14} strokeWidth={1.5} /> {t("导入")}
           </button>
         </header>
         <p className="refs-note">
-          资料保存在本地项目中。向 Agent
-          提问时，所选文字会发送给你配置的模型服务商。
+          {t(
+            "资料保存在本地项目中。向 Agent 提问时，所选文字会发送给你配置的模型服务商。",
+          )}
         </p>
         {props.banner}
         {props.search}
@@ -397,27 +399,27 @@ export function Shelf(props: ShelfProps) {
             role="alert"
             data-testid="shelf-error"
           >
-            {error}
+            {tm(error)}
           </p>
         )}
 
         {books.length === 0 ? (
           <div className="shelf-empty" data-testid="ref-empty">
             <BookOpen size={26} strokeWidth={1.25} aria-hidden="true" />
-            <h2>导入第一份参考资料</h2>
-            <p>支持 TXT、Markdown、EPUB、DOCX 和带文字层的 PDF。</p>
+            <h2>{t("导入第一份参考资料")}</h2>
+            <p>{t("支持 TXT、Markdown、EPUB、DOCX 和带文字层的 PDF。")}</p>
             <button
               type="button"
               className="text-link"
               disabled={props.busy}
               onClick={props.onImport}
             >
-              选择文件 <span aria-hidden="true">→</span>
+              {t("选择文件")} <span aria-hidden="true">→</span>
             </button>
           </div>
         ) : visible.length === 0 ? (
           <p className="shelf-empty" data-testid="shelf-none">
-            没有符合条件的资料。
+            {t("没有符合条件的资料。")}
           </p>
         ) : (
           <ul
@@ -489,7 +491,7 @@ function BookItem({
   const sub = [
     book.author,
     book.year,
-    KIND_LABELS[book.kind] === "其他" ? undefined : KIND_LABELS[book.kind],
+    book.kind === "other" ? undefined : t(KIND_LABELS[book.kind]),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -500,7 +502,7 @@ function BookItem({
         type="button"
         className="book-open"
         onClick={() => onOpen(book)}
-        aria-label={`打开《${book.title}》`}
+        aria-label={t("打开《{title}》", { title: book.title })}
       >
         <Cover book={book} className="book-cover" />
         <span className="book-text">
@@ -508,8 +510,11 @@ function BookItem({
           {sub && <span className="book-sub">{sub}</span>}
           {view === "list" && (
             <span className="book-sub">
-              {book.format.toUpperCase()} · {book.chapters.length} 章 ·{" "}
-              {STATUS_LABELS[book.status]}
+              {t("{format} · {n} 章 · {status}", {
+                format: book.format.toUpperCase(),
+                n: book.chapters.length,
+                status: t(STATUS_LABELS[book.status]),
+              })}
             </span>
           )}
           {book.tags.length > 0 && (
@@ -522,7 +527,7 @@ function BookItem({
               )}
             </span>
           )}
-          {similar && <span className="book-flag">可能重复</span>}
+          {similar && <span className="book-flag">{t("可能重复")}</span>}
         </span>
       </button>
       <div
@@ -531,7 +536,7 @@ function BookItem({
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`《${book.title}》阅读进度`}
+        aria-label={t("《{title}》阅读进度", { title: book.title })}
       >
         <i style={{ width: `${percent}%` }} />
       </div>
@@ -539,7 +544,9 @@ function BookItem({
         type="button"
         className={`icon-btn sm book-star ${book.favorite ? "on" : ""}`}
         aria-label={
-          book.favorite ? `取消收藏《${book.title}》` : `收藏《${book.title}》`
+          book.favorite
+            ? t("取消收藏《{title}》", { title: book.title })
+            : t("收藏《{title}》", { title: book.title })
         }
         aria-pressed={book.favorite}
         onClick={() => void onUpdate({ favorite: !book.favorite })}
@@ -555,7 +562,7 @@ function BookItem({
         <button
           type="button"
           className="icon-btn sm"
-          aria-label={`《${book.title}》的更多操作`}
+          aria-label={t("《{title}》的更多操作", { title: book.title })}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(!menuOpen)}
           data-testid={`menu-${book.id}`}
@@ -576,7 +583,7 @@ function BookItem({
                 onOpen(book);
               }}
             >
-              打开
+              {t("打开")}
             </button>
             <button
               type="button"
@@ -586,9 +593,13 @@ function BookItem({
                 onOpen(book, "info");
               }}
             >
-              编辑信息…
+              {t("编辑信息…")}
             </button>
-            <div className="book-menu-group" role="group" aria-label="阅读状态">
+            <div
+              className="book-menu-group"
+              role="group"
+              aria-label={t("阅读状态")}
+            >
               {(["unread", "reading", "finished"] as const).map((status) => (
                 <button
                   key={status}
@@ -598,13 +609,15 @@ function BookItem({
                   className={book.status === status ? "on" : ""}
                   onClick={() => void onUpdate({ status })}
                 >
-                  {STATUS_LABELS[status]}
+                  {t(STATUS_LABELS[status])}
                 </button>
               ))}
             </div>
-            <div className="book-menu-label">加入集合</div>
+            <div className="book-menu-label">{t("加入集合")}</div>
             {collections.length === 0 && (
-              <div className="book-menu-empty">还没有集合（在左侧新建）</div>
+              <div className="book-menu-empty">
+                {t("还没有集合（在左侧新建）")}
+              </div>
             )}
             {collections.map((collection) => {
               const inside = book.collectionIds.includes(collection.id);
@@ -639,7 +652,7 @@ function BookItem({
                 onDelete();
               }}
             >
-              删除…
+              {t("删除…")}
             </button>
           </div>
         )}

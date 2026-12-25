@@ -10,23 +10,19 @@ import {
 import { chapterPathLabel } from "@wordhub/novel";
 import { cleanIpcError } from "../../lib/errors";
 import { useWorkbench } from "../../state/store";
-import { JumpButton } from "./shared";
+import { factSentence, JumpButton } from "./shared";
+import { chapterText, t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
+import { joinPhrases } from "../../../i18n/format";
 
 function FactLine({ fact, note }: { fact: NovelFact; note?: string }) {
   return (
     <>
       <div className="graph-fact-head">
-        <span>
-          {FACT_KIND_LABELS[fact.kind]}
-          {note && `，${note}`}
-        </span>
+        <span>{joinPhrases([tm(FACT_KIND_LABELS[fact.kind]), note])}</span>
         <JumpButton chapter={fact.chapter} />
       </div>
-      <p>
-        {fact.kind === "relation" &&
-          `${fact.subject}与${fact.object}：${fact.relation}。`}
-        {fact.statement}
-      </p>
+      <p>{factSentence(fact)}</p>
       <q>{fact.quote}</q>
     </>
   );
@@ -112,8 +108,11 @@ export function Knowledge({
   return (
     <div className="graph-detail-body" data-testid="knowledge">
       <p className="graph-note">
-        截至{current.label}，<strong>{node}</strong>
-        知道什么、不知道什么。默认按“他本人的状态与关系、他在场的事件、身边人在他亲历章节里的变化”推断，你可以逐条改；采访和推演都按这里的结果给他信息。
+        {rich(
+          "截至{chapter}，<1>{name}</1>知道什么、不知道什么。默认按“他本人的状态与关系、他在场的事件、身边人在他亲历章节里的变化”推断，你可以逐条改；采访和推演都按这里的结果给他信息。",
+          [(name) => <strong>{name}</strong>],
+          { chapter: chapterText(current.label), name: node },
+        )}
       </p>
       {error && (
         <p
@@ -121,15 +120,17 @@ export function Knowledge({
           role="alert"
           data-testid="knowledge-error"
         >
-          {error}
+          {tm(error)}
         </p>
       )}
       <section>
         <h3 data-testid="knowledge-known-title">
-          他知道（{knowledge.known.length}）
+          {t("他知道（{n}）", { n: knowledge.known.length })}
         </h3>
         <ul className="graph-facts">
-          {knowledge.known.length === 0 && <li className="muted">还没有。</li>}
+          {knowledge.known.length === 0 && (
+            <li className="muted">{t("还没有。")}</li>
+          )}
           {knowledge.known.map(({ fact, source, since }) => (
             <li
               key={fact.id}
@@ -140,9 +141,13 @@ export function Knowledge({
               <FactLine
                 fact={fact}
                 note={
-                  source === "granted"
-                    ? `你指定他知道${since ? `（自${chapterPathLabel(since)}）` : ""}`
-                    : undefined
+                  source !== "granted"
+                    ? undefined
+                    : since
+                      ? t("你指定他知道（自{chapter}）", {
+                          chapter: chapterText(chapterPathLabel(since)),
+                        })
+                      : t("你指定他知道")
                 }
               />
               <div className="graph-actions">
@@ -155,7 +160,7 @@ export function Knowledge({
                   }
                   data-testid={`know-deny-${fact.id}`}
                 >
-                  设为他不知道
+                  {t("设为他不知道")}
                 </button>
                 {source === "granted" && (
                   <button
@@ -165,7 +170,7 @@ export function Knowledge({
                     onClick={() => void call("graph.knowledgeClear", fact)}
                     data-testid={`know-reset-${fact.id}`}
                   >
-                    恢复默认
+                    {t("恢复默认")}
                   </button>
                 )}
               </div>
@@ -175,10 +180,12 @@ export function Knowledge({
       </section>
       <section>
         <h3 data-testid="knowledge-unknown-title">
-          读者知道，他不知道（{knowledge.unknown.length}）
+          {t("读者知道，他不知道（{n}）", { n: knowledge.unknown.length })}
         </h3>
         <ul className="graph-facts">
-          {knowledge.unknown.length === 0 && <li className="muted">没有。</li>}
+          {knowledge.unknown.length === 0 && (
+            <li className="muted">{t("没有。")}</li>
+          )}
           {knowledge.unknown.map(({ fact, reason }) => (
             <li
               key={fact.id}
@@ -188,7 +195,7 @@ export function Knowledge({
             >
               <FactLine
                 fact={fact}
-                note={reason === "denied" ? "你指定他不知道" : undefined}
+                note={reason === "denied" ? t("你指定他不知道") : undefined}
               />
               <div className="graph-actions">
                 <button
@@ -203,7 +210,9 @@ export function Knowledge({
                   }
                   data-testid={`know-grant-${fact.id}`}
                 >
-                  让他知道（自{current.label}起）
+                  {t("让他知道（自{chapter}起）", {
+                    chapter: chapterText(current.label),
+                  })}
                 </button>
                 {reason === "denied" && (
                   <button
@@ -213,7 +222,7 @@ export function Knowledge({
                     onClick={() => void call("graph.knowledgeClear", fact)}
                     data-testid={`know-reset-${fact.id}`}
                   >
-                    恢复默认
+                    {t("恢复默认")}
                   </button>
                 )}
               </div>

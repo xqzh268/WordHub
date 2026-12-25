@@ -6,13 +6,15 @@ import { cleanIpcError } from "../lib/errors";
 import { pickReasoning } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
 import { AgentDot } from "./AgentDot";
+import { m, t, tm } from "../../i18n";
+import { joinSentences } from "../../i18n/format";
 
 type ModelData = CommandResults["settings.models"];
 
 const SCOPE_LABELS: Record<"project" | "global" | "default", string> = {
-  project: "项目专属",
-  global: "全局",
-  default: "默认",
+  project: m("项目专属"),
+  global: m("全局"),
+  default: m("默认"),
 };
 
 export function ModelAssignmentSection({
@@ -74,10 +76,12 @@ export function ModelAssignmentSection({
       });
       setNotice(
         agentId
-          ? `已重置该角色的${hasProjectFolder ? "项目" : "全局"}模型设置`
+          ? hasProjectFolder
+            ? t("已重置该角色的项目模型设置")
+            : t("已重置该角色的全局模型设置")
           : hasProjectFolder
-            ? "已恢复全部角色为全局默认模型"
-            : "已恢复全部角色为内置默认模型",
+            ? t("已恢复全部角色为全局默认模型")
+            : t("已恢复全部角色为内置默认模型"),
       );
       onChanged();
     } catch (cause) {
@@ -107,7 +111,10 @@ export function ModelAssignmentSection({
         });
       }
       setNotice(
-        `已为全部 ${modelData.agents.length} 个角色切换到 ${providerId}/${modelId}`,
+        t("已为全部 {n} 个角色切换到 {model}", {
+          n: modelData.agents.length,
+          model: `${providerId}/${modelId}`,
+        }),
       );
       onChanged();
     } catch (cause) {
@@ -119,29 +126,35 @@ export function ModelAssignmentSection({
 
   return (
     <section className="panel-section" data-testid="model-assignment-section">
-      <h2>角色模型分配</h2>
+      <h2>{t("角色模型分配")}</h2>
       <p className="section-note">
-        为每个 Agent 指定默认使用的服务商模型和思考强度。
-        {academic
-          ? "记录员在点击“定稿”时整理术语、结论与章节摘要。"
-          : "史官在点击“定稿”时抽取事实、写章节摘要。"}
+        {joinSentences([
+          t("为每个 Agent 指定默认使用的服务商模型和思考强度。"),
+          academic
+            ? t("记录员在点击“定稿”时整理术语、结论与章节摘要。")
+            : t("史官在点击“定稿”时抽取事实、写章节摘要。"),
+        ])}
       </p>
 
       <div className="scope-banner" data-testid="model-scope-banner">
         <div className="scope-banner-info">
           <strong>
             {hasProjectFolder
-              ? "作用域：当前项目（.wordhub/agent-models.json）"
-              : "作用域：全局默认配置"}
+              ? t("作用域：当前项目（.wordhub/agent-models.json）")
+              : t("作用域：全局默认配置")}
           </strong>
           <span>
             {hasProjectFolder
               ? activeScopeOverrides > 0
-                ? `已有 ${activeScopeOverrides} 个角色使用项目专属模型，其余继承全局或内置默认`
-                : "当前项目未设置单独覆盖，全部继承全局或内置默认"
+                ? t("已有 {n} 个角色使用项目专属模型，其余继承全局或内置默认", {
+                    n: activeScopeOverrides,
+                  })
+                : t("当前项目未设置单独覆盖，全部继承全局或内置默认")
               : activeScopeOverrides > 0
-                ? `已有 ${activeScopeOverrides} 个角色偏离内置默认`
-                : "当前全部角色使用内置默认配置"}
+                ? t("已有 {n} 个角色偏离内置默认", {
+                    n: activeScopeOverrides,
+                  })
+                : t("当前全部角色使用内置默认配置")}
           </span>
         </div>
         {activeScopeOverrides > 0 && (
@@ -153,21 +166,21 @@ export function ModelAssignmentSection({
           >
             <RotateCcw size={13} />
             <span>
-              {hasProjectFolder ? "全部恢复全局默认" : "全部恢复内置默认"}
+              {hasProjectFolder ? t("全部恢复全局默认") : t("全部恢复内置默认")}
             </span>
           </button>
         )}
       </div>
 
       <div className="model-bulk-bar">
-        <span className="model-bulk-label">批量统一切换</span>
+        <span className="model-bulk-label">{t("批量统一切换")}</span>
         <div className="model-bulk-picker">
           <ModelPicker
             providers={providers}
             placeholder={
-              bulkBusy ? "正在切换全部角色…" : "为所有角色选用同一模型…"
+              bulkBusy ? t("正在切换全部角色…") : t("为所有角色选用同一模型…")
             }
-            ariaLabel="全部角色使用同一模型"
+            ariaLabel={t("全部角色使用同一模型")}
             dataTestId="bulk-agent-model-picker"
             disabled={bulkBusy || !modelData}
             onChange={(providerId, modelId) =>
@@ -183,13 +196,17 @@ export function ModelAssignmentSection({
           role={error ? "alert" : "status"}
           style={{ marginTop: 8, marginBottom: 4 }}
         >
-          {error || notice}
+          {tm(error || notice)}
         </p>
       )}
 
       <ul className="model-table" role="list">
         {agents.map((agent) => {
           const meta = agentById(agent.id);
+          const displayName =
+            agent.source === "project"
+              ? agent.displayName
+              : tm(agent.displayName);
           const provider = providers.find(
             (item) => item.id === agent.model.provider,
           );
@@ -206,20 +223,25 @@ export function ModelAssignmentSection({
           return (
             <li key={agent.id} data-testid={`model-assign-${agent.id}`}>
               <AgentDot color={meta.color} />
-              <div className="mt-role" title={agent.description}>
-                <span className="mt-name">{agent.displayName}</span>
+              <div
+                className="mt-role"
+                title={agent.description && tm(agent.description)}
+              >
+                <span className="mt-name">{displayName}</span>
                 <span
                   className={`mt-scope-badge scope-${scope}`}
                   data-testid={`agent-scope-${agent.id}`}
                 >
-                  {SCOPE_LABELS[scope]}
+                  {t(SCOPE_LABELS[scope])}
                 </span>
               </div>
               <div className="mt-picker-cell">
                 <ModelPicker
                   providers={providers}
                   value={`${agent.model.provider}/${agent.model.id}`}
-                  ariaLabel={`${agent.displayName}模型`}
+                  ariaLabel={t("{name}模型", {
+                    name: displayName,
+                  })}
                   dataTestId={`agent-assign-model-${agent.id}`}
                   disabled={!modelData}
                   onChange={(nextProvider, nextId) => {
@@ -248,11 +270,13 @@ export function ModelAssignmentSection({
                       reasoning: event.target.value,
                     })
                   }
-                  aria-label={`${agent.displayName}思考强度`}
+                  aria-label={t("{name}思考强度", {
+                    name: displayName,
+                  })}
                 >
                   {reasoningOptions.map((level) => (
                     <option key={level} value={level}>
-                      思考 {level}
+                      {t("思考 {level}", { level })}
                     </option>
                   ))}
                 </select>
@@ -261,15 +285,17 @@ export function ModelAssignmentSection({
                     type="button"
                     className="btn"
                     data-testid={`agent-reset-${agent.id}`}
-                    aria-label={`重置${agent.displayName}模型`}
+                    aria-label={t("重置{name}模型", {
+                      name: displayName,
+                    })}
                     title={
                       hasProjectFolder
-                        ? "清除项目覆盖，恢复全局默认"
-                        : "恢复内置默认"
+                        ? t("清除项目覆盖，恢复全局默认")
+                        : t("恢复内置默认")
                     }
                     onClick={() => void resetModel(agent.id)}
                   >
-                    重置
+                    {t("重置")}
                   </button>
                 )}
               </div>

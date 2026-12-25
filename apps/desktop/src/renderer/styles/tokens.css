@@ -6,13 +6,7 @@
    * 组件只写 font: var(--type-*)，不单独写字号、字重、字体；styles.test.ts 会检查。
    */
   --font-ui: "Inter Variable", "Noto Sans SC Variable", "Microsoft YaHei UI", system-ui, sans-serif;
-  --font-serif: "WH Punct", "WH Latin Serif", "Noto Serif SC Variable", "Songti SC", "SimSun", serif;
-  --font-literary: "WH Punct", "WH Latin Literary", "LXGW WenKai Screen", "KaiTi", serif;
   --font-mono: "JetBrains Mono Variable", "Noto Sans SC Variable", ui-monospace, Consolas, monospace;
-  --font-read: var(--font-serif);
-
-  --track-hero: 0.08em;
-  --track-title: 0.02em;
 
   /* 圆角只有三档：控件、浮层与气泡、大块面 */
   --r-sm: 6px; --r-md: 10px; --r-lg: 16px;
@@ -109,18 +103,24 @@
   --seal-glyph: #F3ECDD;
 }
 
-/* 阅读字体切换：学术（宋体）/ 文艺（文楷） */
-[data-reading="literary"] { --font-read: var(--font-literary); }
-
-/* 英文段落：西文标点，行高收紧，标题不加字距 */
+/* 中文是默认；英文界面里标了 zh-CN 的正文也回到这一套 */
+:root, [lang="zh-CN"] {
+  --font-serif: "WH Punct", "WH Latin Serif", "Noto Serif SC Variable", "Songti SC", "SimSun", serif;
+  --font-literary: "WH Punct", "WH Latin Literary", "LXGW WenKai Screen", "KaiTi", serif;
+  --track-hero: 0.08em;
+  --track-title: 0.02em;
+}
+/* 英文：西文标点，行高收紧，标题不加字距 */
 [lang="en"] {
   --font-serif: "WH Latin Serif", "Noto Serif SC Variable", serif;
   --font-literary: "WH Latin Literary", "LXGW WenKai Screen", serif;
-  --font-read: var(--font-serif);
   --track-hero: -0.01em;
   --track-title: 0;
 }
-[data-reading="literary"] [lang="en"] { --font-read: var(--font-literary); }
+
+/* 阅读字体：学术（宋体）/ 文艺（文楷） */
+:root, [lang] { --font-read: var(--font-serif); }
+[data-reading="literary"], [data-reading="literary"] [lang] { --font-read: var(--font-literary); }
 
 /* 自定义属性在声明处代入，所以每个标了语言的元素都要重新声明一遍字阶 */
 :root, [lang] {

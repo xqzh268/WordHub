@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { CommandResults } from "@wordhub/contracts";
 import { cleanIpcError } from "../../lib/errors";
 import { useWorkbench } from "../../state/store";
+import { t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
+import { formatTokens } from "../../../i18n/format";
 
 type Entry = {
   round: number;
@@ -35,9 +38,6 @@ export const initialSim = (participants: string[]): SimState => ({
   log: [],
   tokens: 0,
 });
-
-const fmtTokens = (n: number): string =>
-  n >= 10000 ? `${(n / 10000).toFixed(1)} 万` : String(n);
 
 export function Simulation({
   candidates,
@@ -220,16 +220,17 @@ export function Simulation({
   const total = state.rounds * state.participants.length;
   return (
     <div className="sim" data-testid="sim-panel">
-      <h2>推演</h2>
+      <h2>{t("推演")}</h2>
       <p className="graph-note">
-        从{state.chapterLabel ?? chapterLabel}
-        结束时的局面出发，让几个人物各自按已知信息逐轮行动，最后给出推演报告。
-        <strong>这是推演，不是预言</strong>
-        ：结果存为非正史，不会改动章节、设定或事实。
+        {rich(
+          "从{chapter}结束时的局面出发，让几个人物各自按已知信息逐轮行动，最后给出推演报告。<1>这是推演，不是预言</1>：结果存为非正史，不会改动章节、设定或事实。",
+          [(text) => <strong>{text}</strong>],
+          { chapter: state.chapterLabel ?? chapterLabel },
+        )}
       </p>
 
       <fieldset className="sim-field" disabled={!editable}>
-        <legend>参与人物（2–6 个）</legend>
+        <legend>{t("参与人物（2–6 个）")}</legend>
         <div className="sim-people">
           {candidates.map((name) => (
             <label key={name} className="check-inline">
@@ -245,14 +246,16 @@ export function Simulation({
         </div>
       </fieldset>
       <label className="sim-field">
-        <span>假如……（可选）</span>
+        <span>{t("假如……（可选）")}</span>
         <textarea
           className="text-input"
           rows={3}
           maxLength={500}
           value={state.premise}
           disabled={!editable}
-          placeholder="例如：苏晚在这时拿到了那封密信，并且决定不告诉裴照。"
+          placeholder={t(
+            "例如：苏晚在这时拿到了那封密信，并且决定不告诉裴照。",
+          )}
           onChange={(event) =>
             setState((current) => ({ ...current, premise: event.target.value }))
           }
@@ -260,7 +263,7 @@ export function Simulation({
         />
       </label>
       <label className="sim-field sim-inline">
-        <span>推演轮数</span>
+        <span>{t("推演轮数")}</span>
         <select
           className="text-input"
           value={state.rounds}
@@ -275,7 +278,7 @@ export function Simulation({
         >
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <option key={n} value={n}>
-              {n} 轮
+              {t("{n} 轮", { n })}
             </option>
           ))}
         </select>
@@ -285,9 +288,16 @@ export function Simulation({
         <p className="graph-note" data-testid="sim-estimate">
           {valid
             ? estimate
-              ? `开始前的估算：约 ${estimate.calls} 次模型调用，输入约 ${fmtTokens(estimate.inputTokens)} token、输出约 ${fmtTokens(estimate.outputTokens)} token。用的是写手的模型设置。`
-              : "正在估算…"
-            : "先选 2–6 个人物。"}
+              ? t(
+                  "开始前的估算：约 {n} 次模型调用，输入约 {input} token、输出约 {output} token。用的是写手的模型设置。",
+                  {
+                    n: estimate.calls,
+                    input: formatTokens(estimate.inputTokens),
+                    output: formatTokens(estimate.outputTokens),
+                  },
+                )
+              : t("正在估算…")
+            : t("先选 2–6 个人物。")}
         </p>
       )}
       <div className="graph-actions">
@@ -299,7 +309,7 @@ export function Simulation({
             onClick={() => void start()}
             data-testid="sim-start"
           >
-            {state.status === "idle" ? "开始推演" : "重新推演"}
+            {state.status === "idle" ? t("开始推演") : t("重新推演")}
           </button>
         ) : (
           <button
@@ -311,7 +321,7 @@ export function Simulation({
             disabled={state.status === "reporting"}
             data-testid="sim-stop"
           >
-            停止
+            {t("停止")}
           </button>
         )}
         {state.status !== "idle" && !running && (
@@ -327,7 +337,7 @@ export function Simulation({
             }
             data-testid="sim-reset"
           >
-            清空结果
+            {t("清空结果")}
           </button>
         )}
         {state.status === "stopped" && state.log.length > 0 && (
@@ -337,20 +347,23 @@ export function Simulation({
             onClick={() => void finish(state.log)}
             data-testid="sim-finish"
           >
-            用已有记录生成报告
+            {t("用已有记录生成报告")}
           </button>
         )}
       </div>
       {running && (
         <p className="graph-note" data-testid="sim-progress">
           {state.status === "reporting"
-            ? "正在写推演报告……"
-            : `推演中：已完成 ${state.log.length}/${total} 步`}
+            ? t("正在写推演报告……")
+            : t("推演中：已完成 {n}/{total} 步", {
+                n: state.log.length,
+                total,
+              })}
         </p>
       )}
       {error && (
         <p className="refs-message bad" role="alert" data-testid="sim-error">
-          {error}
+          {tm(error)}
         </p>
       )}
 
@@ -359,12 +372,15 @@ export function Simulation({
           {state.log.map((entry) => (
             <li key={`${entry.round}-${entry.name}`} data-testid="sim-entry">
               <small>
-                第{entry.round}轮 · {entry.name}
+                {t("第{round}轮 · {name}", {
+                  round: entry.round,
+                  name: entry.name,
+                })}
               </small>
               <p>{entry.action}</p>
               {entry.intent && (
                 <details className="sim-intent">
-                  <summary>心思（只有他自己知道）</summary>
+                  <summary>{t("心思（只有他自己知道）")}</summary>
                   <p>{entry.intent}</p>
                 </details>
               )}
@@ -375,7 +391,7 @@ export function Simulation({
                   role="alert"
                   data-testid="sim-warning"
                 >
-                  {warning}
+                  {tm(warning)}
                 </p>
               ))}
             </li>
@@ -384,7 +400,7 @@ export function Simulation({
       )}
       {state.report && (
         <section className="sim-report" data-testid="sim-report">
-          <h3>推演报告（非正史）</h3>
+          <h3>{t("推演报告（非正史）")}</h3>
           <pre>{state.report}</pre>
           <div className="graph-actions">
             <button
@@ -393,11 +409,11 @@ export function Simulation({
               onClick={() => void save()}
               data-testid="sim-save"
             >
-              保存为参考
+              {t("保存为参考")}
             </button>
             {state.savedAs && (
               <span className="interview-saved" data-testid="sim-saved">
-                已保存：{state.savedAs}
+                {t("已保存：{path}", { path: state.savedAs })}
               </span>
             )}
           </div>
@@ -405,7 +421,9 @@ export function Simulation({
       )}
       {state.tokens > 0 && (
         <p className="graph-note" data-testid="sim-tokens">
-          本次推演已用 {fmtTokens(state.tokens)} token。
+          {t("本次推演已用 {n} token。", {
+            n: formatTokens(state.tokens),
+          })}
         </p>
       )}
     </div>

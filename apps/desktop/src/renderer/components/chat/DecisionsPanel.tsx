@@ -6,6 +6,7 @@ import { useWorkbench } from "../../state/store";
 import { DecisionForm, useFormToggle } from "./DecisionForm";
 import { groupDecisions } from "./decisionView";
 import { TurnSource } from "./TurnSource";
+import { t, tm } from "../../../i18n";
 
 type Guard = (work: () => Promise<unknown>) => Promise<void>;
 
@@ -47,10 +48,10 @@ export function DecisionsPanel({
 
   return (
     <div id={id} className="summary-panel selectable">
-      <p>作者确认的定稿，所有会话和角色都会遵守。</p>
+      <p>{t("作者确认的定稿，所有会话和角色都会遵守。")}</p>
       {groups.map((group) => (
         <section key={group.kind}>
-          <h3>{group.title}</h3>
+          <h3>{tm(group.title)}</h3>
           {rows(group.decisions)}
         </section>
       ))}
@@ -58,7 +59,7 @@ export function DecisionsPanel({
         <details className="summary-inactive" data-testid="decisions-inactive">
           <summary>
             <ChevronRight size={13} strokeWidth={1.6} aria-hidden />
-            已撤回 · {retired.length} 条
+            {t("已撤回 · {n} 条", { n: retired.length })}
           </summary>
           {rows(retired)}
         </details>
@@ -81,7 +82,7 @@ export function DecisionsPanel({
             disabled={busy}
             onClick={() => adding.setOpen(true)}
           >
-            新增一条
+            {t("新增一条")}
           </button>
         )}
       </footer>
@@ -143,7 +144,7 @@ function DecisionRow({
                 aria-expanded={showSource}
                 onClick={() => setShowSource(!showSource)}
               >
-                {showSource ? "收起出处" : "查看出处"}
+                {showSource ? t("收起出处") : t("查看出处")}
               </button>
             )}
             {status === "active" ? (
@@ -159,17 +160,17 @@ function DecisionRow({
                     editing.setOpen(true);
                   }}
                 >
-                  修改
+                  {t("修改")}
                 </button>
                 <button
                   type="button"
                   className="summary-action"
                   data-testid={`decision-retire-${id}`}
-                  title="不再带给任何会话"
+                  title={t("不再带给任何会话")}
                   disabled={busy}
                   onClick={() => setStatus("retired")}
                 >
-                  撤回
+                  {t("撤回")}
                 </button>
               </>
             ) : (
@@ -177,11 +178,11 @@ function DecisionRow({
                 type="button"
                 className="summary-action"
                 data-testid={`decision-restore-${id}`}
-                title="重新带给所有会话"
+                title={t("重新带给所有会话")}
                 disabled={busy}
                 onClick={() => setStatus("active")}
               >
-                恢复
+                {t("恢复")}
               </button>
             )}
           </div>
@@ -189,7 +190,7 @@ function DecisionRow({
       )}
       {error && (
         <p className="summary-error" role="alert">
-          {error}
+          {tm(error)}
         </p>
       )}
       {source && showSource && (

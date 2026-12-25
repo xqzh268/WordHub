@@ -1,21 +1,30 @@
 import { Plus, RotateCw } from "lucide-react";
 import type { CommandResults } from "@wordhub/contracts";
 import { useCallback, useEffect, useState } from "react";
-import { allAgents, customAgentsFromModels, WORKER_LABEL } from "../lib/agents";
+import {
+  agentName,
+  agentRole,
+  allAgents,
+  customAgentsFromModels,
+  WORKER_LABEL,
+} from "../lib/agents";
+import { sessionTitle } from "../lib/names";
 import { AgentForm } from "./AgentForm";
 import { ModelPicker } from "./ModelPicker";
 import { pickReasoning, shortModel } from "../lib/models";
 import { useWorkbench } from "../state/store";
 import { ProjectControls } from "./ProjectControls";
 import { AgentDot } from "./AgentDot";
+import { m, t, tm } from "../../i18n";
 
 type ModelData = CommandResults["settings.models"];
 
 /** 错误信息形如“<路径>/AGENT.md: <原因>”，界面只显示原因。 */
-const agentErrorReason = (error: string): string => {
+const splitAgentError = (error: string) => {
   const marker = "AGENT.md: ";
   const index = error.indexOf(marker);
-  return index >= 0 ? error.slice(index + marker.length) : error;
+  const at = index < 0 ? 0 : index + marker.length;
+  return { path: error.slice(0, at), reason: tm(error.slice(at)) };
 };
 
 export function SessionPanel() {
@@ -57,6 +66,8 @@ export function SessionPanel() {
     return () => window.removeEventListener("focus", reloadModels);
   }, [reloadModels]);
 
+  const agentErrors = (modelData?.errors ?? []).map(splitAgentError);
+
   const working = (agentId: string): boolean =>
     sessions.some((session) =>
       session.items.some(
@@ -86,16 +97,16 @@ export function SessionPanel() {
       .then(() => sessionActions.bumpModels());
 
   return (
-    <aside className="sessions" aria-label="项目与会话">
+    <aside className="sessions" aria-label={t("项目与会话")}>
       <div className="sessions-scroll">
         <ProjectControls />
 
         <div className="section-head">
-          <span>会话</span>
+          <span>{t("会话")}</span>
           <button
             className="icon-btn sm tip tip-below"
-            data-tip="新会话"
-            aria-label="新会话"
+            data-tip={t("新会话")}
+            aria-label={t("新会话")}
             onClick={sessionActions.newSession}
           >
             <Plus size={15} strokeWidth={1.5} />
@@ -108,10 +119,12 @@ export function SessionPanel() {
                 className={`session-row ${session.id === activeId ? "active" : ""}`}
                 onClick={() => sessionActions.selectSession(session.id)}
               >
-                <span className="session-title">{session.title}</span>
+                <span className="session-title">
+                  {sessionTitle(session.title)}
+                </span>
                 {session.items.some(
                   (item) => item.kind === "approval" && !item.resolved,
-                ) && <span className="badge-dot" title="有待裁决事项" />}
+                ) && <span className="badge-dot" title={t("有待裁决事项")} />}
               </button>
             </li>
           ))}
@@ -125,6 +138,7 @@ export function SessionPanel() {
             const configured = modelData?.agents.find(
               (item) => item.id === agent.id,
             )?.model;
+            const configuredKey = `${configured?.provider ?? ""}/${configured?.id ?? ""}`;
             const used = lastUsed(agent.id);
             const isWorking = working(agent.id);
             // 运行中显示实际在用的模型，否则显示已配置的模型
@@ -135,6 +149,7 @@ export function SessionPanel() {
                 ? used.reasoning
                 : (configured?.reasoning ?? agent.reasoning);
             const mentionable = agent.id !== "observer";
+            const name = agentName(agent);
             const providers = modelData?.providers ?? [];
             const currentModel = providers
               .find((item) => item.id === configured?.provider)
@@ -147,19 +162,20 @@ export function SessionPanel() {
                 <div className="agent-line">
                   <button
                     className="agent-row"
-                    onClick={() =>
-                      mentionable && sessionActions.mention(agent.name)
-                    }
+                    onClick={() => mentionable && sessionActions.mention(name)}
                     title={
                       mentionable
-                        ? `@${agent.name} · ${agent.role}`
-                        : `${agent.name} · ${agent.role}（定稿时自动运行，不单独对话）`
+                        ? `@${name} · ${agentRole(agent)}`
+                        : t("{name} · {role}（定稿时自动运行，不单独对话）", {
+                            name,
+                            role: agentRole(agent),
+                          })
                     }
                   >
                     <AgentDot color={agent.color} />
-                    <span className="agent-name">{agent.name}</span>
+                    <span className="agent-name">{name}</span>
                     {isWorking && (
-                      <span className="pulse-dot" aria-label="工作中" />
+                      <span className="pulse-dot" aria-label={t("工作中")} />
                     )}
                   </button>
                   <button
@@ -171,10 +187,24 @@ export function SessionPanel() {
                     }
                     title={
                       used
-                        ? `已配置 ${configured?.provider ?? ""}/${configured?.id ?? ""} · 最近一次实际使用 ${used.model}${used.reasoning ? ` / ${used.reasoning}` : ""}。点击切换`
-                        : `已配置 ${configured?.provider ?? ""}/${configured?.id ?? ""}。点击切换`
+                        ? t(
+                            "已配置 {configured} · 最近一次实际使用 {used}。点击切换",
+                            {
+                              configured: configuredKey,
+                              used: [used.model, used.reasoning]
+                                .filter(Boolean)
+                                .join(" / "),
+                            },
+                          )
+                        : t("已配置 {configured}。点击切换", {
+                            configured: configuredKey,
+                          })
                     }
-                    aria-label={`${agent.name}的模型：${shownId}，思考 ${shownReasoning}`}
+                    aria-label={t("{name}的模型：{model}，思考 {level}", {
+                      name,
+                      model: shownId,
+                      level: shownReasoning,
+                    })}
                   >
                     <span className="agent-model-id">
                       {shortModel(shownId)}
@@ -194,14 +224,14 @@ export function SessionPanel() {
                         data-testid={`agent-edit-${agent.id}`}
                         onClick={() => setFormFor(agent.id)}
                       >
-                        编辑这个 Agent…
+                        {t("编辑这个 Agent…")}
                       </button>
                     )}
                     <ModelPicker
                       compact
                       providers={providers}
                       value={`${configured.provider}/${configured.id}`}
-                      ariaLabel={`${agent.name}模型`}
+                      ariaLabel={t("{name}模型", { name })}
                       dataTestId={`sidebar-model-picker-${agent.id}`}
                       onChange={(provider, id) => {
                         const supported =
@@ -222,7 +252,7 @@ export function SessionPanel() {
                     <select
                       className="text-input mono"
                       value={configured.reasoning}
-                      aria-label={`${agent.name}思考强度`}
+                      aria-label={t("{name}思考强度", { name })}
                       onChange={(event) =>
                         saveModel(agent.id, {
                           provider: configured.provider,
@@ -233,7 +263,7 @@ export function SessionPanel() {
                     >
                       {levels.map((level) => (
                         <option key={level} value={level}>
-                          思考 {level}
+                          {t("思考 {level}", { level })}
                         </option>
                       ))}
                     </select>
@@ -242,19 +272,27 @@ export function SessionPanel() {
               </li>
             );
           })}
-          {(modelData?.errors?.length ?? 0) > 0 && (
+          {agentErrors.length > 0 && (
             <li>
               <p
                 className="agent-config-error"
                 role="status"
                 data-testid="agent-config-errors"
-                title={modelData?.errors?.join("\n")}
+                title={agentErrors
+                  .map(({ path, reason }) => path + reason)
+                  .join("\n")}
               >
-                有 {modelData?.errors?.length} 个 Agent 配置没有生效：
-                {agentErrorReason(modelData?.errors?.[0] ?? "")}
-                {(modelData?.errors?.length ?? 0) > 1
-                  ? "（另有更多，悬停查看）"
-                  : ""}
+                {t(
+                  agentErrors.length > 1
+                    ? m(
+                        "有 {n} 个 Agent 配置没有生效：{reason}（另有更多，悬停查看）",
+                      )
+                    : m("有 {n} 个 Agent 配置没有生效：{reason}"),
+                  {
+                    n: agentErrors.length,
+                    reason: agentErrors[0]?.reason,
+                  },
+                )}
               </p>
             </li>
           )}
@@ -265,13 +303,13 @@ export function SessionPanel() {
               disabled={!project.folder || !modelData}
               title={
                 project.folder
-                  ? "新建一个只属于这个项目的 Agent"
-                  : "先链接写作文件夹：自建 Agent 保存在项目里"
+                  ? t("新建一个只属于这个项目的 Agent")
+                  : t("先链接写作文件夹：自建 Agent 保存在项目里")
               }
               onClick={() => setFormFor("new")}
             >
               <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span className="agent-name">新建 Agent</span>
+              <span className="agent-name">{t("新建 Agent")}</span>
             </button>
           </li>
         </ul>
@@ -283,13 +321,13 @@ export function SessionPanel() {
           aria-hidden="true"
         />
         <span data-testid="worker-status">
-          {WORKER_LABEL[activeRunId ? "busy" : worker]}
+          {t(WORKER_LABEL[activeRunId ? "busy" : worker] ?? worker)}
         </span>
         {(worker === "crashed" || worker === "stopped") && (
           <button
             className="icon-btn sm tip"
-            data-tip="重启后台"
-            aria-label="重启后台"
+            data-tip={t("重启后台")}
+            aria-label={t("重启后台")}
             onClick={() => void sessionActions.restartWorker()}
           >
             <RotateCw size={14} strokeWidth={1.5} />

@@ -1,4 +1,5 @@
 /** 换模型时尽量沿用原思考强度；不支持就取接近的高档，而不是退到列表第一项（常是 off）。 */
+import { m, t } from "../../i18n";
 export function pickReasoning(supported: string[], current: string): string {
   if (supported.includes(current) || supported.length === 0) return current;
   return (
@@ -23,7 +24,7 @@ export function formatContextWindow(tokens?: number): string {
 }
 
 const MAX_CONTEXT_WINDOW = 100_000_000;
-export const CONTEXT_FORMAT_HINT = "请填写 1 到 1 亿的整数，可写 200K、1M";
+export const CONTEXT_FORMAT_HINT = m("请填写 1 到 1 亿的整数，可写 200K、1M");
 
 /** 解析上下文长度：支持 200000、200,000、200K、1.5m（K=1000，M=1000000）；空白或无效返回 undefined。 */
 export function parseContextWindow(text: string): number | undefined {
@@ -50,7 +51,7 @@ export function formatModelPrice(
   pricing?: { inputUsdPerMillion: number; outputUsdPerMillion: number },
   pricingSource?: string,
 ): string {
-  if (!pricing || pricingSource === "unknown") return "价格未知";
+  if (!pricing || pricingSource === "unknown") return t("价格未知");
   return `$${fmtUsd(pricing.inputUsdPerMillion)} / $${fmtUsd(pricing.outputUsdPerMillion)}`;
 }
 
@@ -62,6 +63,6 @@ const API_SHORT_LABELS: Record<string, string> = {
 };
 
 export function apiProtocolLabel(api?: string): string {
-  if (!api) return "OpenAI 兼容";
+  if (!api) return t("OpenAI 兼容");
   return API_SHORT_LABELS[api] ?? api;
 }

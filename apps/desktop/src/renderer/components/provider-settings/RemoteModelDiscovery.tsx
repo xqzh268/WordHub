@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import { formatContextWindow } from "../../lib/models";
 import type { RemoteModel } from "./types";
+import { t } from "../../../i18n";
 
 type FetchApi = CommandPayloads["settings.fetchModels"]["api"];
 
@@ -17,7 +18,7 @@ export function RemoteModelDiscovery({
   onPicked,
   setError,
   showApiKeyField = true,
-  triggerLabel = "从接口获取模型",
+  triggerLabel = t("从接口获取模型"),
 }: {
   baseUrl: string;
   api: FetchApi;
@@ -63,7 +64,7 @@ export function RemoteModelDiscovery({
         ),
       );
       if (list.length === 0)
-        setError("接口返回了空的模型列表，请手动填写模型ID");
+        setError(t("接口返回了空的模型列表，请手动填写模型ID"));
     } catch (cause) {
       setRemote(null);
       setError(cleanIpcError(cause));
@@ -92,10 +93,10 @@ export function RemoteModelDiscovery({
             onChange={(event) => onApiKeyChange?.(event.target.value)}
             placeholder={
               providerId !== undefined
-                ? "API key（留空则沿用已保存的密钥）"
-                : "API key（可选；用于拉取模型，保存时一并加密存储）"
+                ? t("API key（留空则沿用已保存的密钥）")
+                : t("API key（可选；用于拉取模型，保存时一并加密存储）")
             }
-            aria-label="自定义服务商API key"
+            aria-label={t("自定义服务商API key")}
           />
         )}
         <button
@@ -105,7 +106,7 @@ export function RemoteModelDiscovery({
           onClick={() => void fetchRemote()}
         >
           <RefreshCw size={12} className={fetching ? "spin" : ""} />
-          <span>{fetching ? "获取中…" : triggerLabel}</span>
+          <span>{fetching ? t("获取中…") : triggerLabel}</span>
         </button>
       </div>
       {remote && remote.length > 0 && (
@@ -115,8 +116,8 @@ export function RemoteModelDiscovery({
               className="text-input"
               value={remoteFilter}
               onChange={(event) => setRemoteFilter(event.target.value)}
-              placeholder={`筛选 ${remote.length} 个模型`}
-              aria-label="筛选接口模型"
+              placeholder={t("筛选 {n} 个模型", { n: remote.length })}
+              aria-label={t("筛选接口模型")}
             />
             <button
               type="button"
@@ -129,14 +130,14 @@ export function RemoteModelDiscovery({
                 })
               }
             >
-              全选筛选结果
+              {t("全选筛选结果")}
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => setPicked(new Set())}
             >
-              清空
+              {t("清空")}
             </button>
           </div>
           <div className="remote-models-list">
@@ -153,14 +154,14 @@ export function RemoteModelDiscovery({
                       return next;
                     })
                   }
-                  aria-label={`选择模型 ${model.id}`}
+                  aria-label={t("选择模型 {id}", { id: model.id })}
                 />
                 <span className="mono">{model.id}</span>
                 <span className="remote-model-meta">
                   {[
                     formatContextWindow(model.contextWindow),
-                    model.reasoning ? "思考" : "",
-                    model.source === "unknown" ? "价格未知" : "",
+                    model.reasoning ? t("思考") : "",
+                    model.source === "unknown" ? t("价格未知") : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -169,8 +170,9 @@ export function RemoteModelDiscovery({
             ))}
             {visibleRemote.length > 150 && (
               <p className="section-note" style={{ margin: "6px 0 0" }}>
-                已展示前 150 项（共 {visibleRemote.length}{" "}
-                项匹配），请继续输入关键词过滤。
+                {t("已展示前 150 项（共 {n} 项匹配），请继续输入关键词过滤。", {
+                  n: visibleRemote.length,
+                })}
               </p>
             )}
           </div>
@@ -181,14 +183,14 @@ export function RemoteModelDiscovery({
               disabled={picked.size === 0}
               onClick={addPicked}
             >
-              添加选中的 {picked.size} 个模型
+              {t("添加选中的 {n} 个模型", { n: picked.size })}
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => setRemote(null)}
             >
-              关闭列表
+              {t("关闭列表")}
             </button>
           </div>
         </div>

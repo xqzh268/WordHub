@@ -2,6 +2,7 @@ import type { Ctx } from "./context";
 import type { RunMessage } from "./messages";
 import type { ChatItem } from "./types";
 import { uid } from "./util";
+import { m } from "../../i18n";
 
 /** 处理本组消息；识别并处理返回 true，否则返回 false 交给下一组。 */
 export function handleIntake(
@@ -25,7 +26,7 @@ export function handleIntake(
             questionId: message.questionId!,
             key: message.key!,
             level: message.level === 1 ? 1 : 2,
-            prompt: message.prompt ?? "请补充纲领信息。",
+            prompt: message.prompt ?? m("请补充纲领信息。"),
             required: message.required !== false,
             options: Array.isArray(message.options) ? message.options : [],
             ...(existing?.value !== undefined ? { value: existing.value } : {}),
@@ -107,8 +108,12 @@ export function handleIntake(
           id: uid("intake-artifacts"),
           at: Date.now(),
           text: isAcademic
-            ? "纲领已确认，大纲、研究设定、术语与符号表、写作规范和写作计划已写入项目。"
-            : "纲领已确认，人物档案、大纲、设定词典、文风基准和写作计划已写入项目。",
+            ? m(
+                "纲领已确认，大纲、研究设定、术语与符号表、写作规范和写作计划已写入项目。",
+              )
+            : m(
+                "纲领已确认，人物档案、大纲、设定词典、文风基准和写作计划已写入项目。",
+              ),
         },
       ]);
       break;
@@ -128,8 +133,16 @@ export function handleIntake(
           at: Date.now(),
           text:
             message.ok === true
-              ? `编辑检查通过：${Number(metrics.wordCount ?? 0)}字，对话占比${(Number(metrics.dialogueRatio ?? 0) * 100).toFixed(1)}%。`
-              : `编辑检查发现${violations.length}项：${violations.join("；")}`,
+              ? m("编辑检查通过：{n}字，对话占比{percent}%。", {
+                  n: Number(metrics.wordCount ?? 0),
+                  percent: (Number(metrics.dialogueRatio ?? 0) * 100).toFixed(
+                    1,
+                  ),
+                })
+              : m("编辑检查发现{n}项：{list}", {
+                  n: violations.length,
+                  list: violations.join("；"),
+                }),
           ...(message.ok === true ? {} : { tone: "warn" as const }),
         },
       ]);
@@ -163,23 +176,23 @@ export function handleIntake(
               error: undefined,
             };
           else if (message.type === "intake.draft.failed")
-            next = { ...base, error: message.error ?? "未知错误" };
+            next = { ...base, error: message.error ?? m("未知错误") };
           else {
             const docs = message.documents ?? {};
             const isAcademicDraft = Object.hasOwn(docs, "terminology.md");
             const titles: Record<string, string> = isAcademicDraft
               ? {
-                  "outline.md": "大纲",
-                  "setting.md": "研究设定",
-                  "terminology.md": "术语与符号表",
-                  "evidence-ledger.md": "论断与证据台账",
-                  "style.md": "写作规范",
+                  "outline.md": m("大纲"),
+                  "setting.md": m("研究设定"),
+                  "terminology.md": m("术语与符号表"),
+                  "evidence-ledger.md": m("论断与证据台账"),
+                  "style.md": m("写作规范"),
                 }
               : {
-                  "outline.md": "大纲",
-                  "characters.md": "人物档案",
-                  "setting.md": "设定词典",
-                  "style.md": "文风基准",
+                  "outline.md": m("大纲"),
+                  "characters.md": m("人物档案"),
+                  "setting.md": m("设定词典"),
+                  "style.md": m("文风基准"),
                 };
             next = {
               ...base,

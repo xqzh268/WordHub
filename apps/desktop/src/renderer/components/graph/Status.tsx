@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import { useWorkbench } from "../../state/store";
 import { AskButton, chapterLabel } from "./shared";
+import { t, tm } from "../../../i18n";
 
 /** 整本书整理的动作；启动失败（如没有配置模型）时留下原因。 */
 function useCollect() {
@@ -20,13 +21,15 @@ function useCollect() {
     running: collection?.running,
     problem:
       error ||
-      (failed && `${chapterLabel(failed.chapter)}没有整理成：${failed.reason}`),
+      (failed &&
+        t("{chapter}没有整理成：{reason}", {
+          chapter: chapterLabel(failed.chapter),
+          reason: tm(failed.reason),
+        })),
     start: () => run(() => collect()),
     stop: () => run(stop),
   };
 }
-
-const COST = "逐章阅读，会产生模型费用";
 
 /** 正在整理与失败重试，空状态和标题旁都用。 */
 function CollectProgress({
@@ -41,19 +44,23 @@ function CollectProgress({
   if (running)
     return (
       <span role="status" data-testid="collect-running">
-        正在整理{chapterLabel(running.chapter)}，第{" "}
-        {Math.min(running.done + 1, running.total)} / {running.total} 章
+        {t("正在整理{chapter}，第 {n} / {total} 章", {
+          chapter: chapterLabel(running.chapter),
+          n: Math.min(running.done + 1, running.total),
+          total: running.total,
+        })}
         <button type="button" onClick={stop} data-testid="collect-stop">
-          停止
+          {t("停止")}
         </button>
       </span>
     );
   if (!problem) return null;
   return (
     <span className="bad" role="alert" data-testid="collect-failed">
-      {problem}
+      {tm(problem)}
+
       <button type="button" onClick={start} data-testid="collect-retry">
-        重试
+        {t("重试")}
       </button>
     </span>
   );
@@ -75,20 +82,25 @@ export function GraphStatus({
       <CollectProgress {...collect} />
       {!collect.running && !collect.problem && collect.pending > 0 && (
         <AskButton
-          question={`整理这 ${collect.pending} 章？由${scribe}${COST}。`}
-          action="整理"
+          question={t("整理这 {n} 章？由{scribe}逐章阅读，会产生模型费用。", {
+            n: collect.pending,
+            scribe,
+          })}
+          action={t("整理")}
           onConfirm={collect.start}
           testId="collect-rest"
         >
-          还有 {collect.pending} 章没整理
+          {t("还有 {n} 章没整理", { n: collect.pending })}
         </AskButton>
       )}
       {pending.length > 0 && (
         <span data-testid="graph-pending">
-          {pending.length} 条待确认 ·{" "}
+          {t("{n} 条待确认", { n: pending.length })} ·{" "}
           <AskButton
-            question={`确认全书这 ${pending.length} 条？确认后作为评审核对的依据。`}
-            action="确认"
+            question={t("确认全书这 {n} 条？确认后作为评审核对的依据。", {
+              n: pending.length,
+            })}
+            action={t("确认")}
             onConfirm={() =>
               void decide(
                 pending.map((fact) => fact.id),
@@ -97,7 +109,7 @@ export function GraphStatus({
             }
             testId="graph-confirm-all"
           >
-            全部确认
+            {t("全部确认")}
           </AskButton>
         </span>
       )}
@@ -117,18 +129,22 @@ export function GraphEmpty({
   const openView = useWorkbench((s) => s.setView);
   const collect = useCollect();
   const idle = !collect.running && !collect.problem;
-  const what = academic ? "概念、事件与伏笔" : "人物、事件与伏笔";
+  const what = academic ? t("概念、事件与伏笔") : t("人物、事件与伏笔");
   return (
     <div className="graph-empty" data-testid="graph-empty">
       <h2>
-        {!folder ? "先打开写作项目" : `还没有${academic ? "概念" : "人物"}关系`}
+        {!folder
+          ? t("先打开写作项目")
+          : academic
+            ? t("还没有概念关系")
+            : t("还没有人物关系")}
       </h2>
       <p>
         {!folder
-          ? "在工作台打开已有项目或新建项目。"
+          ? t("在工作台打开已有项目或新建项目。")
           : collect.pending > 0
-            ? `从正文里整理出${what}，连成一张图。`
-            : `写下正文后，可以在这里整理出${what}。`}
+            ? t("从正文里整理出{what}，连成一张图。", { what })
+            : t("写下正文后，可以在这里整理出{what}。", { what })}
       </p>
       {!idle && (
         <div className="graph-status">
@@ -143,12 +159,9 @@ export function GraphEmpty({
             onClick={collect.start}
             data-testid="collect-all"
           >
-            整理全书 {collect.pending} 章
+            {t("整理全书 {n} 章", { n: collect.pending })}
           </button>
-          <small>
-            由{scribe}
-            {COST}
-          </small>
+          <small>{t("由{scribe}逐章阅读，会产生模型费用", { scribe })}</small>
         </>
       )}
       {idle && collect.pending === 0 && (
@@ -157,7 +170,7 @@ export function GraphEmpty({
           className="text-link"
           onClick={() => openView("workspace")}
         >
-          回到工作台
+          {t("回到工作台")}
         </button>
       )}
     </div>

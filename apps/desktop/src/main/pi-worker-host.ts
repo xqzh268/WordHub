@@ -7,6 +7,7 @@ import type {
   WorkspaceSnapshot,
 } from "@wordhub/contracts";
 import { randomUUID } from "node:crypto";
+import { m } from "../i18n";
 
 type WorkerMessage = {
   type: string;
@@ -150,7 +151,9 @@ export class PiWorkerHost {
         if (pending) {
           this.pending.delete(message.requestId);
           if (message.ok === false)
-            pending.reject(new Error(String(message.error ?? "后台请求失败")));
+            pending.reject(
+              new Error(String(message.error ?? m("后台请求失败"))),
+            );
           else pending.resolve(message.result);
         }
         return;
@@ -173,7 +176,7 @@ export class PiWorkerHost {
       this.setState(this.crashing || code !== 0 ? "crashed" : "stopped");
       this.crashing = false;
       for (const pending of this.pending.values())
-        pending.reject(new Error("后台进程已退出"));
+        pending.reject(new Error(m("后台进程已退出")));
       this.pending.clear();
     });
   }

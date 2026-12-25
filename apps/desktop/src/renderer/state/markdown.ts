@@ -1,4 +1,5 @@
 /** 纸面编辑器支持的 Markdown 子集。转换只覆盖能够无损往返的结构。 */
+import { m } from "../../i18n";
 const escapeHtml = (value: string): string =>
   value
     .replaceAll("&", "&amp;")
@@ -95,7 +96,7 @@ const inlineFromHtml = (element: Element): string => {
 
 export function htmlToMarkdown(html: string): string {
   if (typeof DOMParser === "undefined")
-    throw new Error("纸面编辑器需要浏览器 DOM");
+    throw new Error(m("纸面编辑器需要浏览器 DOM"));
   const body = new DOMParser().parseFromString(
     `<body>${html}</body>`,
     "text/html",

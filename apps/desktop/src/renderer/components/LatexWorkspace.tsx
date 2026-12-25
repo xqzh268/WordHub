@@ -12,6 +12,7 @@ import { refreshAfterAgentWrite } from "../state/latex-source";
 import { LatexCompilePanel } from "./LatexCompilePanel";
 import { LatexPdfPreview } from "./LatexPdfPreview";
 import { LatexSourceEditor } from "./LatexSourceEditor";
+import { t, tm } from "../../i18n";
 
 const textExtensions = new Set([
   ".tex",
@@ -206,13 +207,13 @@ export function LatexWorkspace({
             className={tree ? "latex-workspace" : "latex-workspace tree-hidden"}
             data-testid="latex-workspace"
           >
-            <aside className="latex-file-tree" aria-label="LaTeX 文件树">
+            <aside className="latex-file-tree" aria-label={t("LaTeX 文件树")}>
               <div className="latex-file-tree-head">
-                <strong>项目文件</strong>
+                <strong>{t("项目文件")}</strong>
                 <button
                   className="btn"
-                  title="刷新目录"
-                  aria-label="刷新目录"
+                  title={t("刷新目录")}
+                  aria-label={t("刷新目录")}
                   disabled={updatingFiles}
                   onClick={() => void refresh()}
                   type="button"
@@ -238,12 +239,12 @@ export function LatexWorkspace({
                     <FileImage size={15} />
                   )}
                   <span>{file.path}</span>
-                  {files.mainFile === file.path && <small>主文件</small>}
+                  {files.mainFile === file.path && <small>{t("主文件")}</small>}
                 </button>
               ))}
               {files && !files.files.length && (
                 <p className="section-note">
-                  项目中还没有可打开的 LaTeX 文件。
+                  {t("项目中还没有可打开的 LaTeX 文件。")}
                 </p>
               )}
             </aside>
@@ -253,22 +254,22 @@ export function LatexWorkspace({
                   className="btn"
                   type="button"
                   data-testid="latex-tree"
-                  title={tree ? "收起目录" : "项目文件"}
-                  aria-label="项目文件"
+                  title={tree ? t("收起目录") : t("项目文件")}
+                  aria-label={t("项目文件")}
                   aria-expanded={tree}
                   onClick={() => setTree(!tree)}
                 >
                   <FolderOpen size={16} />
                 </button>
                 <strong title={selectedPath}>
-                  {selectedPath?.split("/").pop() ?? "选择文件"}
+                  {selectedPath?.split("/").pop() ?? t("选择文件")}
                 </strong>
                 {maySetMain && (
                   <button
                     className="btn"
                     type="button"
-                    title="设为主文件"
-                    aria-label="设为主文件"
+                    title={t("设为主文件")}
+                    aria-label={t("设为主文件")}
                     data-testid="latex-set-main"
                     disabled={updatingFiles}
                     onClick={setMain}
@@ -300,13 +301,13 @@ export function LatexWorkspace({
               ) : (
                 <div className="latex-editor-empty">
                   {selectedPath
-                    ? "此处仅支持编辑源码文件。"
-                    : "选择一个源码文件。"}
+                    ? t("此处仅支持编辑源码文件。")
+                    : t("选择一个源码文件。")}
                 </div>
               )}
               {error && (
                 <p className="project-error" role="alert">
-                  {error}
+                  {tm(error)}
                 </p>
               )}
             </div>

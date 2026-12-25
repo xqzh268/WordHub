@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { type AgentMeta, agentName } from "../lib/agents";
 
 const tint = (color: string) => ({ "--agent": color }) as CSSProperties;
 
@@ -8,14 +9,10 @@ export function AgentDot({ color }: { color: string }) {
 }
 
 /** 带身份色的角色名。 */
-export function AgentName({
-  agent,
-}: {
-  agent: { name: string; color: string };
-}) {
+export function AgentName({ agent }: { agent: AgentMeta }) {
   return (
     <strong className="agent-ink" style={tint(agent.color)}>
-      {agent.name}
+      {agentName(agent)}
     </strong>
   );
 }

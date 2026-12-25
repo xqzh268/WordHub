@@ -9,8 +9,12 @@ describe("textLang", () => {
     ).toBe("en");
   });
 
-  it("中文里夹英文、以及太短的内容沿用界面语言", () => {
-    expect(textLang("用 Transformer 和 attention 写第三章")).toBeUndefined();
+  it("中文以及夹着英文的中文按中文排版，英文界面里也一样", () => {
+    expect(textLang("用 Transformer 和 attention 写第三章")).toBe("zh-CN");
+    expect(textLang("裴照")).toBe("zh-CN");
+  });
+
+  it("太短的英文与没有文字的内容沿用界面语言", () => {
     expect(textLang("DeepSeek V4")).toBeUndefined();
     expect(textLang("")).toBeUndefined();
   });

@@ -1,6 +1,7 @@
 import type { SessionTurnSource } from "@wordhub/contracts";
 import { useEffect, useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
+import { t, tm } from "../../../i18n";
 
 /** 出处轮次的原文，展开时读取。没有完成的轮次读不到，有 quote 时改为显示它。 */
 export function TurnSource({
@@ -37,17 +38,17 @@ export function TurnSource({
   if (error && !quote)
     return (
       <p className="summary-error" role="alert">
-        未能读取原文：{error}
+        {t("未能读取原文：{error}", { error: tm(error) })}
       </p>
     );
-  if (!source && !error) return <p role="status">正在读取原文…</p>;
+  if (!source && !error) return <p role="status">{t("正在读取原文…")}</p>;
   const parts = [
-    { label: "作者", text: source ? source.user : quote },
-    { label: "答复", text: source?.assistant },
-    { label: "结果", text: source?.outcome },
+    { label: t("作者"), text: source ? source.user : quote },
+    { label: t("答复"), text: source?.assistant },
+    { label: t("结果"), text: source?.outcome && tm(source.outcome) },
   ].filter((part) => part.text);
   return (
-    <section className="summary-source" aria-label="出处原文">
+    <section className="summary-source" aria-label={t("出处原文")}>
       {parts.map((part) => (
         <div key={part.label}>
           <strong>{part.label}</strong>

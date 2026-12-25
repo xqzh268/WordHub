@@ -10,15 +10,16 @@ import type {
 import { textLang } from "../../lib/lang";
 import { BookInfo } from "./BookInfo";
 import { type Book, segmentsFor, textRows } from "./model";
+import { m, t } from "../../../i18n";
 
 type Chapter = CommandResults["reference.read"];
 export type Panel = "none" | "annotations" | "info";
 
 const COLORS: Array<{ id: AnnotationColor; label: string }> = [
-  { id: "yellow", label: "黄" },
-  { id: "green", label: "绿" },
-  { id: "blue", label: "蓝" },
-  { id: "pink", label: "粉" },
+  { id: "yellow", label: m("黄") },
+  { id: "green", label: m("绿") },
+  { id: "blue", label: m("蓝") },
+  { id: "pink", label: m("粉") },
 ];
 
 /** 选区在整章文本里的 [start, end)；选区不在阅读区内返回 null。 */
@@ -171,19 +172,19 @@ export function Reader(props: ReaderProps) {
 
   return (
     <div className={`reader panel-${panel}`} data-testid="reader">
-      <aside className="reader-toc" aria-label="目录">
+      <aside className="reader-toc" aria-label={t("目录")}>
         <button
           type="button"
           className="btn reader-back"
           onClick={props.onBack}
-          aria-label="返回书架"
+          aria-label={t("返回书架")}
           data-testid="reader-back"
         >
-          <ArrowLeft size={14} strokeWidth={1.5} /> 书架
+          <ArrowLeft size={14} strokeWidth={1.5} /> {t("书架")}
         </button>
         <h2 className="reader-book-title">{book.title}</h2>
         {book.author && <p className="refs-note">{book.author}</p>}
-        <ol className="refs-chapters" aria-label="章节">
+        <ol className="refs-chapters" aria-label={t("章节")}>
           {book.chapters.map((item) => (
             <li key={item.id}>
               <button
@@ -198,11 +199,15 @@ export function Reader(props: ReaderProps) {
         </ol>
       </aside>
 
-      <section className="reader-main" aria-label="阅读">
+      <section className="reader-main" aria-label={t("阅读")}>
         <header className="refs-reader-head">
           <div>
             <small>
-              《{book.title}》 · {chapterIndex + 1}/{book.chapters.length}
+              {t("《{title}》 · {n}/{total}", {
+                title: book.title,
+                n: chapterIndex + 1,
+                total: book.chapters.length,
+              })}
             </small>
             <h2>{chapter?.chapterTitle ?? ""}</h2>
           </div>
@@ -210,7 +215,7 @@ export function Reader(props: ReaderProps) {
             <button
               type="button"
               className={`icon-btn sm book-star ${book.favorite ? "on" : ""}`}
-              aria-label={book.favorite ? "取消收藏" : "收藏"}
+              aria-label={book.favorite ? t("取消收藏") : t("收藏")}
               aria-pressed={book.favorite}
               onClick={() => void props.onSave({ favorite: !book.favorite })}
             >
@@ -228,7 +233,7 @@ export function Reader(props: ReaderProps) {
                 props.onOpenChapter(book.chapters[chapterIndex - 1]?.id ?? "")
               }
             >
-              上一章
+              {t("上一章")}
             </button>
             <button
               type="button"
@@ -240,7 +245,7 @@ export function Reader(props: ReaderProps) {
                 props.onOpenChapter(book.chapters[chapterIndex + 1]?.id ?? "")
               }
             >
-              下一章
+              {t("下一章")}
             </button>
             <button
               type="button"
@@ -251,7 +256,7 @@ export function Reader(props: ReaderProps) {
               }
               data-testid="panel-annotations-toggle"
             >
-              批注 {annotations.length}
+              {t("批注 {n}", { n: annotations.length })}
             </button>
             <button
               type="button"
@@ -260,7 +265,7 @@ export function Reader(props: ReaderProps) {
               onClick={() => props.setPanel(panel === "info" ? "none" : "info")}
               data-testid="panel-info-toggle"
             >
-              信息
+              {t("信息")}
             </button>
           </div>
         </header>
@@ -269,10 +274,12 @@ export function Reader(props: ReaderProps) {
           <div
             className="refs-actions"
             role="toolbar"
-            aria-label="选段操作"
+            aria-label={t("选段操作")}
             data-testid="ref-actions"
           >
-            <span>已选 {selection.end - selection.start} 字</span>
+            <span>
+              {t("已选 {n} 字", { n: selection.end - selection.start })}
+            </span>
             <button
               type="button"
               className="btn btn-primary"
@@ -282,15 +289,15 @@ export function Reader(props: ReaderProps) {
               }}
               data-testid="ref-ask"
             >
-              <Quote size={13} strokeWidth={1.5} /> 提问
+              <Quote size={13} strokeWidth={1.5} /> {t("提问")}
             </button>
-            <span className="hl-picks" role="group" aria-label="高亮颜色">
+            <span className="hl-picks" role="group" aria-label={t("高亮颜色")}>
               {COLORS.map((color) => (
                 <button
                   key={color.id}
                   type="button"
                   className={`hl-dot ${color.id}`}
-                  aria-label={`高亮（${color.label}）`}
+                  aria-label={t("高亮（{color}）", { color: t(color.label) })}
                   data-testid={`hl-${color.id}`}
                   onClick={() =>
                     void props
@@ -306,7 +313,7 @@ export function Reader(props: ReaderProps) {
               onClick={() => setNoting(noting === null ? "" : null)}
               data-testid="ref-note-toggle"
             >
-              批注…
+              {t("批注…")}
             </button>
             <button
               type="button"
@@ -317,14 +324,14 @@ export function Reader(props: ReaderProps) {
               }}
               data-testid="ref-sample"
             >
-              作为文风示范
+              {t("作为文风示范")}
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => props.onCopy(quoted, source)}
             >
-              复制引用
+              {t("复制引用")}
             </button>
             {noting !== null && (
               <form
@@ -341,8 +348,8 @@ export function Reader(props: ReaderProps) {
                   rows={2}
                   value={noting}
                   onChange={(event) => setNoting(event.target.value)}
-                  placeholder="写下你的批注（会同时高亮这段）"
-                  aria-label="批注内容"
+                  placeholder={t("写下你的批注（会同时高亮这段）")}
+                  aria-label={t("批注内容")}
                   data-testid="note-input"
                 />
                 <button
@@ -350,7 +357,7 @@ export function Reader(props: ReaderProps) {
                   className="btn btn-primary"
                   data-testid="note-save"
                 >
-                  保存批注
+                  {t("保存批注")}
                 </button>
               </form>
             )}
@@ -408,7 +415,7 @@ export function Reader(props: ReaderProps) {
       {panel !== "none" && (
         <aside
           className="reader-panel"
-          aria-label={panel === "info" ? "书籍信息" : "批注"}
+          aria-label={panel === "info" ? t("书籍信息") : t("批注")}
         >
           {panel === "info" ? (
             <BookInfo
@@ -453,7 +460,9 @@ function AnnotationList({
   if (annotations.length === 0)
     return (
       <p className="refs-note" data-testid="annotations-empty">
-        还没有批注。在阅读区选中文字，点颜色圆点高亮，或点“批注…”写下想法。
+        {t(
+          "还没有批注。在阅读区选中文字，点颜色圆点高亮，或点“批注…”写下想法。",
+        )}
       </p>
     );
   const titleOf = (chapterId: string) =>
@@ -483,8 +492,8 @@ function AnnotationList({
             className="text-input"
             rows={2}
             defaultValue={annotation.note ?? ""}
-            placeholder="批注（可空）"
-            aria-label="批注内容"
+            placeholder={t("批注（可空）")}
+            aria-label={t("批注内容")}
             onBlur={(event) => {
               const next = event.target.value.trim();
               if (next !== (annotation.note ?? ""))
@@ -492,13 +501,13 @@ function AnnotationList({
             }}
           />
           <div className="annotation-tools">
-            <span className="hl-picks" role="group" aria-label="改颜色">
+            <span className="hl-picks" role="group" aria-label={t("改颜色")}>
               {COLORS.map((color) => (
                 <button
                   key={color.id}
                   type="button"
                   className={`hl-dot ${color.id} ${annotation.color === color.id ? "on" : ""}`}
-                  aria-label={`改成${color.label}色`}
+                  aria-label={t("改成{color}色", { color: t(color.label) })}
                   onClick={() =>
                     void onUpdate(annotation.id, { color: color.id })
                   }
@@ -508,7 +517,7 @@ function AnnotationList({
             <button
               type="button"
               className="icon-btn sm"
-              aria-label="删除这条批注"
+              aria-label={t("删除这条批注")}
               onClick={() => void onDelete(annotation.id)}
             >
               <Trash2 size={13} strokeWidth={1.5} />

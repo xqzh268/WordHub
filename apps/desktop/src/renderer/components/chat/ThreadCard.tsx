@@ -3,15 +3,19 @@ import { NOVEL_REVIEW_CHECKLIST } from "@wordhub/novel";
 import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { agentById } from "../../lib/agents";
+import { agentById, agentName } from "../../lib/agents";
 import { textLang } from "../../lib/lang";
 import type { ChatItem } from "../../state/types";
 import { AgentName } from "../AgentDot";
+import { t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
 
 const ALL_REVIEW_CHECKLIST = [
   ...NOVEL_REVIEW_CHECKLIST,
   ...ACADEMIC_REVIEW_CHECKLIST,
 ];
+
+const BIBLE = ".wordhub/bible/";
 
 type ThreadItem = Extract<ChatItem, { kind: "thread" }>;
 
@@ -27,19 +31,32 @@ export function ThreadCard({ item }: { item: ThreadItem }) {
         aria-expanded={open}
       >
         <span className="thread-title">
-          <AgentName agent={from} /> <span>质询</span> <AgentName agent={to} />
+          {rich(
+            "<1>{from}</1> <2>质询</2> <3>{to}</3>",
+            [
+              () => <AgentName agent={from} />,
+              (text) => <span>{text}</span>,
+              () => <AgentName agent={to} />,
+            ],
+            { from: agentName(from), to: agentName(to) },
+          )}
         </span>
         <span className="tag">
-          第 {item.round}/{item.maxRounds} 轮
+          {t("第 {round}/{max} 轮", {
+            round: item.round,
+            max: item.maxRounds,
+          })}
         </span>
         {item.category && (
           <span className="tag">
-            {ALL_REVIEW_CHECKLIST.find(({ id }) => id === item.category)
-              ?.label ?? item.category}
+            {tm(
+              ALL_REVIEW_CHECKLIST.find(({ id }) => id === item.category)
+                ?.label ?? item.category,
+            )}
           </span>
         )}
         {item.severity === "blocking" && (
-          <span className="tag tag-danger">阻塞</span>
+          <span className="tag tag-danger">{t("阻塞")}</span>
         )}
         <ChevronRight
           size={14}
@@ -57,7 +74,9 @@ export function ThreadCard({ item }: { item: ThreadItem }) {
             <li key={`${cite.source}:${cite.quote}`}>
               <q>{cite.quote}</q>
               <span>
-                {cite.source.replace(/^\.wordhub\/bible\//u, "设定/")}
+                {cite.source.startsWith(BIBLE)
+                  ? t("设定/{file}", { file: cite.source.slice(BIBLE.length) })
+                  : cite.source}
               </span>
             </li>
           ))}

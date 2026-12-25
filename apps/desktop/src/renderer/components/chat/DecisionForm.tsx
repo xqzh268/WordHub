@@ -6,6 +6,7 @@ import {
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import { remainingChars } from "./decisionView";
+import { t, tm } from "../../../i18n";
 
 /** 编辑框的开合；关闭后焦点回到打开它的按钮。 */
 export function useFormToggle() {
@@ -91,7 +92,7 @@ export function DecisionForm({
     >
       <textarea
         ref={input}
-        aria-label="决定内容"
+        aria-label={t("决定内容")}
         data-testid="decision-text"
         value={text}
         readOnly={waiting}
@@ -100,7 +101,7 @@ export function DecisionForm({
       {note && <p>{note}</p>}
       <div className="decision-form-row">
         <select
-          aria-label="类别"
+          aria-label={t("类别")}
           data-testid="decision-kind"
           value={kind}
           disabled={waiting}
@@ -108,12 +109,14 @@ export function DecisionForm({
         >
           {DECISION_KINDS.map((value) => (
             <option key={value} value={value}>
-              {DECISION_KIND_LABELS[value]}
+              {tm(DECISION_KIND_LABELS[value])}
             </option>
           ))}
         </select>
         <span className={remaining < 0 ? "summary-error" : undefined}>
-          {remaining < 0 ? `超出 ${-remaining} 字` : `还可输入 ${remaining} 字`}
+          {remaining < 0
+            ? t("超出 {n} 字", { n: -remaining })
+            : t("还可输入 {n} 字", { n: remaining })}
         </span>
         <button
           type="button"
@@ -121,7 +124,7 @@ export function DecisionForm({
           disabled={waiting}
           onClick={onClose}
         >
-          取消
+          {t("取消")}
         </button>
         <button
           type="submit"
@@ -130,12 +133,12 @@ export function DecisionForm({
           title="Ctrl+Enter"
           disabled={!ready}
         >
-          保存
+          {t("保存")}
         </button>
       </div>
       {error && (
         <p className="summary-error" role="alert">
-          {error}
+          {tm(error)}
         </p>
       )}
     </form>

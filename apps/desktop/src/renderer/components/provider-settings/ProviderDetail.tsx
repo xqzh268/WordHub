@@ -12,20 +12,29 @@ import { cleanIpcError } from "../../lib/errors";
 import { apiProtocolLabel } from "../../lib/models";
 import { ProviderModelsManager } from "./ProviderModelsManager";
 import type { ProviderItem } from "./types";
+import { m, t, tm } from "../../../i18n";
+import { rich } from "../../../i18n/rich";
 
 function authStatusLabel(auth: ProviderItem["auth"]) {
-  if (!auth.configured) return { text: "尚未配置密钥", tone: "is-warn" };
+  if (!auth.configured) return { text: t("尚未配置密钥"), tone: "is-warn" };
   if (auth.source === "stored credential")
-    return { text: "密钥已加密保存", tone: "is-ok" };
-  return { text: `使用环境变量 ${auth.source ?? ""}`.trim(), tone: "is-ok" };
+    return { text: t("密钥已加密保存"), tone: "is-ok" };
+  return {
+    text: t("使用环境变量 {source}", { source: auth.source ?? "" }).trim(),
+    tone: "is-ok",
+  };
 }
 
 function balanceText(balance: CommandResults["settings.providerBalance"]) {
-  if (!balance.supported) return "该服务商没有可用的余额接口";
+  if (!balance.supported) return t("该服务商没有可用的余额接口");
   if (balance.remaining === undefined)
-    return balance.message ?? "接口没有返回余额";
+    return tm(balance.message ?? m("接口没有返回余额"));
   const amount = `${Number(balance.remaining.toFixed(4))} ${balance.unit ?? ""}`;
-  return [`剩余 ${amount.trim()}`, balance.planName, balance.message]
+  return [
+    t("剩余 {amount}", { amount: amount.trim() }),
+    balance.planName,
+    balance.message && tm(balance.message),
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -85,7 +94,7 @@ export function ProviderDetail({
         secret: trimmed,
       });
       setSecret("");
-      setConnNote({ ok: true, text: "密钥已加密保存" });
+      setConnNote({ ok: true, text: t("密钥已加密保存") });
       await onChanged();
     } catch (cause) {
       setConnNote({ ok: false, text: cleanIpcError(cause) });
@@ -97,7 +106,7 @@ export function ProviderDetail({
       await window.wordhub?.invoke("settings.deleteCredential", {
         provider: provider.id,
       });
-      setConnNote({ ok: true, text: "已删除保存的密钥" });
+      setConnNote({ ok: true, text: t("已删除保存的密钥") });
       await onChanged();
     } catch (cause) {
       setConnNote({ ok: false, text: cleanIpcError(cause) });
@@ -114,10 +123,10 @@ export function ProviderDetail({
       });
       if (nextUrl === null) {
         setBaseUrlInput(provider.defaultBaseUrl ?? "");
-        setConnNote({ ok: true, text: "已恢复官方默认接口地址" });
+        setConnNote({ ok: true, text: t("已恢复官方默认接口地址") });
       } else {
         setBaseUrlInput(nextUrl.trim().replace(/\/+$/u, ""));
-        setConnNote({ ok: true, text: "已更新接口地址并生效" });
+        setConnNote({ ok: true, text: t("已更新接口地址并生效") });
       }
       await onChanged();
     } catch (cause) {
@@ -129,7 +138,7 @@ export function ProviderDetail({
 
   const runTest = async () => {
     setTesting(true);
-    setTestResult({ text: "测试连接中…" });
+    setTestResult({ text: t("测试连接中…") });
     try {
       const result = await window.wordhub?.invoke("settings.testConnection", {
         provider: provider.id,
@@ -137,7 +146,7 @@ export function ProviderDetail({
       });
       setTestResult({
         ok: Boolean(result?.ok),
-        text: result?.message ?? "测试完成",
+        text: tm(result?.message ?? m("测试完成")),
       });
     } catch (cause) {
       setTestResult({ ok: false, text: cleanIpcError(cause) });
@@ -148,7 +157,7 @@ export function ProviderDetail({
 
   const queryBalance = async () => {
     setCheckingBalance(true);
-    setBalance({ text: "查询中…" });
+    setBalance({ text: t("查询中…") });
     try {
       const result = await window.wordhub?.invoke("settings.providerBalance", {
         provider: provider.id,
@@ -182,8 +191,8 @@ export function ProviderDetail({
       const result = done?.results[0];
       setConnNote(
         result?.ok
-          ? { ok: true, text: "已从 CC Switch 更新地址、协议和密钥" }
-          : { ok: false, text: result?.message ?? "更新失败" },
+          ? { ok: true, text: t("已从 CC Switch 更新地址、协议和密钥") }
+          : { ok: false, text: tm(result?.message ?? m("更新失败")) },
       );
       setBalance(null);
       await onChanged();
@@ -203,7 +212,7 @@ export function ProviderDetail({
       });
       setConnNote({
         ok: true,
-        text: enabled ? "已启用服务商" : "已停用，模型不再出现在选择器中",
+        text: enabled ? t("已启用服务商") : t("已停用，模型不再出现在选择器中"),
       });
       await onChanged();
     } catch (cause) {
@@ -238,22 +247,24 @@ export function ProviderDetail({
       <div className="detail-card-head">
         <div className="detail-head-title">
           <h3>{provider.label}</h3>
-          {!provider.enabled && <span className="tag tag-danger">已停用</span>}
+          {!provider.enabled && (
+            <span className="tag tag-danger">{t("已停用")}</span>
+          )}
         </div>
         <label className="toggle-row">
           <input
             type="checkbox"
             checked={provider.enabled}
             onChange={(event) => void toggleEnabled(event.target.checked)}
-            aria-label={`启用${provider.label}`}
+            aria-label={t("启用{label}", { label: provider.label })}
           />
-          <span>启用</span>
+          <span>{t("启用")}</span>
         </label>
       </div>
 
       <div className="detail-block">
         <div className="detail-row">
-          <span className="detail-label">密钥</span>
+          <span className="detail-label">{t("密钥")}</span>
           <span className={`detail-auth-badge ${authBadge.tone}`}>
             {authBadge.text}
           </span>
@@ -263,7 +274,7 @@ export function ProviderDetail({
               className="btn btn-danger"
               onClick={() => void removeSecret()}
             >
-              删除已保存的密钥
+              {t("删除已保存的密钥")}
             </button>
           )}
         </div>
@@ -276,15 +287,15 @@ export function ProviderDetail({
               onChange={(event) => setSecret(event.target.value)}
               placeholder={
                 provider.auth.configured
-                  ? "输入新密钥以替换（不会回显）"
-                  : "输入密钥，由系统安全存储加密保存"
+                  ? t("输入新密钥以替换（不会回显）")
+                  : t("输入密钥，由系统安全存储加密保存")
               }
               aria-label={`${provider.label} API key`}
             />
             <button
               type="button"
               className="icon-btn sm secret-eye-btn"
-              aria-label={showSecret ? "隐藏密钥" : "显示密钥"}
+              aria-label={showSecret ? t("隐藏密钥") : t("显示密钥")}
               onClick={() => setShowSecret((v) => !v)}
             >
               {showSecret ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -296,7 +307,7 @@ export function ProviderDetail({
             disabled={!secret.trim() || !encryption}
             onClick={() => void saveSecret()}
           >
-            保存
+            {t("保存")}
           </button>
           <button
             type="button"
@@ -304,7 +315,7 @@ export function ProviderDetail({
             disabled={testing}
             onClick={() => void runTest()}
           >
-            {testing ? "测试中…" : "测试连接"}
+            {testing ? t("测试中…") : t("测试连接")}
           </button>
         </div>
         {(connNote || testResult) && (
@@ -313,7 +324,7 @@ export function ProviderDetail({
               <p
                 className={`section-note ${connNote.ok ? "is-ok" : "is-error"}`}
               >
-                {connNote.text}
+                {tm(connNote.text)}
               </p>
             )}
             {testResult && (
@@ -321,7 +332,7 @@ export function ProviderDetail({
                 className={`section-note ${testResult.ok === undefined ? "" : testResult.ok ? "is-ok" : "is-error"}`}
                 data-testid={`test-result-${provider.id}`}
               >
-                {testResult.text}
+                {tm(testResult.text)}
               </p>
             )}
           </div>
@@ -329,14 +340,14 @@ export function ProviderDetail({
       </div>
 
       <div className="detail-row">
-        <span className="detail-label">余额</span>
+        <span className="detail-label">{t("余额")}</span>
         {balance && (
           <span
             className={`detail-balance ${balance.ok === false ? "is-error" : ""}`}
             role="status"
             data-testid="provider-balance"
           >
-            {balance.text}
+            {tm(balance.text)}
           </span>
         )}
         <button
@@ -346,29 +357,29 @@ export function ProviderDetail({
           disabled={checkingBalance || !provider.auth.configured}
           onClick={() => void queryBalance()}
         >
-          查询余额
+          {t("查询余额")}
         </button>
       </div>
 
       <details className="detail-advanced" data-testid="provider-advanced">
         <summary>
           <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
-          高级设置
+          {t("高级设置")}
         </summary>
         <div className="detail-advanced-body">
           <div className="detail-block">
             <div className="detail-meta">
               <span>
-                {provider.userDefined ? "自定义服务商" : "预设服务商"}
+                {provider.userDefined ? t("自定义服务商") : t("预设服务商")}
               </span>
               <span>{apiProtocolLabel(provider.api)}</span>
               <code>{provider.id}</code>
               {provider.origin && (
                 <span
                   data-testid="provider-origin"
-                  title={`来源配置：${provider.origin.key}`}
+                  title={t("来源配置：{key}", { key: provider.origin.key })}
                 >
-                  来自 CC Switch
+                  {t("来自 CC Switch")}
                 </span>
               )}
             </div>
@@ -381,7 +392,9 @@ export function ProviderDetail({
                     type="button"
                     className="btn"
                     data-testid="ccs-update"
-                    title="重新读取 CC Switch 中的地址、协议和密钥，模型不变"
+                    title={t(
+                      "重新读取 CC Switch 中的地址、协议和密钥，模型不变",
+                    )}
                     disabled={updating || !encryption}
                     onClick={() => {
                       if (provider.origin)
@@ -389,7 +402,9 @@ export function ProviderDetail({
                     }}
                   >
                     <RefreshCw size={12} className={updating ? "spin" : ""} />
-                    <span>{updating ? "更新中…" : "从 CC Switch 更新"}</span>
+                    <span>
+                      {updating ? t("更新中…") : t("从 CC Switch 更新")}
+                    </span>
                   </button>
                 )}
                 {provider.userDefined && (
@@ -397,10 +412,10 @@ export function ProviderDetail({
                     type="button"
                     className="btn"
                     onClick={onEdit}
-                    aria-label={`编辑${provider.label}`}
+                    aria-label={t("编辑{label}", { label: provider.label })}
                   >
                     <Pencil size={12} />
-                    <span>编辑</span>
+                    <span>{t("编辑")}</span>
                   </button>
                 )}
                 {provider.removable &&
@@ -411,14 +426,14 @@ export function ProviderDetail({
                         className="btn btn-danger"
                         onClick={() => void removeProvider()}
                       >
-                        确认移除（同时删除密钥）
+                        {t("确认移除（同时删除密钥）")}
                       </button>
                       <button
                         type="button"
                         className="btn"
                         onClick={() => setConfirmRemove(false)}
                       >
-                        取消
+                        {t("取消")}
                       </button>
                     </>
                   ) : (
@@ -428,7 +443,7 @@ export function ProviderDetail({
                       onClick={() => setConfirmRemove(true)}
                     >
                       <Trash2 size={12} />
-                      <span>移除</span>
+                      <span>{t("移除")}</span>
                     </button>
                   ))}
               </div>
@@ -437,16 +452,16 @@ export function ProviderDetail({
 
           <div className="detail-block">
             <div className="detail-row">
-              <span className="detail-label">接口地址</span>
+              <span className="detail-label">{t("接口地址")}</span>
               {hasCustomBaseUrl && (
-                <span className="tag">已自定义中转地址</span>
+                <span className="tag">{t("已自定义中转地址")}</span>
               )}
             </div>
             {provider.userDefined ? (
               <div className="detail-row">
-                <code className="mono">{provider.baseUrl || "未设置"}</code>
+                <code className="mono">{provider.baseUrl || t("未设置")}</code>
                 <button type="button" className="btn" onClick={onEdit}>
-                  修改配置
+                  {t("修改配置")}
                 </button>
               </div>
             ) : (
@@ -470,7 +485,7 @@ export function ProviderDetail({
                     }
                     onClick={() => void saveBaseUrl(baseUrlInput)}
                   >
-                    保存地址
+                    {t("保存地址")}
                   </button>
                   {hasCustomBaseUrl && (
                     <button
@@ -479,15 +494,17 @@ export function ProviderDetail({
                       disabled={savingUrl}
                       onClick={() => void saveBaseUrl(null)}
                     >
-                      恢复默认
+                      {t("恢复默认")}
                     </button>
                   )}
                 </div>
                 {provider.defaultBaseUrl && (
                   <span className="detail-hint">
-                    官方默认：
-                    <code>{provider.defaultBaseUrl}</code>
-                    （如需走代理或中转站可直接修改后保存）
+                    {rich(
+                      "官方默认：<1>{url}</1>（如需走代理或中转站可直接修改后保存）",
+                      [(url) => <code>{url}</code>],
+                      { url: provider.defaultBaseUrl },
+                    )}
                   </span>
                 )}
               </>
@@ -496,14 +513,14 @@ export function ProviderDetail({
 
           {testCandidates.length > 1 && (
             <div className="detail-block">
-              <span className="detail-label">测试用模型</span>
+              <span className="detail-label">{t("测试用模型")}</span>
               <select
                 className="text-input"
                 value={testModel}
                 onChange={(event) => setTestModel(event.target.value)}
-                aria-label={`${provider.label}测试用模型`}
+                aria-label={t("{label}测试用模型", { label: provider.label })}
               >
-                <option value="">自动选最便宜的</option>
+                <option value="">{t("自动选最便宜的")}</option>
                 {testCandidates.slice(0, 80).map((model) => (
                   <option key={model.id} value={model.id}>
                     {model.label}

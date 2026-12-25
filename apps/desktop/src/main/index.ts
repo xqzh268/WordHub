@@ -43,6 +43,7 @@ import {
 } from "./cc-switch.js";
 import { ElectronCredentialStore } from "./credentials.js";
 import { AppUpdaterService } from "./updater.js";
+import { m, resolveLocale, setLocale, t } from "../i18n";
 
 const root = path.resolve(
   process.env.WORDHUB_WORKSPACE_ROOT ??
@@ -52,7 +53,7 @@ app.setName("WordHub");
 console.error(`[wordhub-main] loaded ${process.argv.join(" ")}`);
 let mainWindow: BrowserWindow | null = null;
 let linkedFolder: string | null = null;
-let projectName = "未命名项目";
+let projectName = m("未命名项目");
 let projectId: string | undefined;
 let projectKind: ProjectKind | undefined;
 let activeSessionId: string | undefined;
@@ -207,7 +208,7 @@ const LATEX_COMMANDS: ReadonlySet<WorkspaceCommand> = new Set([
 function assertIds(ids: Record<string, unknown>): void {
   for (const [name, value] of Object.entries(ids))
     if (typeof value !== "string" || !value.trim())
-      throw new Error(`参数无效：${name}`);
+      throw new Error(m("参数无效：{name}", { name }));
 }
 
 function registerIpc(): void {
@@ -245,17 +246,23 @@ function registerIpc(): void {
         let change = false;
         if (oldKind && requested && oldKind !== requested) {
           const label = (k: ProjectKind) =>
-            k === "academic" ? "学术写作" : "小说写作";
+            k === "academic" ? t("学术写作") : t("小说写作");
           const { response } = await dialog.showMessageBox({
             type: "question",
-            title: "项目类型冲突",
-            message:
-              (existing?.name ?? path.basename(folder)) +
-              " 已是" +
-              label(oldKind) +
-              "项目",
-            detail: folder + "\n切换类型将更换工作台和 Agent，保留文件及会话。",
-            buttons: ["改为" + label(requested), "按原类型打开", "取消"],
+            title: t("项目类型冲突"),
+            message: t("{name} 已是{kind}项目", {
+              name: existing?.name ?? path.basename(folder),
+              kind: label(oldKind),
+            }),
+            detail: t(
+              "{folder}\n切换类型将更换工作台和 Agent，保留文件及会话。",
+              { folder },
+            ),
+            buttons: [
+              t("改为{kind}", { kind: label(requested) }),
+              t("按原类型打开"),
+              t("取消"),
+            ],
             defaultId: 2,
             cancelId: 2,
           });
@@ -295,7 +302,7 @@ function registerIpc(): void {
           projectId = undefined;
           activeSessionId = undefined;
           projectKind = undefined;
-          projectName = "未命名项目";
+          projectName = m("未命名项目");
         }
         if (change.action === "edit" && change.id === projectId) {
           projectKind = change.kind;
@@ -374,7 +381,8 @@ function registerIpc(): void {
         const { projectId, sessionId, entryId, active } =
           request.payload as CommandPayloads["session.summary.setEntry"];
         assertIds({ projectId, sessionId, entryId });
-        if (typeof active !== "boolean") throw new Error("参数无效：active");
+        if (typeof active !== "boolean")
+          throw new Error(m("参数无效：{name}", { name: "active" }));
         return await worker.request<CommandResults["session.summary.setEntry"]>(
           {
             type: "session.summary.setEntry",
@@ -409,7 +417,8 @@ function registerIpc(): void {
         const { projectId, sessionId, kind, text, source } =
           request.payload as CommandPayloads["decision.add"];
         assertIds({ projectId, sessionId, text });
-        if (!DECISION_KINDS.includes(kind)) throw new Error("参数无效：kind");
+        if (!DECISION_KINDS.includes(kind))
+          throw new Error(m("参数无效：{name}", { name: "kind" }));
         if (source !== undefined) {
           assertIds({ runId: source?.runId });
           if (source.entryId !== undefined)
@@ -432,9 +441,9 @@ function registerIpc(): void {
         assertIds({ projectId, sessionId, id });
         if (text !== undefined) assertIds({ text });
         if (kind !== undefined && !DECISION_KINDS.includes(kind))
-          throw new Error("参数无效：kind");
+          throw new Error(m("参数无效：{name}", { name: "kind" }));
         if (status !== undefined && status !== "active" && status !== "retired")
-          throw new Error("参数无效：status");
+          throw new Error(m("参数无效：{name}", { name: "status" }));
         return await worker.request<CommandResults["decision.update"]>({
           type: "decision.update",
           projectId,
@@ -462,9 +471,9 @@ function registerIpc(): void {
           | CommandPayloads["chat.saveAttachment"]
           | CommandPayloads["chat.readAttachment"]
           | CommandPayloads["chat.removeAttachment"];
-        if (!linkedFolder) throw new Error("请先链接项目文件夹后再添加附件");
+        if (!linkedFolder) throw new Error(m("请先链接项目文件夹后再添加附件"));
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("当前项目已切换，请重试");
+          throw new Error(m("当前项目已切换，请重试"));
         if (command === "chat.saveAttachment") {
           const input = payload as CommandPayloads["chat.saveAttachment"];
           return await saveAttachmentFile(linkedFolder, {
@@ -509,7 +518,9 @@ function registerIpc(): void {
               preview: "unsupported",
               kind: "file",
               mime: preview.mime,
-              note: `无法提取 DOCX 正文：${error instanceof Error ? error.message : String(error)}`,
+              note: m("无法提取 DOCX 正文：{reason}", {
+                reason: error instanceof Error ? error.message : String(error),
+              }),
             } satisfies CommandResults["chat.readAttachment"];
           }
         }
@@ -563,7 +574,7 @@ function registerIpc(): void {
         command === "agent.delete"
       ) {
         if (!linkedFolder)
-          throw new Error("请先链接写作文件夹，自建 Agent 保存在项目里");
+          throw new Error(m("请先链接写作文件夹，自建 Agent 保存在项目里"));
         const payload = request.payload as
           | CommandPayloads["agent.get"]
           | CommandPayloads["agent.save"]
@@ -576,15 +587,15 @@ function registerIpc(): void {
       }
       if (command.startsWith("reference.")) {
         if (!linkedFolder)
-          throw new Error("请先链接写作文件夹：参考库保存在项目里");
+          throw new Error(m("请先链接写作文件夹：参考库保存在项目里"));
         if (command === "reference.import") {
           // 文件路径只来自系统对话框，渲染端不能指定
           const choice = await dialog.showOpenDialog({
-            title: "导入参考资料",
+            title: t("导入参考资料"),
             properties: ["openFile", "multiSelections"],
             filters: [
               {
-                name: "参考资料（TXT、Markdown、EPUB、DOCX、PDF）",
+                name: t("参考资料（TXT、Markdown、EPUB、DOCX、PDF）"),
                 extensions: ["txt", "md", "markdown", "epub", "docx", "pdf"],
               },
             ],
@@ -647,7 +658,7 @@ function registerIpc(): void {
         });
       if (command === "export.run") {
         const payload = request.payload as CommandPayloads["export.run"];
-        if (!linkedFolder) throw new Error("请先链接写作文件夹");
+        if (!linkedFolder) throw new Error(m("请先链接写作文件夹"));
         const extension = payload.format === "docx" ? "docx" : "txt";
         const baseName =
           payload.scope === "chapter" && payload.chapterPath
@@ -657,8 +668,8 @@ function registerIpc(): void {
           defaultPath: path.join(linkedFolder, `${baseName}.${extension}`),
           filters: [
             payload.format === "docx"
-              ? { name: "Word 文档", extensions: ["docx"] }
-              : { name: "文本文件", extensions: ["txt"] },
+              ? { name: t("Word 文档"), extensions: ["docx"] }
+              : { name: t("文本文件"), extensions: ["txt"] },
           ],
         });
         if (choice.canceled || !choice.filePath)
@@ -927,7 +938,7 @@ function registerIpc(): void {
       if (command === "settings.setCredential") {
         const payload =
           request.payload as CommandPayloads["settings.setCredential"];
-        if (!payload.secret.trim()) throw new Error("密钥不能为空");
+        if (!payload.secret.trim()) throw new Error(m("密钥不能为空"));
         await credentials.set(payload.provider, payload.secret.trim());
         return { saved: true } as CommandResults["settings.setCredential"];
       }
@@ -1021,7 +1032,7 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["settings.detectContextWindow"];
         if (typeof payload.model !== "string" || !payload.model.trim())
-          throw new Error("请先填写要检测的模型ID");
+          throw new Error(m("请先填写要检测的模型ID"));
         const savedApiKey = payload.provider
           ? await credentials.get(payload.provider).catch(() => undefined)
           : undefined;
@@ -1044,7 +1055,7 @@ function registerIpc(): void {
           payload.contextWindow !== null &&
           !Number.isInteger(payload.contextWindow)
         )
-          throw new Error("上下文长度必须是整数");
+          throw new Error(m("上下文长度必须是整数"));
         return await worker.request<CommandResults["settings.setModelContext"]>(
           {
             type: "settings.setModelContext",
@@ -1163,13 +1174,13 @@ function registerIpc(): void {
           (typeof payload.projectId !== "string" ||
             payload.projectId !== projectId)
         )
-          throw new Error("只能读取当前活动项目的 PDF 预览");
+          throw new Error(m("只能读取当前活动项目的 PDF 预览"));
         if (command === "latex.exportPdf") {
           if (
             typeof payload.projectId !== "string" ||
             payload.projectId !== projectId
           )
-            throw new Error("只能导出当前活动项目的 PDF");
+            throw new Error(m("只能导出当前活动项目的 PDF"));
           const preview = await worker.request<CommandResults["latex.readPdf"]>(
             { type: "latex.readPdf", projectId: payload.projectId },
           );
@@ -1177,14 +1188,14 @@ function registerIpc(): void {
             throw new Error(
               preview.status === "unavailable"
                 ? preview.message
-                : "LaTeX 项目尚无可导出的 PDF",
+                : m("LaTeX 项目尚无可导出的 PDF"),
             );
           if (preview.stale || payload.revision !== preview.revision)
-            throw new Error("当前 PDF 对应的源码已变化，请重新编译后再导出");
+            throw new Error(m("当前 PDF 对应的源码已变化，请重新编译后再导出"));
           const choice = await dialog.showSaveDialog({
-            title: "导出论文 PDF",
+            title: t("导出论文 PDF"),
             defaultPath: `${path.basename(preview.mainFile, path.extname(preview.mainFile))}.pdf`,
-            filters: [{ name: "PDF 文档", extensions: ["pdf"] }],
+            filters: [{ name: t("PDF 文档"), extensions: ["pdf"] }],
           });
           if (choice.canceled || !choice.filePath)
             return { canceled: true } as CommandResults["latex.exportPdf"];
@@ -1206,7 +1217,7 @@ function registerIpc(): void {
               relative !== ".." &&
               !relative.startsWith(".." + path.sep)
             )
-              throw new Error("不能导出到只读挂载目录");
+              throw new Error(m("不能导出到只读挂载目录"));
           }
           const current = await worker.request<CommandResults["latex.readPdf"]>(
             { type: "latex.readPdf", projectId: payload.projectId },
@@ -1222,7 +1233,7 @@ function registerIpc(): void {
             current.revision !== preview.revision ||
             files.mainFile !== preview.mainFile
           )
-            throw new Error("项目或源码已变化，请重新编译后导出");
+            throw new Error(m("项目或源码已变化，请重新编译后导出"));
           const temporaryPath = `${outputPath}.${Date.now()}.tmp`;
           await fs.writeFile(temporaryPath, Buffer.from(current.data), {
             flag: "wx",
@@ -1308,7 +1319,7 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.getConfig"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能读取当前活动项目的学术配置");
+          throw new Error(m("只能读取当前活动项目的学术配置"));
         return await worker.request<CommandResults["academic.getConfig"]>({
           type: "academic.getConfig",
           projectId: payload.projectId,
@@ -1318,12 +1329,12 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.setConfig"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能修改当前活动项目的学术配置");
+          throw new Error(m("只能修改当前活动项目的学术配置"));
         if (
           payload.patch.mounts !== undefined ||
           payload.patch.templatePath !== undefined
         )
-          throw new Error("外部目录和模板必须通过系统选择对话框配置");
+          throw new Error(m("外部目录和模板必须通过系统选择对话框配置"));
         return await worker.request<CommandResults["academic.setConfig"]>({
           type: "academic.setConfig",
           projectId: payload.projectId,
@@ -1341,12 +1352,12 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.chooseMount"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能为当前活动项目挂载外部目录");
+          throw new Error(m("只能为当前活动项目挂载外部目录"));
         if (projectKind !== "academic")
-          throw new Error("只有学术项目支持挂载只读外部目录");
+          throw new Error(m("只有学术项目支持挂载只读外部目录"));
         // 目录路径只来自系统对话框，渲染端不能自行传入宿主机路径
         const choice = await dialog.showOpenDialog({
-          title: "挂载只读外部目录",
+          title: t("挂载只读外部目录"),
           properties: ["openDirectory"],
         });
         const folder = choice.filePaths[0];
@@ -1371,7 +1382,7 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.removeMount"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能移除当前活动项目的挂载目录");
+          throw new Error(m("只能移除当前活动项目的挂载目录"));
         return await worker.request<CommandResults["academic.removeMount"]>({
           type: "academic.removeMount",
           projectId: payload.projectId,
@@ -1382,7 +1393,7 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.workspaceTree"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能查看当前活动项目的工作区文件");
+          throw new Error(m("只能查看当前活动项目的工作区文件"));
         return await worker.request<CommandResults["academic.workspaceTree"]>({
           type: "academic.workspaceTree",
           projectId: payload.projectId,
@@ -1397,7 +1408,7 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.workspaceSearch"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能检索当前活动项目的工作区内容");
+          throw new Error(m("只能检索当前活动项目的工作区内容"));
         return await worker.request<CommandResults["academic.workspaceSearch"]>(
           {
             type: "academic.workspaceSearch",
@@ -1416,7 +1427,7 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.workspaceRead"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能读取当前活动项目的工作区文件");
+          throw new Error(m("只能读取当前活动项目的工作区文件"));
         return await worker.request<CommandResults["academic.workspaceRead"]>({
           type: "academic.workspaceRead",
           projectId: payload.projectId,
@@ -1430,13 +1441,13 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.chooseTemplate"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能为当前活动项目绑定 Word 模板");
+          throw new Error(m("只能为当前活动项目绑定 Word 模板"));
         if (projectKind !== "academic")
-          throw new Error("只有学术项目支持 Word 模板导出");
+          throw new Error(m("只有学术项目支持 Word 模板导出"));
         const choice = await dialog.showOpenDialog({
-          title: "选择 Word 模板（.docx）",
+          title: t("选择 Word 模板（.docx）"),
           properties: ["openFile"],
-          filters: [{ name: "Word 文档（.docx）", extensions: ["docx"] }],
+          filters: [{ name: t("Word 文档（.docx）"), extensions: ["docx"] }],
         });
         const templatePath = choice.filePaths[0];
         if (choice.canceled || !templatePath)
@@ -1463,9 +1474,9 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.clearTemplate"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能清除当前活动项目的 Word 模板");
+          throw new Error(m("只能清除当前活动项目的 Word 模板"));
         if (projectKind !== "academic")
-          throw new Error("只有学术项目支持 Word 模板管理");
+          throw new Error(m("只有学术项目支持 Word 模板管理"));
         return await worker.request<CommandResults["academic.clearTemplate"]>({
           type: "academic.clearTemplate",
           projectId: payload.projectId,
@@ -1475,9 +1486,9 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.inspectTemplate"];
         if (!projectId || payload.projectId !== projectId)
-          throw new Error("只能检查当前活动项目的 Word 模板");
+          throw new Error(m("只能检查当前活动项目的 Word 模板"));
         if (projectKind !== "academic")
-          throw new Error("只有学术项目支持 Word 模板解析");
+          throw new Error(m("只有学术项目支持 Word 模板解析"));
         return await worker.request<CommandResults["academic.inspectTemplate"]>(
           {
             type: "academic.inspectTemplate",
@@ -1489,17 +1500,20 @@ function registerIpc(): void {
         const payload =
           request.payload as CommandPayloads["academic.exportTemplateDocx"];
         if (!projectId || payload.projectId !== projectId || !linkedFolder)
-          throw new Error("只能在当前活动项目中按模板导出 Word");
+          throw new Error(m("只能在当前活动项目中按模板导出 Word"));
         if (projectKind !== "academic")
-          throw new Error("只有学术项目支持按 Word 模板导出");
+          throw new Error(m("只有学术项目支持按 Word 模板导出"));
         const baseName =
           payload.scope === "chapter" && payload.chapterPath
             ? chapterPathLabel(path.basename(payload.chapterPath))
             : projectName;
         const choice = await dialog.showSaveDialog({
-          title: "保存按模板导出的 Word 文档",
-          defaultPath: path.join(linkedFolder, `${baseName}-成品.docx`),
-          filters: [{ name: "Word 文档", extensions: ["docx"] }],
+          title: t("保存按模板导出的 Word 文档"),
+          defaultPath: path.join(
+            linkedFolder,
+            t("{baseName}-成品.docx", { baseName }),
+          ),
+          filters: [{ name: t("Word 文档"), extensions: ["docx"] }],
         });
         if (choice.canceled || !choice.filePath)
           return {
@@ -1519,6 +1533,11 @@ function registerIpc(): void {
         const payload = request.payload as CommandPayloads["app.setTheme"];
         applyTheme(payload.preference, payload.resolved);
         return { applied: true } as CommandResults["app.setTheme"];
+      }
+      if (command === "app.setLocale") {
+        const payload = request.payload as CommandPayloads["app.setLocale"];
+        setLocale(payload.locale);
+        return { applied: true } as CommandResults["app.setLocale"];
       }
       if (command === "app.updateState")
         return updater.getState() as CommandResults["app.updateState"];
@@ -1658,7 +1677,7 @@ async function createWindow(): Promise<void> {
     show: false,
     ...(HIDDEN_WINDOW ? { x: -10_000, y: 0, skipTaskbar: true } : {}),
     backgroundColor: initial.background,
-    title: "文枢 · WordHub",
+    title: t("文枢 · WordHub"),
     titleBarStyle: "hidden",
     titleBarOverlay:
       process.platform === "darwin"
@@ -1752,6 +1771,8 @@ app
   .whenReady()
   .then(async () => {
     if (process.argv.includes("--wordhub-pi-spike")) return runUtilitySpike();
+    // 界面加载后会告诉主进程实际的语言，此前按系统语言
+    setLocale(resolveLocale("system", app.getLocale()));
     registerIpc();
     await createWindow();
   })

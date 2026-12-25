@@ -6,16 +6,23 @@ import {
 import { chapterBasenameWithoutExtension } from "@wordhub/novel";
 import { type ReactNode, useState } from "react";
 import { useWorkbench } from "../../state/store";
+import { chapterText, t, tm } from "../../../i18n";
+import { joinSentences } from "../../../i18n/format";
 
 export const GRAPH_KINDS = ["person", "event", "clue"] as const;
 
 export const kindLabels = (academic: boolean): Record<GraphKind, string> => ({
-  person: academic ? "概念" : "人物",
-  event: "事件",
-  clue: "伏笔",
+  person: academic ? t("概念") : t("人物"),
+  event: t("事件"),
+  clue: t("伏笔"),
 });
 
-export const chapterLabel = chapterBasenameWithoutExtension;
+export const chapterLabel = (chapter: string): string =>
+  chapterText(chapterBasenameWithoutExtension(chapter));
+
+/** 待确认的内容在名字后面注明。 */
+export const pendingLabel = (text: string, pending: boolean): string =>
+  pending ? t("{text}，待确认", { text }) : text;
 
 /** 回到工作台并打开这一章。 */
 export function JumpButton({
@@ -32,7 +39,11 @@ export function JumpButton({
     <button
       type="button"
       className="graph-jump"
-      aria-label={children ? undefined : `打开${chapterLabel(chapter)}`}
+      aria-label={
+        children
+          ? undefined
+          : t("打开{chapter}", { chapter: chapterLabel(chapter) })
+      }
       onClick={() => {
         void selectChapter(chapter);
         setPaperTab("paper");
@@ -44,6 +55,18 @@ export function JumpButton({
     </button>
   );
 }
+
+/** 关系先说清是谁与谁，再接陈述。 */
+export const factSentence = (fact: NovelFact): string =>
+  joinSentences([
+    fact.kind === "relation" &&
+      t("{subject}与{object}：{relation}。", {
+        subject: fact.subject,
+        object: fact.object,
+        relation: fact.relation,
+      }),
+    fact.statement,
+  ]);
 
 /** 一条事实：类别、章节、陈述与原文；待确认的可以当场决定。 */
 export function FactItem({
@@ -63,19 +86,10 @@ export function FactItem({
       data-fact={fact.id}
     >
       <div className="graph-fact-head">
-        <span>
-          {FACT_KIND_LABELS[fact.kind]}
-          {pending && "，待确认"}
-        </span>
+        <span>{pendingLabel(tm(FACT_KIND_LABELS[fact.kind]), pending)}</span>
         <JumpButton chapter={fact.chapter} />
       </div>
-      {!quoteOnly && (
-        <p>
-          {fact.kind === "relation" &&
-            `${fact.subject}与${fact.object}：${fact.relation}。`}
-          {fact.statement}
-        </p>
-      )}
+      {!quoteOnly && <p>{factSentence(fact)}</p>}
       <q>{fact.quote}</q>
       {pending && (
         <div className="graph-actions">
@@ -85,7 +99,7 @@ export function FactItem({
             onClick={() => void decide([fact.id], "confirm")}
             data-testid={`graph-confirm-${fact.id}`}
           >
-            确认
+            {t("确认")}
           </button>
           <button
             type="button"
@@ -93,7 +107,7 @@ export function FactItem({
             onClick={() => void decide([fact.id], "reject")}
             data-testid={`graph-reject-${fact.id}`}
           >
-            驳回
+            {t("驳回")}
           </button>
         </div>
       )}
@@ -142,7 +156,7 @@ export function AskButton({
         {action}
       </button>
       <button type="button" onClick={() => setAsking(false)}>
-        取消
+        {t("取消")}
       </button>
     </span>
   );

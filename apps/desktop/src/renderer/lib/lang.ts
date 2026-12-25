@@ -1,10 +1,10 @@
 const HAN = /\p{Script=Han}/gu;
 const LATIN = /\p{Script=Latin}/gu;
 
-/** 汉字不到一成时按英文排版；太短的内容（人名、编号）不判断，沿用界面语言。 */
-export function textLang(text: string): "en" | undefined {
+/** 段落按内容标语言：汉字占一成以上按中文，不到一成按英文；太短的（人名、编号）沿用界面语言。 */
+export function textLang(text: string): "zh-CN" | "en" | undefined {
   const latin = text.match(LATIN)?.length ?? 0;
-  if (latin < 20) return undefined;
   const han = text.match(HAN)?.length ?? 0;
-  return han < (han + latin) * 0.1 ? "en" : undefined;
+  if (han > 0 && han >= (han + latin) * 0.1) return "zh-CN";
+  return latin < 20 ? undefined : "en";
 }

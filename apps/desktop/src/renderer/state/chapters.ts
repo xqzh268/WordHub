@@ -8,6 +8,7 @@ import {
   parseChapterNumber,
 } from "@wordhub/novel";
 import type { PaperParagraph } from "./types";
+import { m } from "../../i18n";
 
 // 纸面与项目章节文件的对接逻辑：全部是不依赖 window 的纯函数，便于单测。
 
@@ -24,6 +25,9 @@ export type PaperDoc = {
   source?: string;
 };
 
+/** 文件名里没有章号时纸面上的称呼。 */
+export const UNNUMBERED = m("当前章节");
+
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
@@ -33,10 +37,10 @@ export function paperFromText(
   text: string,
   meta: { mtimeMs?: number; contentHash?: string } = {},
 ): PaperDoc {
-  const stem = chapterFileStem(filePath) || "当前章节";
+  const stem = chapterFileStem(filePath) || UNNUMBERED;
   const chapterToken = chapterNumberTokenInText(stem, "章回");
   const ordinal = chapterToken ?? chapterNumberFromName(filePath);
-  const no = ordinal === undefined ? "当前章节" : chapterOrdinal(ordinal);
+  const no = ordinal === undefined ? UNNUMBERED : chapterOrdinal(ordinal);
 
   const blocks = text
     .split(/\r?\n\s*\r?\n/u)
@@ -118,23 +122,4 @@ export function chapterFromPrompt(
   const wanted = parseChapterNumber(token);
   if (wanted === undefined) return undefined;
   return chapters.find((chapter) => chapter.number === wanted)?.path;
-}
-
-/** 纸面右上角的更新时间：今天显示 `HH:mm`，更早显示 `M月D日`。 */
-export function formatUpdated(
-  mtimeMs: number,
-  now: number = Date.now(),
-): string {
-  const date = new Date(mtimeMs);
-  const today = new Date(now);
-  const sameDay =
-    date.getFullYear() === today.getFullYear() &&
-    date.getMonth() === today.getMonth() &&
-    date.getDate() === today.getDate();
-  if (sameDay) {
-    const hh = String(date.getHours()).padStart(2, "0");
-    const mm = String(date.getMinutes()).padStart(2, "0");
-    return `${hh}:${mm} 更新`;
-  }
-  return `${date.getMonth() + 1}月${date.getDate()}日更新`;
 }

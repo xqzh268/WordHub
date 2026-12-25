@@ -13,6 +13,8 @@ import { forgetCover } from "./references/Cover";
 import { Reader, type Panel } from "./references/Reader";
 import { Shelf } from "./references/Shelf";
 import type { Book } from "./references/model";
+import { t, tm } from "../../i18n";
+import { joinClauses, joinList } from "../../i18n/format";
 
 type Chapter = CommandResults["reference.read"];
 type Hit = CommandResults["reference.search"]["hits"][number];
@@ -21,6 +23,9 @@ type Samples = CommandResults["reference.styleSamples"];
 type Message = { ok: boolean; text: string };
 
 /** 参考库：书架（封面网格/列表、筛选排序、标签与集合）+ 阅读器（批注、信息、选段操作）。 */
+const bookList = (books: ReadonlyArray<{ title: string }>): string =>
+  joinList(books.map(({ title }) => t("《{title}》", { title })));
+
 export function ReferencesView() {
   const openView = useWorkbench((s) => s.setView);
   const folder = useWorkbench((s) => s.project.folder);
@@ -177,7 +182,9 @@ export function ReferencesView() {
   const deleteCollection = async (collection: CollectionPayload) => {
     if (
       !window.confirm(
-        `删除集合“${collection.name}”？里面的书不会被删除，只是不再属于这个集合。`,
+        t("删除集合“{name}”？里面的书不会被删除，只是不再属于这个集合。", {
+          name: collection.name,
+        }),
       )
     )
       return;
@@ -190,7 +197,10 @@ export function ReferencesView() {
     if (!window.wordhub) return;
     if (
       !window.confirm(
-        `从参考库删除《${book.title}》？项目里的解析文本、批注和原件副本都会删除（你电脑上的原文件不受影响）。`,
+        t(
+          "从参考库删除《{title}》？项目里的解析文本、批注和原件副本都会删除（你电脑上的原文件不受影响）。",
+          { title: book.title },
+        ),
       )
     )
       return;
@@ -218,16 +228,31 @@ export function ReferencesView() {
       const similar = fresh.filter((item) => item.similar.length > 0);
       const parts = [
         fresh.length
-          ? `已导入 ${fresh.length} 份：${fresh.map((i) => `《${i.title}》`).join("、")}`
+          ? t("已导入 {n} 份：{titles}", {
+              n: fresh.length,
+              titles: bookList(fresh),
+            })
           : "",
-        dup.length ? `${dup.length} 份已经在库里（未重复导入）` : "",
-        ...similar.map(
-          (item) =>
-            `《${item.title}》与已有的${item.similar.map((s) => `《${s.title}》`).join("、")}书名和作者相同，可能是同一本书的另一个版本（见左侧“可能重复”）`,
+        dup.length
+          ? t("{n} 份已经在库里（未重复导入）", { n: dup.length })
+          : "",
+        ...similar.map((item) =>
+          t(
+            "《{title}》与已有的{others}书名和作者相同，可能是同一本书的另一个版本（见左侧“可能重复”）",
+            {
+              title: item.title,
+              others: bookList(item.similar),
+            },
+          ),
         ),
-        ...result.failed.map((item) => `${item.name} 导入失败：${item.error}`),
+        ...result.failed.map((item) =>
+          t("{name} 导入失败：{error}", {
+            name: item.name,
+            error: tm(item.error),
+          }),
+        ),
       ].filter(Boolean);
-      note(result.failed.length === 0, parts.join("；"));
+      note(result.failed.length === 0, joinClauses(parts));
     } catch (error) {
       fail(error);
     } finally {
@@ -274,8 +299,8 @@ export function ReferencesView() {
   const copy = async (quoted: string, source: string) => {
     await navigator.clipboard
       .writeText(`“${quoted}”——${source}`)
-      .then(() => note(true, "已复制引用"))
-      .catch(() => note(false, "复制失败"));
+      .then(() => note(true, t("已复制引用")))
+      .catch(() => note(false, t("复制失败")));
   };
   const addSample = async (range: { start: number; end: number }) => {
     if (!window.wordhub || !chapter) return;
@@ -285,7 +310,7 @@ export function ReferencesView() {
         chapterId: chapter.chapterId,
         ...range,
       });
-      note(true, `已加入文风示范（现有 ${result.count} 段）`);
+      note(true, t("已加入文风示范（现有 {n} 段）", { n: result.count }));
       await reload();
     } catch (error) {
       fail(error);
@@ -359,10 +384,10 @@ export function ReferencesView() {
       <div className="page selectable" data-testid="references">
         <div className="page-empty">
           <BookMarked size={26} strokeWidth={1.25} aria-hidden="true" />
-          <h1>参考库</h1>
-          <p>先链接写作文件夹，再将资料导入项目的参考库。</p>
+          <h1>{t("参考库")}</h1>
+          <p>{t("先链接写作文件夹，再将资料导入项目的参考库。")}</p>
           <button className="text-link" onClick={() => openView("workspace")}>
-            返回工作区 <span aria-hidden="true">→</span>
+            {t("返回工作区")} <span aria-hidden="true">→</span>
           </button>
         </div>
       </div>
@@ -374,7 +399,7 @@ export function ReferencesView() {
       role={message.ok ? "status" : "alert"}
       data-testid="ref-message"
     >
-      {message.text}
+      {tm(message.text)}
     </p>
   );
   const fullText = (
@@ -391,26 +416,29 @@ export function ReferencesView() {
           className="text-input"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="全文检索（在所有书的正文里找）"
-          aria-label="检索参考库"
+          placeholder={t("全文检索（在所有书的正文里找）")}
+          aria-label={t("检索参考库")}
           data-testid="ref-search"
         />
         {openBook && (
-          <label className="check-inline" title="取消勾选则只在当前这本里找">
+          <label
+            className="check-inline"
+            title={t("取消勾选则只在当前这本里找")}
+          >
             <input
               type="checkbox"
               checked={searchAll}
               onChange={(event) => setSearchAll(event.target.checked)}
-              aria-label="在全部资料中检索"
+              aria-label={t("在全部资料中检索")}
             />
-            全部
+            {t("全部")}
           </label>
         )}
         {hits && (
           <button
             type="button"
             className="icon-btn sm"
-            aria-label="关闭检索结果"
+            aria-label={t("关闭检索结果")}
             onClick={() => setHits(null)}
           >
             <X size={14} strokeWidth={1.5} />
@@ -418,22 +446,29 @@ export function ReferencesView() {
         )}
       </form>
       {hits && (
-        <ul className="refs-hits" data-testid="ref-hits" aria-label="检索结果">
-          {hits.length === 0 && <li className="empty">没有找到。</li>}
+        <ul
+          className="refs-hits"
+          data-testid="ref-hits"
+          aria-label={t("检索结果")}
+        >
+          {hits.length === 0 && <li className="empty">{t("没有找到。")}</li>}
           {hits.map((hit, index) => (
             <li
               key={`${hit.referenceId}-${hit.chapterId}-${hit.offset}-${index}`}
             >
               <button type="button" onClick={() => openHit(hit)}>
                 <small>
-                  《{hit.referenceTitle}》{hit.chapterTitle}
+                  {t("《{title}》{chapter}", {
+                    title: hit.referenceTitle,
+                    chapter: hit.chapterTitle,
+                  })}
                 </small>
                 <span>{hit.snippet}</span>
               </button>
             </li>
           ))}
           {hits.length >= 100 && (
-            <li className="empty">只显示前 100 条，请换更具体的词。</li>
+            <li className="empty">{t("只显示前 100 条，请换更具体的词。")}</li>
           )}
         </ul>
       )}
@@ -448,16 +483,21 @@ export function ReferencesView() {
         aria-expanded={showSamples}
         data-testid="ref-samples-toggle"
       >
-        文风示范 {samples?.samples.length ?? 0}/{samples?.limits.count ?? 5}
+        {t("文风示范 {n}/{max}", {
+          n: samples?.samples.length ?? 0,
+          max: samples?.limits.count ?? 5,
+        })}
       </button>
       {showSamples && (
         <div className="refs-samples" data-testid="ref-samples">
           <p className="refs-note">
-            作者认可的片段。写手、编辑、纲领写作时会参考它的笔法与节奏，但不得照抄情节与原句。
+            {t(
+              "作者认可的片段。写手、编辑、纲领写作时会参考它的笔法与节奏，但不得照抄情节与原句。",
+            )}
           </p>
           {samples?.samples.length === 0 && (
             <p className="empty">
-              还没有。在阅读区选中一段文字，点“作为文风示范”。
+              {t("还没有。在阅读区选中一段文字，点“作为文风示范”。")}
             </p>
           )}
           {samples?.samples.map((sample, index) => (
@@ -467,7 +507,7 @@ export function ReferencesView() {
                 <button
                   type="button"
                   className="icon-btn sm"
-                  aria-label={`移除第 ${index + 1} 段示范`}
+                  aria-label={t("移除第 {n} 段示范", { n: index + 1 })}
                   onClick={() => void removeSample(index)}
                 >
                   <X size={13} strokeWidth={1.5} />
