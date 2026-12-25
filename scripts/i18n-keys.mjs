@@ -1,4 +1,5 @@
 // 导出需要翻译的中文：node scripts/i18n-keys.mjs [输出文件]，不写文件名就打印。
+// 一词两义的键带说明（“目录‹章节›”），说明只给译者看，中文界面不显示。
 // ui 是界面与主进程的键；messages 是后台会显示给作者的文字，变量按出现顺序写成 {0}{1}…。
 import fs from "node:fs";
 import path from "node:path";
@@ -197,6 +198,7 @@ const SHOWN = {
   "runtime/src/agents/registry.ts": ["set()"],
   "runtime/src/budget/hard-limit.ts": ["message", "failure()"],
   "runtime/src/context/builder.ts": ["detail", "action"],
+  "runtime/src/context/project.ts": ["sourcePath"],
   "runtime/src/coordinator/length.ts": ["UNFINISHED", "ensure"],
   "runtime/src/coordinator/product.ts": ["reason", "label"],
   "runtime/src/coordinator/quality.ts": ["reason", "failureOf", "finished()"],
@@ -229,7 +231,7 @@ const SHOWN = {
     "appendIntake()",
   ],
   "runtime/src/projects/service.ts": ["title", "name"],
-  "runtime/src/references/parse/index.ts": ["hint"],
+  "runtime/src/references/parse/index.ts": ["hint", "shown"],
   "runtime/src/references/shelf.ts": ["assign()"],
   "runtime/src/runs/dispatcher.ts": ["assertId()", "assertIdList()"],
   "runtime/src/runs/executor.ts": ["message"],

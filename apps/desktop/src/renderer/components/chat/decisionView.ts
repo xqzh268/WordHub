@@ -1,12 +1,17 @@
 import {
-  DECISION_KIND_LABELS,
   DECISION_KINDS,
   DECISION_TEXT_MAX_CHARS,
+  type DecisionKind,
   type ProjectDecision,
   type SummaryEntry,
 } from "@wordhub/contracts";
 import { routeMessage } from "../../lib/agents";
-import { t } from "../../../i18n";
+import { m, t } from "../../../i18n";
+
+const GROUP_TITLES: Record<DecisionKind, string> = {
+  constraint: m("约定‹分组›"),
+  decision: m("决定‹分组›"),
+};
 
 /** 有效的按“约定 / 决定”分组，空组不列出；已撤回的归入 retired。 */
 export function groupDecisions(decisions: readonly ProjectDecision[]) {
@@ -14,7 +19,7 @@ export function groupDecisions(decisions: readonly ProjectDecision[]) {
   return {
     groups: DECISION_KINDS.map((kind) => ({
       kind,
-      title: DECISION_KIND_LABELS[kind],
+      title: t(GROUP_TITLES[kind]),
       decisions: active.filter((item) => item.kind === kind),
     })).filter((group) => group.decisions.length > 0),
     retired: decisions.filter((item) => item.status !== "active"),

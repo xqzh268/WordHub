@@ -68,20 +68,13 @@ export function formatUpdated(
   });
 }
 
-const HAN = /[\u3400-\u9fff]/gu;
-const WORD =
-  /\p{Script=Latin}[\p{Script=Latin}\p{M}\d]*(?:['’-][\p{Script=Latin}\p{M}\d]+)*/gu;
-
-/** 界面上显示的字数：汉字数加英文单词数。后台核对篇幅另有口径，与此无关。 */
-export const countWords = (text: string): number =>
-  (text.match(HAN)?.length ?? 0) + (text.match(WORD)?.length ?? 0);
-
 export const formatWords = (count: number): string =>
   t("{n} 字", { n: formatNumber(count) });
 
 /** 推演一类的大额 token 数，约到万（英文到 K、M）。 */
 export function formatTokens(count: number): string {
-  if (count < 10_000) return String(count);
+  if (count < 10_000)
+    return getLocale() === "zh" ? String(count) : formatNumber(count);
   return getLocale() === "zh"
     ? `${(count / 10_000).toFixed(1)} 万`
     : new Intl.NumberFormat("en-US", {

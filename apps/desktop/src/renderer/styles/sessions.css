@@ -35,6 +35,9 @@
 
 /* ── 会话与角色 ─────────────────────────────────────── */
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 26px 4px 6px 10px; min-height: 26px; font: var(--type-caption); color: var(--ink-3); }
+/* 英文提示较长，靠右对齐，否则会撑出横向滚动条 */
+html[lang="en"] .section-head .tip-below::after { left: auto; right: 0; transform: translate(0, -4px); }
+html[lang="en"] .section-head .tip-below:hover::after { transform: translate(0, 0); }
 
 .session-list, .agent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .session-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: var(--r-sm); text-align: left; color: var(--ink-2); transition: background-color var(--dur-fast) var(--ease-out); }
@@ -67,9 +70,12 @@
 
 /* ── 新建、编辑 Agent ───────────────────────────────── */
 .agent-form { position: relative; width: min(580px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; scroll-padding-bottom: 76px; padding: 24px 24px 0; display: grid; grid-auto-rows: max-content; gap: 12px; border-radius: var(--r-md); background: var(--paper); box-shadow: var(--shadow-popover); }
+html[lang="en"] .agent-form { width: min(620px, 100%); }
 .agent-form h2 { margin-bottom: 4px; }
 .agent-form > label, .agent-form-model-row, .agent-form .avatar-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 12px; }
 .agent-form-model-row { grid-template-columns: 84px minmax(0, 1fr) 130px; }
+html[lang="en"] .agent-form > label, html[lang="en"] .agent-form .avatar-row { grid-template-columns: 96px minmax(0, 1fr); }
+html[lang="en"] .agent-form-model-row { grid-template-columns: 96px minmax(0, 1fr) 156px; }
 .agent-form > label.top { align-items: start; }
 .agent-form > label.top > span { padding-top: 7px; }
 .agent-form :is(label, .agent-form-model-row, .avatar-row) > span:first-child, .agent-form legend { font: var(--type-label); color: var(--ink-2); }

@@ -116,6 +116,7 @@
 .graph-links li { display: flex; align-items: center; gap: 8px; margin: 0 -8px; padding-right: 8px; border-radius: var(--r-sm); }
 .graph-links li:hover { background: var(--soft); }
 .graph-links li.pending .graph-jump::before { content: "待确认 · "; }
+html[lang="en"] .graph-links li.pending .graph-jump::before { content: "pending · "; }
 .graph-link { flex: 1; min-width: 0; padding: 5px 0 5px 8px; text-align: left; color: var(--ink-3); overflow-wrap: anywhere; }
 .graph-link strong { margin-right: 6px; color: var(--ink-1); }
 .graph-jump { flex: none; font: var(--type-caption); color: var(--ink-3); }

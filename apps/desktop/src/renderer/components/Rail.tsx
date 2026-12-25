@@ -10,9 +10,9 @@ import type { View } from "../state/types";
 import { m, t } from "../../i18n";
 
 const TOP: { view: View; label: string; Icon: LucideIcon }[] = [
-  { view: "workspace", label: m("工作区"), Icon: PenLine },
+  { view: "workspace", label: m("工作区‹导航›"), Icon: PenLine },
   { view: "references", label: m("参考库"), Icon: LibraryBig },
-  { view: "graph", label: m("关系图谱"), Icon: Waypoints },
+  { view: "graph", label: m("关系图谱‹导航›"), Icon: Waypoints },
 ];
 
 export function Rail() {
@@ -49,7 +49,7 @@ export function Rail() {
 
   const topItems = TOP.map((entry) =>
     academic && entry.view === "graph"
-      ? { ...entry, label: m("概念图谱") }
+      ? { ...entry, label: m("概念图谱‹导航›") }
       : entry,
   );
 

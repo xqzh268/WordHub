@@ -58,7 +58,9 @@ export function chapterLengthNotice(payload: {
       };
     case "met":
       return {
-        text: `${chapter}共 ${words} 字，达到约定（${goal}）${count(payload.from) ? `，由 ${shown(payload.from)} 字补写而来` : ""}`,
+        text: count(payload.from)
+          ? `${chapter}共 ${words} 字，达到约定（${goal}），由 ${shown(payload.from)} 字补写而来`
+          : `${chapter}共 ${words} 字，达到约定（${goal}）`,
       };
     case "over":
       return {
@@ -66,12 +68,12 @@ export function chapterLengthNotice(payload: {
         tone: "warn",
       };
     default: {
-      const reason =
-        typeof payload.reason === "string" && payload.reason
-          ? `（${payload.reason}）`
-          : "";
+      const least = min && !max ? ` ${shown(min)} 字` : goal;
       return {
-        text: `${chapter}共 ${words} 字，仍少于约定的${min && !max ? ` ${shown(min)} 字` : goal}${reason}`,
+        text:
+          typeof payload.reason === "string" && payload.reason
+            ? `${chapter}共 ${words} 字，仍少于约定的${least}（${payload.reason}）`
+            : `${chapter}共 ${words} 字，仍少于约定的${least}`,
         tone: "warn",
       };
     }

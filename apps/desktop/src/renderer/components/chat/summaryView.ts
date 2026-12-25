@@ -8,9 +8,9 @@ import { m, t } from "../../../i18n";
 import { formatDateTime } from "../../../i18n/format";
 
 const KINDS: { kind: SummaryEntryKind; title: string }[] = [
-  { kind: "constraint", title: m("约定") },
-  { kind: "decision", title: m("决定") },
-  { kind: "open", title: m("待办") },
+  { kind: "constraint", title: m("约定‹分组›") },
+  { kind: "decision", title: m("决定‹分组›") },
+  { kind: "open", title: m("待办‹分组›") },
 ];
 
 /** 有效条目按“约定 / 决定 / 待办”分组，空组不列出；其余状态归入 inactive。 */
@@ -19,7 +19,7 @@ export function groupEntries(entries: readonly SummaryEntry[]) {
   return {
     groups: KINDS.map(({ kind, title }) => ({
       kind,
-      title,
+      title: t(title),
       entries: active.filter((entry) => entry.kind === kind),
     })).filter((group) => group.entries.length > 0),
     inactive: entries.filter((entry) => entry.status !== "active"),

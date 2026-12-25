@@ -17,6 +17,15 @@ export const kindLabels = (academic: boolean): Record<GraphKind, string> => ({
   clue: t("伏笔"),
 });
 
+/** 图例与分组标题，英文用复数。 */
+export const kindGroupLabels = (
+  academic: boolean,
+): Record<GraphKind, string> => ({
+  person: academic ? t("概念‹分组›") : t("人物‹分组›"),
+  event: t("事件‹分组›"),
+  clue: t("伏笔‹分组›"),
+});
+
 export const chapterLabel = (chapter: string): string =>
   chapterText(chapterBasenameWithoutExtension(chapter));
 

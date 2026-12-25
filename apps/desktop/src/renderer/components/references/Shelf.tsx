@@ -186,7 +186,7 @@ export function Shelf(props: ShelfProps) {
           current={filter}
           onSelect={setFilter}
           target={{ kind: "favorite" }}
-          label={t("收藏")}
+          label={t("收藏‹分类›")}
           total={count((b) => b.favorite)}
           testId="nav-favorite"
         />

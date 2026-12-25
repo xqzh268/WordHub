@@ -614,7 +614,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                             </span>
                             <small>
                               {entry.kind === "directory"
-                                ? t("目录")
+                                ? t("目录‹文件夹›")
                                 : entry.size !== undefined
                                   ? `${Math.max(1, Math.ceil(entry.size / 1024))} KB`
                                   : ""}

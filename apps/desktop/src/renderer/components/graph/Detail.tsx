@@ -15,7 +15,7 @@ import {
   FactItem,
   GRAPH_KINDS,
   JumpButton,
-  kindLabels,
+  kindGroupLabels,
   pendingLabel,
 } from "./shared";
 import { chapterText, m, t } from "../../../i18n";
@@ -51,7 +51,7 @@ export function NodeDetail({
   onPick(id: string): void;
 }) {
   const decide = useWorkbench((s) => s.decideFacts);
-  const labels = kindLabels(academic);
+  const labels = kindGroupLabels(academic);
   const person = node.kind === "person";
   const links = useMemo(() => {
     const byId = new Map(graph.nodes.map((item) => [item.id, item]));

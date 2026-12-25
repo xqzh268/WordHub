@@ -220,7 +220,7 @@ export function Simulation({
   const total = state.rounds * state.participants.length;
   return (
     <div className="sim" data-testid="sim-panel">
-      <h2>{t("推演")}</h2>
+      <h2>{t("推演‹标题›")}</h2>
       <p className="graph-note">
         {rich(
           "从{chapter}结束时的局面出发，让几个人物各自按已知信息逐轮行动，最后给出推演报告。<1>这是推演，不是预言</1>：结果存为非正史，不会改动章节、设定或事实。",

@@ -21,6 +21,8 @@
 
 当前可以链接中文路径的写作文件夹、创建会话、调用角色Agent、运行写手→编辑或评审流程、处理升级裁决，以及查看工具、用量和上下文来源。事件日志、运行快照和正文修订持久化到本地，支持已覆盖场景下的审批恢复和冲突保留。
 
+界面有中文与英文，在「设置 → 外观 → 界面语言」切换，默认跟随系统，立即生效；只影响界面，不影响用什么语言写作。
+
 详细实现范围和验收缺口见[M4进展](docs/m4-progress.md)，多服务商验收见[providers-acceptance](docs/providers-acceptance.md)。全量自动化通过不等于小说创作质量、跨章一致性或M4完整产品验收通过。
 
 ## 本地启动
@@ -125,6 +127,7 @@ npm run test:export:e2e
 npm run test:agent:e2e
 npm run test:references:e2e
 npm run test:graph:e2e
+npm run test:i18n:e2e
 ```
 
 2026-10-13重新验证的结果见[M4验证记录](docs/m4-progress.md#验证记录)。桌面相关脚本依赖已构建的`out/`。

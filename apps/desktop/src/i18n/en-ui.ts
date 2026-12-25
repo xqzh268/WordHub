@@ -186,19 +186,18 @@ export const EN_UI: EnglishTable = {
     "A writing task is running. Wait for it to finish or stop it, then restart to install the update.",
   工作区代码仓与只读挂载配置:
     "Workspace code repository and read-only folder settings",
-  "方式 C · 代码仓与只读外部目录":
-    "Option C · Code repository and read-only external folders",
+  "方式 C · 代码仓与只读外部目录": "Code repository and read-only folders",
   "代码仓与挂载目录仅支持只读检索引用；所有写作修订仅落在受控文稿目录。":
     "Agents can only search and cite the code repository and added folders. All writing changes stay in the manuscript folder.",
   收起工作区与挂载面板: "Close the workspace and folders panel",
   收起: "Close",
   "受控文稿目录（仅此处可写）": "Manuscript folder (the only writable folder)",
-  "例如 manuscript 或 thesis/drafts": "e.g., manuscript or thesis/drafts",
+  "例如 manuscript 或 thesis/drafts": "e.g. manuscript or thesis/drafts",
   "保存中…": "Saving…",
   保存: "Save",
-  "外部只读挂载目录（{n}）": "Read-only external folders ({n})",
+  "外部只读挂载目录（{n}）": "Read-only folders ({n})",
   "挂载中…": "Adding…",
-  挂载只读目录: "Add read-only folder",
+  挂载只读目录: "Add folder",
   "尚未挂载外部目录。可直接打开代码仓作为当前项目，或在此挂载外部代码/实验数据目录。":
     "No external folders yet. Open a code repository directly as the current project, or add external code or experiment data folders here.",
   只读: "Read-only",
@@ -206,7 +205,7 @@ export const EN_UI: EnglishTable = {
   移除: "Remove",
   "Word 模板（.docx）": "Word template (.docx)",
   "解析中…": "Reading…",
-  "选择 Word 模板": "Choose Word template",
+  "选择 Word 模板": "Choose file",
   "未绑定 Word 模板。绑定学校/期刊 .docx 模板后，导出时保留封面、页眉页脚、页边距、标题样式与目录域，并导出为新文件。":
     "No Word template set. With a .docx template from your school or journal, exports keep its cover, headers and footers, margins, heading styles, and table of contents field, and are saved as a new file.",
   不改动原件: "Original unchanged",
@@ -223,7 +222,7 @@ export const EN_UI: EnglishTable = {
   选择浏览根目录: "Choose a root folder to browse",
   "当前项目仓（project）": "Current project (project)",
   "{label}（mount:{id}）": "{label} (mount:{id})",
-  "搜索代码或实验数据关键词…": "Search code or experiment data…",
+  "搜索代码或实验数据关键词…": "Search files…",
   搜索: "Search",
   "搜索“{query}”命中 {n} 条": [
     "{n} result for “{query}”",
@@ -235,7 +234,6 @@ export const EN_UI: EnglishTable = {
   "正在读取目录…": "Loading folder…",
   "该目录下没有可显示的代码或资料文件。":
     "This folder has no code or reference files to show.",
-  目录: "Directory",
   "正在加载文件内容…": "Loading file…",
   "点击左侧文件或搜索结果，只读查看源码或实验数据内容（带行号）。":
     "Click a file on the left or a search result to view source code or experiment data here, read-only and with line numbers.",
@@ -294,10 +292,10 @@ export const EN_UI: EnglishTable = {
   "新建 Agent": "New agent",
   "读取中…": "Loading…",
   显示名: "Display name",
-  "如：校对（也用于 @校对）": "e.g., Proofreader (also used for @Proofreader)",
+  "如：校对（也用于 @校对）": "e.g. Proofreader (also used for @Proofreader)",
   标识: "ID",
   "小写英文、数字、连字符": "Lowercase letters, numbers, and hyphens",
-  一句话描述: "Short description",
+  一句话描述: "Description",
   它负责什么: "What it's responsible for",
   描述: "Description",
   系统提示词: "System prompt",
@@ -305,7 +303,7 @@ export const EN_UI: EnglishTable = {
     "Tell it who it is, what to do, how to do it, and what not to do. For example: You are a proofreader. Check only spelling and punctuation, and don't change the plot…",
   模型: "Model",
   思考强度: "Reasoning effort",
-  "思考 {level}": "Reasoning: {level}",
+  "思考 {level}": "Effort: {level}",
   可以读取: "Can read",
   读取范围: "Read scope",
   "读取范围：{label}": "Read scope: {label}",
@@ -398,8 +396,8 @@ export const EN_UI: EnglishTable = {
   "（未提取到文字）": "(No text found)",
   "此文件暂不支持内嵌预览。": "This file can't be previewed here yet.",
   "正在加载预览…": "Loading preview…",
-  本轮指令: "This turn's message",
-  本会话问答: "Session messages",
+  本轮指令: "Your message",
+  本会话问答: "Conversation",
   会话摘要: "Session summary",
   项目决定: "Project decisions",
   项目说明: "Project brief",
@@ -501,10 +499,7 @@ export const EN_UI: EnglishTable = {
   不再带给后面的角色: "Stop passing this on to later agents",
   作废: "Discard",
   重新带给后面的角色: "Pass this on to later agents again",
-  约定: "Rule",
-  决定: "Decision",
-  待办: "Open item",
-  "已整理 {n} 轮": ["{n} turn summarized", "{n} turns summarized"],
+  "已整理 {n} 轮": ["{n} turn", "{n} turns"],
   "{n} 条": ["{n} entry", "{n} entries"],
   已替换: "Replaced",
   "已替换为：{text}": "Replaced with: {text}",
@@ -565,7 +560,7 @@ export const EN_UI: EnglishTable = {
   "{name} 使用的模型与思考强度：{model}":
     "Model and reasoning effort for {name}: {model}",
   "{name} 使用的模型与思考强度": "Model and reasoning effort for {name}",
-  "{name} · {model} · 思考 {level}": "{name} · {model} · Reasoning: {level}",
+  "{name} · {model} · 思考 {level}": "{name} · {model} · {level}",
   停止: "Stop",
   发送: "Send",
   "Word（.docx）": "Word (.docx)",
@@ -647,7 +642,7 @@ export const EN_UI: EnglishTable = {
   出处: "Sources",
   "{before}，后来是{after}": "{before}, later {after}",
   概要: "Overview",
-  认知: "What they know",
+  认知: "Knowledge",
   采访: "Interview",
   概念图谱: "Concept graph",
   关系图谱: "Relationship graph",
@@ -684,8 +679,8 @@ export const EN_UI: EnglishTable = {
   "以截至{chapter}时的<1>{name}</1>的身份回答。只依据已确认的事实，不知道的事会说不知道。":
     "Answers as <1>{name}</1>, as of {chapter}. Answers rely only on confirmed facts. If the character doesn't know something, they'll say so.",
   采访模式: "Interview mode",
-  "采访（人物口吻）": "Interview (in character)",
-  "作者（分析动机）": "Author (motives)",
+  "采访（人物口吻）": "In character",
+  "作者（分析动机）": "Motive analysis",
   "试着问问：你当时为什么这么做？你怎么看待某某？接下来你打算怎么办？":
     "Try asking: Why did you do that? What do you think of someone? What will you do next?",
   "{name}正在想……": "{name} is thinking…",
@@ -802,10 +797,9 @@ export const EN_UI: EnglishTable = {
   "项目未信任，已拒绝编译": "Compile blocked: this project isn't trusted",
   准备草稿: "Preparing draft",
   正在编译: "Compiling",
-  "此项目来自外部，尚未信任":
-    "This project came from elsewhere and isn't trusted yet",
+  "此项目来自外部，尚未信任": "This project isn't trusted yet",
   "LaTeX 编译可读写项目外的文件：不可信的 .tex 可能读取你的私密文件并写进 PDF，或在任意位置写文件。只有确认来源可靠才选择信任。":
-    "LaTeX can read and write files outside the project when compiling. An untrusted .tex file could copy your private files into the PDF or write files anywhere. Trust this project only if you're sure of its source.",
+    "When compiling, LaTeX can read and write files outside the project. An untrusted .tex file could put your private files in the PDF or write files anywhere. Trust it only if you're sure of its source.",
   信任此项目: "Trust this project",
   "完整编译 {file}": "Compile all of {file}",
   编译: "Compile",
@@ -960,7 +954,7 @@ export const EN_UI: EnglishTable = {
   支持思考: "Supports reasoning",
   "该服务商尚未配置 API 密钥，运行时会失败":
     "This provider has no API key, so runs will fail",
-  未配密钥: "No API key",
+  未配密钥: "No key",
   "搜索服务商、模型名称或 ID…": "Search providers, model names, or IDs…",
   搜索可选模型: "Search available models",
   仅已配密钥: "With API key only",
@@ -1036,7 +1030,7 @@ export const EN_UI: EnglishTable = {
   "章节定稿时，史官会把人物状态、新名词与伏笔整理成待确认的候选事实，由你确认或驳回。":
     "When you finalize a chapter, the Chronicler collects character states, new names, and foreshadowing as pending facts for you to confirm or dismiss.",
   只看待确认: "Pending only",
-  "确认全部待确认（{n}）": "Confirm all pending ({n})",
+  "确认全部待确认（{n}）": "Confirm all ({n})",
   "只有“已确认”的事实会作为评审的硬校验依据。":
     "Reviews treat only confirmed facts as hard requirements.",
   确认本章全部: "Confirm whole chapter",
@@ -1162,10 +1156,10 @@ export const EN_UI: EnglishTable = {
   "未检测到，将按 128K 处理，可手动填写":
     "Not detected. 128K will be used unless you enter a value.",
   上下文长度: "Context length",
-  "如 200K、1M；留空自动": "e.g. 200K or 1M; blank for auto",
+  "如 200K、1M；留空自动": "200K, 1M (optional)",
   "检测{field}": "Detect: {field}",
   检测: "Detect",
-  "OpenAI 兼容（Chat Completions）": "OpenAI-compatible (Chat Completions)",
+  "OpenAI 兼容（Chat Completions）": "OpenAI (Chat Completions)",
   可用: "Available",
   不支持: "Not supported",
   请求失败: "Request failed",
@@ -1173,8 +1167,7 @@ export const EN_UI: EnglishTable = {
   "可修改名称、协议、Base URL 与模型清单，已保存的密钥保持不变。":
     "You can change the name, protocol, base URL, and models. The saved API key stays the same.",
   取消编辑: "Cancel editing",
-  "小写字母/数字/连字符，如 my-gateway":
-    "Lowercase letters, numbers, hyphens, e.g. my-gateway",
+  "小写字母/数字/连字符，如 my-gateway": "Lowercase, e.g. my-gateway",
   显示名称: "Display name",
   "如：我的聚合网关": "e.g. My gateway",
   "Provider 名称": "Provider name",
@@ -1251,8 +1244,7 @@ export const EN_UI: EnglishTable = {
   删除已保存的密钥: "Delete saved key",
   "输入新密钥以替换（不会回显）":
     "Enter a new key to replace it (the old one isn't shown)",
-  "输入密钥，由系统安全存储加密保存":
-    "Enter an API key; secure storage encrypts it",
+  "输入密钥，由系统安全存储加密保存": "Enter an API key (stored encrypted)",
   隐藏密钥: "Hide API key",
   显示密钥: "Show API key",
   "测试中…": "Testing…",
@@ -1381,7 +1373,7 @@ export const EN_UI: EnglishTable = {
   "没有符合当前条件的模型。": "No models match these filters.",
   "环境变量 {source}": "Environment variable {source}",
   服务商列表: "Provider list",
-  已配置服务商: "Your providers",
+  已配置服务商: "Providers",
   "{visible}/{n} 模型": "{visible}/{n} models",
   "{n} 模型": ["{n} model", "{n} models"],
   自定义: "Custom",
@@ -1391,7 +1383,7 @@ export const EN_UI: EnglishTable = {
     "The API returned an empty model list. Enter a model ID yourself.",
   "API key（留空则沿用已保存的密钥）": "API key (blank to use the saved key)",
   "API key（可选；用于拉取模型，保存时一并加密存储）":
-    "API key (optional; used to fetch models, encrypted when you save)",
+    "API key (optional, stored encrypted)",
   "自定义服务商API key": "Custom provider API key",
   "筛选 {n} 个模型": ["Filter {n} model", "Filter {n} models"],
   筛选接口模型: "Filter fetched models",
@@ -1407,7 +1399,6 @@ export const EN_UI: EnglishTable = {
   "（当前系统安全存储不可用，无法保存密钥。）":
     "(Secure storage isn't available on this system, so API keys can't be saved.)",
   "正在读取服务商配置…": "Loading provider settings…",
-  工作区: "Workspace",
   主导航: "Main navigation",
   设置: "Settings",
   书名: "Title",
@@ -1418,7 +1409,7 @@ export const EN_UI: EnglishTable = {
   收藏: "Favorite",
   标签: "Tags",
   "移除标签 {tag}": "Remove tag {tag}",
-  输入后按回车添加: "Type a tag and press Enter",
+  输入后按回车添加: "Add a tag",
   添加标签: "Add tag",
   所在集合: "Collections",
   "还没有集合，可在书架左侧新建。":
@@ -1426,8 +1417,8 @@ export const EN_UI: EnglishTable = {
   "集合：{name}": "Collection: {name}",
   备注: "Remarks",
   "原件：{name} · 导入于 {date} · {n} 字": [
-    "Original file: {name} · Imported {date} · {n} word",
-    "Original file: {name} · Imported {date} · {n} words",
+    "Original file: {name} · Imported {date} · {n} character",
+    "Original file: {name} · Imported {date} · {n} characters",
   ],
   "《{title}》封面": "Cover of “{title}”",
   最近导入: "Recently imported",
@@ -1450,11 +1441,11 @@ export const EN_UI: EnglishTable = {
   "批注 {n}": "Notes {n}",
   信息: "Info",
   选段操作: "Selection actions",
-  "已选 {n} 字": ["{n} word selected", "{n} words selected"],
+  "已选 {n} 字": ["{n} character", "{n} characters"],
   高亮颜色: "Highlight color",
   "高亮（{color}）": "Highlight ({color})",
   "批注…": "Note…",
-  作为文风示范: "Use as style sample",
+  作为文风示范: "Save as sample",
   复制引用: "Copy quote",
   "写下你的批注（会同时高亮这段）":
     "Write a note (this also highlights the passage)",
@@ -1490,7 +1481,7 @@ export const EN_UI: EnglishTable = {
     "References are stored in your local project. When you ask an agent about them, the text you select is sent to the model provider you set up.",
   导入第一份参考资料: "Import your first reference",
   "支持 TXT、Markdown、EPUB、DOCX 和带文字层的 PDF。":
-    "Supports TXT, Markdown, EPUB, DOCX, and PDFs with a text layer.",
+    "TXT, Markdown, EPUB, DOCX, or PDF with a text layer.",
   "没有符合条件的资料。": "No references match.",
   "打开《{title}》": "Open “{title}”",
   "{format} · {n} 章 · {status}": [
@@ -1523,7 +1514,7 @@ export const EN_UI: EnglishTable = {
   复制失败: "Couldn't copy",
   "已加入文风示范（现有 {n} 段）": "Added to style samples ({n} in total)",
   "先链接写作文件夹，再将资料导入项目的参考库。":
-    "Link a writing folder first, then import references into the project's library.",
+    "Link a writing folder first, then import references.",
   返回工作区: "Back to workspace",
   "全文检索（在所有书的正文里找）": "Search the full text of all books",
   检索参考库: "Search library",
@@ -1539,7 +1530,7 @@ export const EN_UI: EnglishTable = {
   "作者认可的片段。写手、编辑、纲领写作时会参考它的笔法与节奏，但不得照抄情节与原句。":
     "Passages you like. The Writer, Editor, and Planner follow their style and rhythm when writing, but may not copy their plot or sentences.",
   "还没有。在阅读区选中一段文字，点“作为文风示范”。":
-    "None yet. Select a passage while reading and choose “Use as style sample”.",
+    "None yet. Select a passage while reading, then click “Save as sample”.",
   "移除第 {n} 段示范": "Remove style sample {n}",
   项目与会话: "Projects and sessions",
   会话: "Sessions",
@@ -1566,9 +1557,9 @@ export const EN_UI: EnglishTable = {
   "先链接写作文件夹：自建 Agent 保存在项目里":
     "Link a writing folder first. Custom agents are saved in the project.",
   重启后台: "Restart background process",
-  服务商与模型: "Providers & models",
-  写作与引擎: "Writing & engine",
-  外观与关于: "Appearance & about",
+  服务商与模型: "Models & keys",
+  写作与引擎: "Writing",
+  外观与关于: "Appearance",
   宣纸: "Paper",
   墨: "Ink",
   跟随系统: "System",
@@ -1578,7 +1569,7 @@ export const EN_UI: EnglishTable = {
   设置分区: "Settings sections",
   外观: "Appearance",
   主题: "Theme",
-  "宣纸适合白天，墨适合夜里。": "Paper suits the day, Ink the night.",
+  "宣纸适合白天，墨适合夜里。": "Paper for daytime, Ink for night.",
   界面语言: "Interface language",
   "只影响界面，写作用什么语言由你决定。":
     "This only changes the interface. You can write in any language.",
@@ -1598,24 +1589,18 @@ export const EN_UI: EnglishTable = {
   切换为宣纸: "Switch to Paper",
   切换为墨色: "Switch to Ink",
   切换明暗主题: "Switch between light and dark",
-  "问询需求，规划大纲与人物":
-    "Asks what you want, then plans the outline and characters",
+  "问询需求，规划大纲与人物": "Plans the outline and characters",
   按章撰写正文: "Writes the manuscript chapter by chapter",
   "语言、格式与字数校验": "Checks language, formatting, and word count",
-  "核验设定，纠正偏离大纲":
-    "Checks against the story bible and corrects drift from the outline",
+  "核验设定，纠正偏离大纲": "Checks against the story bible and outline",
   "抽取人物、事实与关系": "Extracts characters, facts, and relationships",
-  "拆解写作任务，规划论文大纲与结构":
-    "Breaks down the writing tasks and plans the paper's outline and structure",
-  "梳理文献、代码仓与实验证据":
-    "Organizes literature, code repositories, and experimental evidence",
-  按章撰写规范学术正文: "Writes formal academic text chapter by chapter",
-  "润色学术表达、格式与术语":
-    "Polishes academic wording, formatting, and terminology",
-  "核查证据来源、引用与论证逻辑":
-    "Checks evidence sources, citations, and reasoning",
+  "拆解写作任务，规划论文大纲与结构": "Plans the paper's outline and structure",
+  "梳理文献、代码仓与实验证据": "Gathers literature, code, and evidence",
+  按章撰写规范学术正文: "Writes the paper chapter by chapter",
+  "润色学术表达、格式与术语": "Polishes wording, formatting, and terms",
+  "核查证据来源、引用与论证逻辑": "Checks evidence, citations, and reasoning",
   "整理术语表、核心结论与章节摘要":
-    "Collects the glossary, key conclusions, and chapter summaries",
+    "Collects terms, conclusions, and summaries",
   "已不存在的 Agent": "This agent no longer exists",
   回声工具: "Echo tool",
   读取文档: "Read document",
@@ -1674,7 +1659,7 @@ export const EN_UI: EnglishTable = {
   "OpenAI 兼容": "OpenAI-compatible",
   "新会话 {n}": "New session {n}",
   Agent请求写入: "An agent wants to write",
-  "{tool}需要你的确认后才能继续。": "Confirm to continue. Tool: {tool}.",
+  "{tool}需要你的确认后才能继续。": "“{tool}” needs your approval to continue.",
   写入工具: "Write tool",
   质询需要你的裁决: "A challenge needs your ruling",
   "两个Agent仍未达成一致，请选择后继续工作流。":
@@ -1747,4 +1732,19 @@ export const EN_UI: EnglishTable = {
   工作流已停止: "Workflow stopped",
   "{stage}：系统代理不可用（{code}），请检查代理软件是否在运行":
     "{stage}: the system proxy isn't available ({code}). Check that your proxy app is running.",
+  "目录‹文件夹›": "Folder",
+  "目录‹章节›": "Contents",
+  "约定‹分组›": "Rules",
+  "决定‹分组›": "Decisions",
+  "待办‹分组›": "Open items",
+  "收藏‹分类›": "Favorites",
+  "工作区‹导航›": "Write",
+  "关系图谱‹导航›": "Graph",
+  "概念图谱‹导航›": "Graph",
+  "收藏‹动作›": "Favorite",
+  "概念‹分组›": "Concepts",
+  "人物‹分组›": "Characters",
+  "事件‹分组›": "Events",
+  "伏笔‹分组›": "Clues",
+  "推演‹标题›": "Simulation",
 };

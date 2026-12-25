@@ -199,6 +199,8 @@ export async function detectContextWindow(input: {
   if (probed.contextWindow)
     return { contextWindow: probed.contextWindow, source: "probe" };
   return {
-    message: `未检测到上下文长度，可手动填写${probed.reason ? `（${probed.reason}）` : ""}`,
+    message: probed.reason
+      ? `未检测到上下文长度，可手动填写（${probed.reason}）`
+      : "未检测到上下文长度，可手动填写",
   };
 }

@@ -432,7 +432,7 @@ export function ProviderModelsManager({
               >
                 {Object.entries(THINK_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
-                    {label}
+                    {t(label)}
                   </option>
                 ))}
               </select>

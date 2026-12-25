@@ -1,5 +1,7 @@
 import type { SessionTurnSource } from "@wordhub/contracts";
 import { useEffect, useState } from "react";
+import { showMentions } from "../../lib/agents";
+import { commandLabel } from "../../lib/commands";
 import { cleanIpcError } from "../../lib/errors";
 import { t, tm } from "../../../i18n";
 
@@ -43,7 +45,10 @@ export function TurnSource({
     );
   if (!source && !error) return <p role="status">{t("正在读取原文…")}</p>;
   const parts = [
-    { label: t("作者"), text: source ? source.user : quote },
+    {
+      label: t("作者"),
+      text: showMentions(commandLabel((source ? source.user : quote) ?? "")),
+    },
     { label: t("答复"), text: source?.assistant },
     { label: t("结果"), text: source?.outcome && tm(source.outcome) },
   ].filter((part) => part.text);

@@ -76,6 +76,7 @@
 /* ── 导出 ───────────────────────────────────────────── */
 .export-panel { position: absolute; z-index: 20; right: 12px; top: 42px; width: min(360px, calc(100% - 24px)); padding: 16px 18px; display: grid; gap: 10px; border-radius: var(--r-md); background: var(--paper); box-shadow: var(--shadow-popover); }
 .export-panel label { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 10px; font: var(--type-label); color: var(--ink-2); }
+html[lang="en"] .export-panel label { grid-template-columns: 104px minmax(0, 1fr); }
 .export-panel .text-input { width: 100%; font: var(--type-body); }
 .export-note, .export-message { font: var(--type-caption); color: var(--ink-3); }
 .export-actions { display: flex; justify-content: flex-end; }

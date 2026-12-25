@@ -172,7 +172,7 @@ export function Reader(props: ReaderProps) {
 
   return (
     <div className={`reader panel-${panel}`} data-testid="reader">
-      <aside className="reader-toc" aria-label={t("目录")}>
+      <aside className="reader-toc" aria-label={t("目录‹章节›")}>
         <button
           type="button"
           className="btn reader-back"
@@ -215,7 +215,7 @@ export function Reader(props: ReaderProps) {
             <button
               type="button"
               className={`icon-btn sm book-star ${book.favorite ? "on" : ""}`}
-              aria-label={book.favorite ? t("取消收藏") : t("收藏")}
+              aria-label={book.favorite ? t("取消收藏") : t("收藏‹动作›")}
               aria-pressed={book.favorite}
               onClick={() => void props.onSave({ favorite: !book.favorite })}
             >

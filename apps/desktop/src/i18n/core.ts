@@ -42,14 +42,17 @@ export function resolveLocale(
 export const localeTag = (value: Locale = locale): "zh-CN" | "en" =>
   value === "zh" ? "zh-CN" : "en";
 
-export function fill(text: string, params?: Params): string {
+/** grouped 为真时，数字参数按英文习惯写千分位；中文照旧。 */
+export function fill(text: string, params?: Params, grouped = false): string {
   if (!params) return text;
   return text.replace(/\{(\w+)\}/gu, (all, name: string) => {
     if (!Object.hasOwn(params, name)) return all;
     const value = params[name];
     return value === null || value === undefined || value === false
       ? ""
-      : String(value);
+      : grouped && typeof value === "number"
+        ? value.toLocaleString("en-US")
+        : String(value);
   });
 }
 
@@ -87,21 +90,28 @@ export const englishName = (name: string): string | undefined =>
     ? ROLE_NAMES[name as keyof typeof ROLE_NAMES]
     : undefined;
 
+/**
+ * 同一个中文在两处译法不同时，键后面带说明：“目录‹章节›”。说明只用来查英文，
+ * 不显示，也不能写进记录。
+ */
+const NOTE = /‹[^‹›]*›/gu;
+const withoutNote = (text: string): string => text.replace(NOTE, "");
+
 /** 按界面语言取句式，尚未代入参数。查不到英文时用中文。 */
 export function template(text: string, params?: Params): string {
-  if (locale === "zh") return text;
+  if (locale === "zh") return withoutNote(text);
   const entry = english(text);
   if (entry !== undefined) return pickPlural(entry, params);
   if (import.meta.env?.DEV && !warned.has(text)) {
     warned.add(text);
     console.warn(`[i18n] 缺英文：${text}`);
   }
-  return text;
+  return withoutNote(text);
 }
 
 /** 界面文案：键是中文原句，变量写成 {name}。 */
 export function t(text: string, params?: Params): string {
-  return fill(template(text, params), params);
+  return fill(template(text, params), params, locale === "en");
 }
 
 /**

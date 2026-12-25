@@ -1,7 +1,7 @@
 import type { GraphKind, TimelineEntry } from "@wordhub/contracts";
 import { Pause, Play } from "lucide-react";
 import type { CSSProperties } from "react";
-import { GRAPH_KINDS, kindLabels } from "./shared";
+import { GRAPH_KINDS, kindGroupLabels } from "./shared";
 import { chapterText, t } from "../../../i18n";
 
 /** 右上角：三个类型开关兼图例，以及推演、居中。 */
@@ -24,7 +24,7 @@ export function GraphTools({
   onSim(): void;
   onFit(): void;
 }) {
-  const labels = kindLabels(academic);
+  const labels = kindGroupLabels(academic);
   return (
     <div className="graph-tools">
       {GRAPH_KINDS.map((kind) => (

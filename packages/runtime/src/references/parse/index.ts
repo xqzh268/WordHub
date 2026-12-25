@@ -27,12 +27,13 @@ export function detectFormat(fileName: string): ReferenceFormat {
   if (!format) {
     const hint =
       ext === ".mobi" || ext === ".azw3"
-        ? "（MOBI/AZW3 暂不支持，可先用 Calibre 转成 EPUB）"
+        ? "MOBI/AZW3 暂不支持，可先用 Calibre 转成 EPUB"
         : ext === ".doc"
-          ? "（旧版 .doc 暂不支持，请另存为 .docx）"
+          ? "旧版 .doc 暂不支持，请另存为 .docx"
           : "";
+    const shown = hint ? `${ext}（${hint}）` : ext || "（无扩展名）";
     throw new ReferenceLibraryError(
-      `不支持的文件类型 ${ext || "（无扩展名）"}${hint}。支持：${SUPPORTED_EXTENSIONS.join("、")}`,
+      `不支持的文件类型 ${shown}。支持：${SUPPORTED_EXTENSIONS.join("、")}`,
     );
   }
   return format;

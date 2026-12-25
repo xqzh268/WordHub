@@ -78,3 +78,5 @@ jobs:
         timeout-minutes: 8
       - run: npm run test:quality:e2e
         timeout-minutes: 8
+      - run: npm run test:i18n:e2e
+        timeout-minutes: 8

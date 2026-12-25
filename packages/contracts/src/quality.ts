@@ -63,12 +63,13 @@ function chapterLabel(chapter: string): string {
 }
 
 function issueLine(issue: Record<string, unknown>): string {
-  const file = text(issue.file) || "位置不明";
+  const file = text(issue.file);
   const line = count(issue.line);
   const what =
     issue.kind === "overfull"
       ? `内容超出版心 ${count(issue.widthPt).toFixed(0)}pt`
       : text(issue.message);
+  if (!file) return line ? `位置不明:${line} ${what}` : `位置不明 ${what}`;
   return `${file}${line ? `:${line}` : ""} ${what}`;
 }
 
@@ -104,7 +105,10 @@ export function latexCheckedNotice(
     ...issues.map(issueLine),
     ...(others.length ? ["其他文件：", ...others.map(issueLine)] : []),
   ];
-  const elsewhere = others.length ? `；其他文件有 ${others.length} 处问题` : "";
+  const withOthers = (message: string): string =>
+    others.length
+      ? `${message}；其他文件有 ${others.length} 处问题`
+      : message;
   const broken = others.some((issue) => issue.kind === "error");
   if (!issues.length)
     return broken
@@ -114,24 +118,28 @@ export function latexCheckedNotice(
           detail,
         )
       : notice(
-          `${chapter}${round ? "已修正，" : ""}可以编译，没有超宽内容${elsewhere}`,
+          withOthers(
+            round
+              ? `${chapter}已修正，可以编译，没有超宽内容`
+              : `${chapter}可以编译，没有超宽内容`,
+          ),
           false,
           detail,
         );
   if (reason)
     return notice(
-      `${chapter}排版修正没有完成，仍有 ${issues.length} 处问题${elsewhere}`,
+      withOthers(`${chapter}排版修正没有完成，仍有 ${issues.length} 处问题`),
       true,
       detail,
     );
   if (round >= 2)
     return notice(
-      `${chapter}修正两轮后仍有 ${issues.length} 处问题${elsewhere}`,
+      withOthers(`${chapter}修正两轮后仍有 ${issues.length} 处问题`),
       true,
       detail,
     );
   return notice(
-    `${chapter}还有 ${issues.length} 处排版问题，已交给编辑修正${elsewhere}`,
+    withOthers(`${chapter}还有 ${issues.length} 处排版问题，已交给编辑修正`),
     broken,
     detail,
   );

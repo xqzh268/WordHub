@@ -146,10 +146,12 @@
 .annotation-tools .hl-dot { width: 14px; height: 14px; }
 .book-info { display: grid; gap: 12px; }
 .book-info :is(label, .book-info-field) { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; font: var(--type-label); color: var(--ink-2); }
+html[lang="en"] .book-info :is(label, .book-info-field) { grid-template-columns: 74px minmax(0, 1fr); }
 .book-info .book-info-field { align-items: start; }
 .book-info .text-input { width: 100%; font: var(--type-body); }
 .book-info-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .book-info .book-info-row label { grid-template-columns: 1fr; gap: 4px; }
+html[lang="en"] .book-info .book-info-row label { grid-template-columns: 1fr; }
 :is(.book-info, .collection-picks) label.check-line { display: flex; align-items: center; gap: 8px; }
 .tag-editor { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tag-editor .text-input { flex: 1; min-width: 90px; }

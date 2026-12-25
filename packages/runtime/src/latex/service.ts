@@ -636,7 +636,9 @@ export function createLatexService(deps: LatexServiceDeps) {
             () => false,
           ));
       if (!hasMainFile)
-        return skipped(`没有找到主文件${mainFile ? ` ${mainFile}` : ""}`);
+        return skipped(
+          mainFile ? `没有找到主文件 ${mainFile}` : "没有找到主文件",
+        );
 
       const request = { projectId, mainFile, tectonicOverride };
       const unfinished = (result: LatexCompileResultPayload) => {

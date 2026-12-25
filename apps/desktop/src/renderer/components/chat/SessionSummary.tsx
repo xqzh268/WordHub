@@ -101,7 +101,7 @@ export function SummaryPanel({
       )}
       {groups.map((group) => (
         <section key={group.kind}>
-          <h3>{t(group.title)}</h3>
+          <h3>{group.title}</h3>
           {rows(group.entries)}
         </section>
       ))}

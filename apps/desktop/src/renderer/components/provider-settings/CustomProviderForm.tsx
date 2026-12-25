@@ -191,7 +191,7 @@ export function CustomProviderForm({
           >
             {Object.entries(API_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>

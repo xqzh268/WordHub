@@ -59,16 +59,20 @@ export function statusReason(status: number): string {
   return "请求失败";
 }
 
-/** 服务商返回的原因，抹掉密钥后再截短，避免截断处留下半截密钥。 */
-function upstreamDetail(body: Json | undefined, apiKey?: string): string {
+/** 后面接上服务商返回的原因，抹掉密钥后再截短，避免截断处留下半截密钥。 */
+function withUpstream(
+  reason: string,
+  body: Json | undefined,
+  apiKey?: string,
+): string {
   const error = body?.error;
   const text =
     typeof error === "string"
       ? error
       : (asObject(error)?.message ?? body?.message);
-  if (typeof text !== "string" || !text.trim()) return "";
+  if (typeof text !== "string" || !text.trim()) return reason;
   const clean = redactSecrets(text.trim().replaceAll(/\s+/gu, " "), apiKey);
-  return `：${clean.length > 120 ? `${clean.slice(0, 120)}…` : clean}`;
+  return `${reason}：${clean.length > 120 ? `${clean.slice(0, 120)}…` : clean}`;
 }
 
 /** 地址拼法与 Pi 实际调用一致，探测通过即代表运行时可用。 */
@@ -139,8 +143,10 @@ async function probeOne(
   const { url, body } = probeRequest(api, base, input.model);
   const versionHint =
     api !== "anthropic-messages" && !/\/v\d+$/u.test(base)
-      ? "；OpenAI 类接口通常需要 Base URL 以 /v1 结尾"
+      ? "OpenAI 类接口通常需要 Base URL 以 /v1 结尾"
       : "";
+  const withHint = (message: string): string =>
+    versionHint ? `${message}；${versionHint}` : message;
   const startedAt = Date.now();
   const done = (
     status: EndpointProbe["status"],
@@ -162,16 +168,26 @@ async function probeOne(
     if (response.status === 404 || response.status === 405)
       return done(
         "unsupported",
-        `接口或模型不存在（HTTP ${response.status}）${upstreamDetail(reply, apiKey)}${versionHint}`,
+        withHint(
+          withUpstream(
+            `接口或模型不存在（HTTP ${response.status}）`,
+            reply,
+            apiKey,
+          ),
+        ),
       );
     if (!response.ok)
       return done(
         "failed",
-        `${statusReason(response.status)}（HTTP ${response.status}）${upstreamDetail(reply, apiKey)}`,
+        withUpstream(
+          `${statusReason(response.status)}（HTTP ${response.status}）`,
+          reply,
+          apiKey,
+        ),
       );
-    if (!reply) return done("unsupported", `接口返回的不是JSON${versionHint}`);
+    if (!reply) return done("unsupported", withHint("接口返回的不是JSON"));
     if (reply.error)
-      return done("failed", `请求失败${upstreamDetail(reply, apiKey)}`);
+      return done("failed", withUpstream("请求失败", reply, apiKey));
     if (!Array.isArray(reply[RESPONSE_FIELD[api]]))
       return done("unsupported", "接口返回的内容不符合该协议");
     return done("ok");
@@ -295,7 +311,11 @@ export async function queryProviderBalance(input: {
     if (status === 401 || status === 403 || status === 429 || status >= 500)
       return {
         supported: true,
-        message: `${statusReason(status)}（HTTP ${status}）${upstreamDetail(body, apiKey)}`,
+        message: withUpstream(
+          `${statusReason(status)}（HTTP ${status}）`,
+          body,
+          apiKey,
+        ),
       };
     if (!response.ok || !body) return { supported: false };
     const { remaining, unit, planName, message } = read(body);

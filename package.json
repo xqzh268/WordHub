@@ -80,6 +80,7 @@
     "test:facts:collect:live": "node scripts/facts-collect-live.mjs",
     "test:m4:death-facts": "node scripts/facts-death-eval.mjs",
     "test:m4:fourth-review": "node scripts/m4-fourth-review-eval.mjs",
+    "test:i18n:e2e": "node scripts/i18n-e2e.mjs",
     "test:chapters:e2e": "node scripts/chapters-e2e.mjs",
     "test:m4:regression": "node scripts/m4-regression.mjs",
     "test:m4:review": "node scripts/m4-review-eval.mjs",

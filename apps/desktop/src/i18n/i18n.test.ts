@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { m, resolveLocale, setEnglishTables, setLocale, t } from "./core";
 import {
-  countWords,
   formatNumber,
   formatTime,
   formatTokens,
@@ -25,6 +24,8 @@ const ENGLISH = {
   "共 {n} 项，<1>全部确认</1>": "<1>Confirm all</1> {n} items",
   "{a}：{b}": "{a}: {b}",
   写手: "Writer",
+  目录: "Folder",
+  "目录‹章节›": "Contents",
   撰写: "Drafting",
   写一章: "Write a chapter",
   "{label}已启动 · 预估{cost}美元": "{label} started · about USD {cost}",
@@ -73,10 +74,25 @@ describe("t", () => {
     );
   });
 
+  it("数字参数在英文里写千分位，中文照旧", () => {
+    expect(t("{n} 条待确认", { n: 5200 })).toBe("5,200 items to confirm");
+    expect(m("{n} 条待确认", { n: 5200 })).toBe("5200 条待确认");
+    setLocale("zh");
+    expect(t("{n} 条待确认", { n: 5200 })).toBe("5200 条待确认");
+  });
+
   it("缺英文时显示中文并只提醒一次", () => {
     expect(t("没有译文 {n}", { n: 2 })).toBe("没有译文 2");
     expect(t("没有译文 {n}", { n: 3 })).toBe("没有译文 3");
     expect(console.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("同一个词按说明分译，说明从不显示", () => {
+    expect(t("目录")).toBe("Folder");
+    expect(t("目录‹章节›")).toBe("Contents");
+    expect(t("收藏‹分类›")).toBe("收藏");
+    setLocale("zh");
+    expect(t("目录‹章节›")).toBe("目录");
   });
 
   it("参数里的花括号与美元符号照原样，空值不显示", () => {
@@ -204,16 +220,12 @@ describe("数字与日期", () => {
     expect(formatUpdated(earlier, now)).toBe("Updated Oct 3");
     expect(formatTime(new Date(2026, 9, 21, 0, 5))).toBe("00:05");
     expect(formatNumber(12_345)).toBe("12,345");
+    expect(formatTokens(3960)).toBe("3,960");
     expect(formatTokens(123_400)).toBe("123.4K");
     expect(joinList(["甲", "乙"])).toBe("甲, 乙");
   });
 
-  it("字数是汉字数加英文单词数", () => {
-    expect(countWords("暮鼓三百声，坊门次第而闭。")).toBe(11);
-    expect(countWords("The night isn't over — state-of-the-art, 2026.")).toBe(
-      5,
-    );
-    expect(countWords("用 Transformer 写第3章")).toBe(5);
+  it("字数带单位", () => {
     expect(formatWords(1)).toBe("1 word");
     setLocale("zh");
     expect(formatWords(4759)).toBe("4,759 字");

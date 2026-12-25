@@ -55,8 +55,9 @@ export class UnencodableTextError extends Error {
     readonly encoding: string,
     readonly characters: string[],
   ) {
+    const listed = characters.slice(0, 10).join(" ");
     super(
-      `${encoding} 无法编码这些字符：${characters.slice(0, 10).join(" ")}${characters.length > 10 ? "……" : ""}。请改用 UTF-8，或先修改这些字符。`,
+      `${encoding} 无法编码这些字符：${characters.length > 10 ? `${listed}……` : listed}。请改用 UTF-8，或先修改这些字符。`,
     );
     this.name = "UnencodableTextError";
   }

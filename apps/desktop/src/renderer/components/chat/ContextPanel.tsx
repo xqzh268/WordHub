@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { ContextEntry } from "../../state/contextManifest";
-import { t } from "../../../i18n";
+import { t, tm } from "../../../i18n";
 import { formatNumber } from "../../../i18n/format";
 
 function sourceName(entry: ContextEntry): string {
@@ -44,7 +44,7 @@ function detail(entry: ContextEntry): string | undefined {
     ].join(" · ");
   if (entry.id === "project-decisions")
     return t("带入 {n} 条", { n: entry.entries ?? 0 });
-  return entry.sourcePath || entry.id;
+  return entry.sourcePath ? tm(entry.sourcePath) : entry.id;
 }
 
 /** 历史、摘要与项目决定的省略、节选有专门说明，不再重复计为“已裁剪”。 */

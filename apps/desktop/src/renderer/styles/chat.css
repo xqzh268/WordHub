@@ -88,6 +88,8 @@
 .context-note { color: var(--accent-ink); }
 .context-list { list-style: none; margin: 6px 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--soft); }
 .context-list li { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; gap: 8px; padding: 3px 0; align-items: baseline; color: var(--ink-2); }
+html[lang="en"] .context-list li { grid-template-columns: 8.5em minmax(0, 1fr) auto; }
+html[lang="en"] .context-source .context-note::before { content: "· "; }
 .context-source { overflow-wrap: anywhere; color: var(--ink-3); user-select: text; }
 .context-tokens { text-align: right; }
 .context-tokens span { color: var(--ink-3); }

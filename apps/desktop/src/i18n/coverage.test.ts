@@ -5,13 +5,7 @@ import { EN_MESSAGES } from "./en-messages";
 import { EN_UI } from "./en-ui";
 import { UNTRANSLATED } from "./untranslated";
 
-/**
- * 译文到位后改成 true：每个键都要有英文，没用到的键要删掉。
- * 在那之前只检查已经写了的条目。
- */
-const ENGLISH_READY = true;
-
-const HAN = /\p{Script=Han}/u;
+const HAN = /[\p{Script=Han}‹›]/u;
 const holes = (text: string): string[] =>
   [...new Set(text.match(/\{\w+\}|<\/?\d+>/gu) ?? [])].sort();
 
@@ -88,12 +82,9 @@ describe("英文表", () => {
     expect(Object.keys(table).filter((key) => !known.has(key))).toEqual([]);
   });
 
-  it.skipIf(!ENGLISH_READY).each(tables)(
-    "%s 每个键都有英文",
-    (_name, table, keys) => {
-      expect(keys.filter((key) => !Object.hasOwn(table, key))).toEqual([]);
-    },
-  );
+  it.each(tables)("%s 每个键都有英文", (_name, table, keys) => {
+    expect(keys.filter((key) => !Object.hasOwn(table, key))).toEqual([]);
+  });
 
   it("能查出占位符不一致、混进汉字与空译文", () => {
     expect(

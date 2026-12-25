@@ -51,7 +51,7 @@ export function DecisionsPanel({
       <p>{t("作者确认的定稿，所有会话和角色都会遵守。")}</p>
       {groups.map((group) => (
         <section key={group.kind}>
-          <h3>{tm(group.title)}</h3>
+          <h3>{group.title}</h3>
           {rows(group.decisions)}
         </section>
       ))}

@@ -41,11 +41,16 @@ function describeOutcome(label: string, details: readonly Event[]): string {
   }
   const unresolved = [...open].filter((id) => !resolved.has(id)).length;
   const listed = [...paths].slice(0, MAX_WRITTEN_PATHS).join("、");
-  return `工作流${label}${
-    paths.size
-      ? `，写入 ${listed}${paths.size > MAX_WRITTEN_PATHS ? ` 等 ${paths.size} 个文件` : ""}`
-      : "，没有写入文件"
-  }${unresolved ? `，还有 ${unresolved} 条质询未解决` : ""}。`;
+  const written =
+    paths.size > MAX_WRITTEN_PATHS
+      ? `${listed} 等 ${paths.size} 个文件`
+      : listed;
+  const outcome = paths.size
+    ? `工作流${label}，写入 ${written}`
+    : `工作流${label}，没有写入文件`;
+  return unresolved
+    ? `${outcome}，还有 ${unresolved} 条质询未解决。`
+    : `${outcome}。`;
 }
 
 /** 工作流请求：每个父运行一轮。内部子任务、没有结束的工作流不算。 */

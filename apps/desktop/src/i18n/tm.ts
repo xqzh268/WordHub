@@ -6,7 +6,9 @@ import {
   englishTables,
   fill,
   getLocale,
+  m,
   pickPlural,
+  t,
 } from "./core";
 
 const HAN = /\p{Script=Han}/u;
@@ -15,8 +17,11 @@ const ORDINAL =
 /** 固定文字太少的句式（如“{a}：{b}”）什么都能套上，不参与匹配。 */
 const MIN_FIXED = 2;
 const CACHE_LIMIT = 2000;
+const HIDDEN = m("[已隐藏]");
 
 type Pattern = {
+  /** 以占位符开头。 */
+  leading: boolean;
   names: string[];
   /** 占位符里不含句号、分号与换行，避免一个句式吞掉后面几句。 */
   strict: RegExp;
@@ -39,8 +44,8 @@ function refresh(): void {
   patterns = tables
     .flatMap((table) => Object.entries(table))
     .flatMap(([key, entry]) => {
-      // rich 的标签只用于排版，后台文字里不会有
-      if (!/\{\w+\}/u.test(key) || /<\d+>/u.test(key)) return [];
+      // rich 的标签与带说明的键只用于界面，后台文字里不会有
+      if (!/\{\w+\}/u.test(key) || /<\d+>|‹/u.test(key)) return [];
       const parts = key.split(/\{(\w+)\}/u);
       const fixed = parts.filter((_, index) => index % 2 === 0);
       const weight = fixed.join("").trim().length;
@@ -51,6 +56,7 @@ function refresh(): void {
       return [
         {
           weight,
+          leading: !fixed[0],
           names: parts.filter((_, index) => index % 2 === 1),
           strict: build("([^。；\\n]*?)"),
           loose: build("([\\s\\S]*?)"),
@@ -69,8 +75,10 @@ function ordinal(text: string): string | undefined {
   return `${unit} ${number}${text.slice(match[0].length)}`;
 }
 
-/** 后台把上万的 token 数写成“12.3 万”。 */
-function tenThousands(text: string): string | undefined {
+/** “5,000 字”；上万的 token 数后台写成“12.3 万”。 */
+function quantity(text: string): string | undefined {
+  const words = /^([\d,]+) 字$/u.exec(text);
+  if (words) return t("{n} 字", { n: words[1] });
   const match = /^(\d+(?:\.\d+)?)\s*万$/u.exec(text);
   return match
     ? new Intl.NumberFormat("en-US", {
@@ -83,7 +91,8 @@ function tenThousands(text: string): string | undefined {
 function byPattern(text: string, kind: "strict" | "loose"): string | undefined {
   for (const pattern of patterns) {
     const match = pattern[kind].exec(text);
-    if (!match) continue;
+    // 句首的变量不会是空的；空的说明前面的主语被拆走了
+    if (!match || (pattern.leading && !match[1])) continue;
     const params: Record<string, string> = {};
     pattern.names.forEach((name, index) => {
       params[name] = captured(match[index + 1]!);
@@ -93,24 +102,81 @@ function byPattern(text: string, kind: "strict" | "loose"): string | undefined {
   return undefined;
 }
 
-/** 占位符里的内容再翻一次；“甲、乙”这样的列表逐项翻。 */
+/**
+ * 占位符里的内容再翻一次，“甲、乙”这样的列表逐项翻。前后空格是中文排版用的，去掉。
+ * 认不出的中文多半是作者写的，连标点一起照原样留下。
+ */
 function captured(text: string): string {
   const body = text.trim();
-  if (!body || !HAN.test(body)) return text;
+  if (/^\d{4,}$/u.test(body)) return Number(body).toLocaleString("en-US");
+  if (!HAN.test(body)) return body.replaceAll("、", ", ").replace(/…+$/u, "…");
   const whole = lookup(body);
-  if (whole !== undefined) return text.replace(body, () => whole);
-  if (!body.includes("、")) return text;
-  const items = body.split("、").map((item) => lookup(item) ?? item);
-  return items.join("、") === body ? text : items.join(", ");
+  if (whole !== undefined) return whole;
+  const items = body.split("、");
+  const shown = items.map((item) => lookup(item) ?? item);
+  return shown.some((item, index) => item !== items[index])
+    ? shown.join(", ")
+    : body;
+}
+
+/** 整句查不到时，再试试只差句末句号的写法。 */
+function exact(text: string): string | undefined {
+  const entry = english(text);
+  if (entry !== undefined) return pickPlural(entry);
+  const sentence = english(`${text}。`);
+  return sentence && pickPlural(sentence).replace(/\.$/u, "");
+}
+
+const ONE_SENTENCE = /^[^。；\n]*$/u;
+const ANYTHING = /^/u;
+/** 几段认得出的文字用标点接起来，写不成固定句式，按标点拆开再翻。 */
+function framed(text: string, tail: RegExp): string | undefined {
+  // 原因：服务商返回的话
+  const colon = /^([^：。；\n]+)：([\s\S]+)$/u.exec(text);
+  if (colon && tail.test(colon[2]!)) {
+    const head = single(colon[1]!);
+    if (head !== undefined) return `${head}: ${captured(colon[2]!)}`;
+  }
+  // 原因（HTTP 401）
+  const paren = /^([^（）]+)（(.+)）$/u.exec(text);
+  if (paren) {
+    const head = HAN.test(paren[1]!) ? single(paren[1]!) : paren[1]!;
+    if (head !== undefined) return `${head.trim()} (${captured(paren[2]!)})`;
+  }
+  return undefined;
+}
+
+/** 前面是文件位置：“a.tex:12 原因”“C:/…/AGENT.md: 原因”；没有行号时只隔一个空格。 */
+const WITH_LINE = /^([^。；\n]*?\.\w+(?::\d+|:)) (.+)$/u;
+const WITH_SPACE = /^([^。；\n]*?\.\w+) (.+)$/u;
+function located(text: string, form: RegExp): string | undefined {
+  const file = form.exec(text);
+  const reason = file && single(file[2]!);
+  return reason ? `${file[1]} ${reason}` : undefined;
+}
+
+/** 任务行“写手 · 撰写”：前面是角色，后面是动作。“调研”两样都是，靠位置分。 */
+function taskLine(text: string): string | undefined {
+  const match = /^(.+) · (\S+)$/u.exec(text);
+  const action = match && english(match[2]!);
+  if (!match || typeof action !== "string") return undefined;
+  return `${lookup(match[1]!) ?? match[1]} · ${action}`;
 }
 
 function single(text: string): string | undefined {
   // 后台说到“编辑”都是指角色，不是按钮
   const role = englishName(text);
   if (role !== undefined) return role;
-  const entry = english(text);
-  if (entry !== undefined) return pickPlural(entry);
-  return ordinal(text) ?? tenThousands(text) ?? byPattern(text, "strict");
+  return (
+    exact(text) ??
+    ordinal(text) ??
+    quantity(text) ??
+    located(text, WITH_LINE) ??
+    byPattern(text, "strict") ??
+    byPattern(`${text}。`, "strict") ??
+    located(text, WITH_SPACE) ??
+    framed(text, ONE_SENTENCE)
+  );
 }
 
 /** 一段文字由几句拼成时逐句翻，相邻几句合起来是一个键的优先。 */
@@ -118,7 +184,7 @@ function bySentence(text: string): { text: string; complete: boolean } | null {
   const parts = [...text.matchAll(/([\s\S]*?)(。| · |；|\n|$)/gu)]
     .map((match) => ({ body: match[1]!, end: match[2]! }))
     .filter(({ body, end }) => body || end);
-  if (parts.length < 2) return null;
+  if (!parts[0]?.end) return null;
   const joined = (from: number, to: number) =>
     parts
       .slice(from, to)
@@ -147,21 +213,22 @@ function bySentence(text: string): { text: string; complete: boolean } | null {
     }
     if (!next) {
       const { body, end } = parts[index]!;
-      output += body + end;
+      // “……。；……”拆出的空段：前一句已经收住，不再留分号
+      output += body || end !== "；" ? body + end : "";
       if (HAN.test(body)) complete = false;
       next = index + 1;
     }
     index = next;
   }
-  return hits ? { text: output.trimEnd(), complete } : null;
+  return hits ? { text: output.trimEnd().replace(/;$/u, ""), complete } : null;
 }
 
 function translate(text: string): string | undefined {
-  const direct = single(text);
+  const direct = taskLine(text) ?? single(text);
   if (direct !== undefined) return direct;
   const sentences = bySentence(text);
   if (sentences?.complete) return sentences.text;
-  return byPattern(text, "loose") ?? sentences?.text;
+  return byPattern(text, "loose") ?? framed(text, ANYTHING) ?? sentences?.text;
 }
 
 function lookup(text: string): string | undefined {
@@ -176,7 +243,9 @@ function lookup(text: string): string | undefined {
 export function tm(text: string): string {
   if (getLocale() === "zh" || !HAN.test(text)) return text;
   refresh();
-  return lookup(text) ?? text;
+  // 服务商的原话里会夹着抹掉密钥后的记号
+  const shown = text.replaceAll(HIDDEN, () => t(HIDDEN));
+  return HAN.test(shown) ? (lookup(shown) ?? shown) : captured(shown);
 }
 
 /** 只换章号：“第三章 坊门”显示为 “Chapter 3 坊门”，章名是作者的，不翻译。 */

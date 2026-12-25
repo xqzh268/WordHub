@@ -50,6 +50,7 @@
 .mt-picker-cell { min-width: 0; }
 .mt-actions-cell { display: flex; align-items: center; gap: 6px; flex: none; }
 .mt-reasoning-select { flex: none; width: 130px; height: 34px; }
+html[lang="en"] .mt-reasoning-select { width: 156px; }
 .scope-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 18px 0 12px; }
 .scope-banner-info { display: flex; flex-direction: column; min-width: 0; }
 .scope-banner-info span { font: var(--type-caption); color: var(--ink-3); }
@@ -356,6 +357,7 @@
 .latex-compile-row .btn[popoverTarget] { anchor-name: --compile; }
 .latex-cache-toggle { display: inline-flex; align-items: center; gap: 8px; font: var(--type-label); color: var(--ink-2); user-select: none; }
 #compile-options { position: fixed; position-anchor: --compile; inset: auto; top: anchor(bottom); left: anchor(left); margin: 6px 0 0; padding: 14px 16px; border: 0; border-radius: var(--r-md); background: var(--paper); box-shadow: var(--shadow-popover); }
+html[lang="en"] #compile-options:popover-open { display: grid; gap: 10px; }
 .latex-compile-row > label { margin-left: 6px; }
 .latex-compile-row > label input { appearance: none; width: 26px; height: 15px; margin: 0; padding: 2px; border-radius: 999px; background: var(--ink-4); cursor: pointer; }
 .latex-compile-row > label input:checked { background: var(--accent); }

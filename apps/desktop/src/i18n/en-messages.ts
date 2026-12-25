@@ -9,12 +9,7 @@ export const EN_MESSAGES: EnglishTable = {
   "约 {0} 字": "about {0} words",
   "{0}现有 {1} 字，目标{2}，正在补写第 {3} 段，共 {4} 段":
     "{0} has {1} words, aiming for {2}. Expanding part {3} of {4}",
-  "{0}共 {1} 字，达到约定（{2}）{3}":
-    "{0} has {1} words, meeting the target ({2}){3}",
-  "，由 {0} 字补写而来": ", expanded from {0}",
   "{0}共 {1} 字，超过约定的 {2}": "{0} has {1} words, over the target ({2})",
-  "{0}共 {1} 字，仍少于约定的{2}{3}":
-    "{0} has {1} words, still short of the target: {2}{3}",
   "{0} 万": "{0} × 10K",
   已改用操作记录继续: "continuing from the action log",
   已把前面的查阅整理成要点继续:
@@ -27,35 +22,15 @@ export const EN_MESSAGES: EnglishTable = {
   人物关系: "Character relationship",
   各章: "The set of chapters",
   "第 {0} 章": "Chapter {0}",
-  位置不明: "Unknown location",
   "内容超出版心 {0}pt": "content runs {0}pt past the text area",
   "{0}修正后没有重新检查编译：{1}":
     "{0} wasn't checked again after the fixes: {1}",
   原因不明: "unknown reason",
   "没有检查编译：{0}": "Compile check skipped: {0}",
   "其他文件：": "Other files:",
-  "；其他文件有 {0} 处问题": [
-    "; {0} issue in other files",
-    "; {0} issues in other files",
-  ],
   "{0}没有发现问题，但其他文件有 {1} 处问题，需要你处理": [
     "{0} has no issues, but {1} issue in other files needs your attention",
     "{0} has no issues, but {1} issues in other files need your attention",
-  ],
-  "{0}{1}可以编译，没有超宽内容{2}":
-    "{0}{1} compiles, with no overwide content{2}",
-  "已修正，": " was fixed and",
-  "{0}排版修正没有完成，仍有 {1} 处问题{2}": [
-    "{0} wasn't fully fixed: {1} layout issue left{2}",
-    "{0} wasn't fully fixed: {1} layout issues left{2}",
-  ],
-  "{0}修正两轮后仍有 {1} 处问题{2}": [
-    "{0} still has {1} issue after two rounds of fixes{2}",
-    "{0} still has {1} issues after two rounds of fixes{2}",
-  ],
-  "{0}还有 {1} 处排版问题，已交给编辑修正{2}": [
-    "{0} has {1} layout issue, now with Editor to fix{2}",
-    "{0} has {1} layout issues, now with Editor to fix{2}",
   ],
   "章节：{0}": "Chapter: {0}",
   "仍缺：{0}": "Still missing: {0}",
@@ -219,9 +194,9 @@ export const EN_MESSAGES: EnglishTable = {
   "起始行 {0} 超出总行数（{1}）":
     "Start line {0} is past the end of the file ({1} lines)",
   "输出达到字符上限（{0}），请传 startLine={1} 续读":
-    "Reached the output limit of {0} characters; to keep reading, pass startLine={1}",
+    "Reached the limit of {0} characters; continue from line {1}",
   "单次最多返回 {0} 行，请传 startLine={1} 续读":
-    "Up to {0} lines can be returned at a time; to keep reading, pass startLine={1}",
+    "Up to {0} lines can be shown at a time; continue from line {1}",
   "出处「{0}」必须指向具体文件":
     "The source “{0}” must point to a specific file.",
   "出处「{0}」不是普通文件": "The source “{0}” isn't a regular file.",
@@ -354,17 +329,6 @@ export const EN_MESSAGES: EnglishTable = {
   找不到这一轮对话: "Couldn't find this turn of the conversation.",
   已完成: "Completed",
   失败: "Failed",
-  "工作流{0}{1}{2}。": "Workflow status: {0}{1}{2}.",
-  "，写入 {0}{1}": ", files written: {0}{1}",
-  "等 {0} 个文件": [
-    " and others, {0} file in total",
-    " and others, {0} files in total",
-  ],
-  "，没有写入文件": ", no files written",
-  "，还有 {0} 条质询未解决": [
-    ", {0} challenge still unresolved",
-    ", {0} challenges still unresolved",
-  ],
   模型没有写出正文: "The model didn't write any text.",
   现稿没有正文: "The current draft has no text.",
   "模型没有写完这一段：{0}": "The model didn't finish this part: {0}",
@@ -430,8 +394,6 @@ export const EN_MESSAGES: EnglishTable = {
     "To export the current chapter, specify which chapter.",
   "项目的 {0}/ 里还没有{1}可导出":
     "{1}: nothing to export in the project's {0}/ folder yet.",
-  "{0} 无法编码这些字符：{1}{2}。请改用 UTF-8，或先修改这些字符。":
-    "{0} can't encode these characters: {1}{2}. Use UTF-8 instead, or change these characters first.",
   应用正在退出: "WordHub is closing.",
   "章节不存在或没有正文：{0}": "This chapter doesn't exist or has no text: {0}",
   所选章节不在时间轴上: "The selected chapter isn't on the timeline.",
@@ -570,7 +532,7 @@ export const EN_MESSAGES: EnglishTable = {
   "LaTeX 引擎已损坏，请在设置中重新安装。":
     "The LaTeX engine is damaged. Reinstall it in Settings.",
   "尚未安装 LaTeX 引擎，请在设置中安装。":
-    "The LaTeX engine isn't installed yet. Install it in Settings.",
+    "Install the LaTeX engine in Settings.",
   检查已取消: "the check was canceled",
   "此项目尚未被信任。": "You haven't trusted this project yet.",
   已被新的编译请求取代: "Replaced by a newer compile request",
@@ -586,7 +548,6 @@ export const EN_MESSAGES: EnglishTable = {
   "LaTeX 引擎已损坏，请在设置中重新安装":
     "the LaTeX engine is damaged; reinstall it in Settings",
   "尚未安装 LaTeX 引擎": "the LaTeX engine isn't installed yet",
-  "没有找到主文件{0}": "couldn't find the main file{0}",
   被你的操作中断: "interrupted by something you did",
   编译超时: "compiling timed out",
   "缺少宏包缓存，请先联网编译一次":
@@ -627,20 +588,12 @@ export const EN_MESSAGES: EnglishTable = {
   "SyncTeX 文件不存在": "The SyncTeX file doesn't exist.",
   请求超时: "The request timed out",
   "无法连接服务商：{0}": "Couldn't connect to the provider: {0}",
-  "未检测到上下文长度，可手动填写{0}":
-    "Couldn't detect the context length; you can enter it yourself{0}",
   服务商拒绝了密钥或没有权限:
     "The provider rejected the API key, or the key doesn't have access",
   余额不足: "The balance is too low",
   请求过于频繁或额度用尽: "Too many requests, or the quota is used up",
   服务商内部错误: "The provider had an internal error",
   请求被拒绝: "The request was rejected",
-  "；OpenAI 类接口通常需要 Base URL 以 /v1 结尾":
-    "; OpenAI-compatible APIs usually need a base URL that ends in /v1",
-  "接口或模型不存在（HTTP {0}）{1}{2}":
-    "The API or model doesn't exist (HTTP {0}){1}{2}",
-  "接口返回的不是JSON{0}": "The API didn't return JSON{0}",
-  "请求失败{0}": "The request failed{0}",
   接口返回的内容不符合该协议: "The API's response doesn't match this protocol",
   请先填写用于探测的模型ID: "Enter a model ID to test with first.",
   服务商提示该密钥已失效: "The provider says this API key is no longer valid",
@@ -741,7 +694,7 @@ export const EN_MESSAGES: EnglishTable = {
   "有哪些不希望出现的内容？（可跳过）":
     "What would you like to keep out of the story? (You can skip this.)",
   "大纲、人物档案、设定词典和文风基准的草稿已经生成，请先看上方的草稿。确认后才会写入项目设定集；也可以重新生成。":
-    "Drafts of the outline, character profiles, setting guide, and style guide are ready. Review them above first. Nothing is written to the project's setting guide until you confirm. You can also regenerate the drafts.",
+    "Drafts of the outline, character profiles, setting guide, and style guide are ready. Review them above first. Nothing is written to the project's story bible until you confirm. You can also regenerate the drafts.",
   "未知纲领问题：{0}": "This planning question isn't recognized: {0}",
   纲领问答没有下一个问题: "There are no more planning questions.",
   "已提取首句，请完成纲领问答。":
@@ -798,12 +751,6 @@ export const EN_MESSAGES: EnglishTable = {
   "EPUB 找不到包文件（OPF）":
     "Couldn't find the package file (OPF) in this EPUB.",
   "EPUB 里没有可读取的正文": "This EPUB has no readable text.",
-  "（MOBI/AZW3 暂不支持，可先用 Calibre 转成 EPUB）":
-    " (MOBI and AZW3 aren't supported yet; convert the file to EPUB first, for example with Calibre)",
-  "（旧版 .doc 暂不支持，请另存为 .docx）":
-    " (old .doc files aren't supported yet; save the file as .docx)",
-  "不支持的文件类型 {0}{1}。支持：{2}":
-    "This file type isn't supported: {0}{1}. Supported types: {2}",
   "（无扩展名）": "(no file extension)",
   "{0} 的内容不是 {1} 文件（文件头不对），请确认文件没有损坏或改错了扩展名":
     "{0} isn't really a {1} file (its file header is wrong). Check that it isn't damaged and has the right extension.",
@@ -818,11 +765,11 @@ export const EN_MESSAGES: EnglishTable = {
   "这个 PDF 没有可提取的文字层（可能是扫描件）。文枢暂不支持 OCR，请先用其他工具转成带文字层的 PDF，或改用 EPUB/TXT。":
     "This PDF has no text layer to read; it may be a scan. WordHub doesn't support OCR yet. Use another tool to add a text layer first, or import an EPUB or TXT file instead.",
   "{0}文件已损坏或不是有效的压缩包，无法读取":
-    "This {0}file is damaged or isn't a valid archive, so it can't be read.",
+    "This {0} file is damaged or isn't a valid archive, so it can't be read.",
   "{0}文件内的条目过多（{1}），已拒绝":
-    "This {0}file has too many files inside it ({1}), so it was blocked.",
+    "This {0} file has too many files inside it ({1}), so it was blocked.",
   "{0}文件解压后过大，已拒绝":
-    "This {0}file is too large once unpacked, so it was blocked.",
+    "This {0} file is too large once unpacked, so it was blocked.",
   "标签太长（上限 30 字）：{0}…":
     "This tag is too long (up to 30 characters): {0}…",
   "标签里不能有逗号、分号或控制字符：{0}":
@@ -1018,4 +965,66 @@ export const EN_MESSAGES: EnglishTable = {
     "Checks the manuscript against an academic review checklist: evidence sources, citation accuracy, consistent terminology, logic of the argument, and formatting.",
   "依据大纲、术语规范与调研证据，在受控文稿目录内撰写学术章节正文。":
     "Writes academic chapters in the manuscript folder, based on the outline, terminology rules, and research evidence.",
+  "{0}共 {1} 字，达到约定（{2}），由 {3} 字补写而来":
+    "{0} has {1} words, meeting the target ({2}), expanded from {3}",
+  "{0}共 {1} 字，达到约定（{2}）":
+    "{0} has {1} words, meeting the target ({2})",
+  "{0}共 {1} 字，仍少于约定的{2}（{3}）":
+    "{0} has {1} words, still short of the target of {2} ({3})",
+  "{0}共 {1} 字，仍少于约定的{2}":
+    "{0} has {1} words, still short of the target of {2}",
+  约定: "Rule",
+  决定: "Decision",
+  "位置不明:{0} {1}": "Unknown location, line {0}: {1}",
+  "位置不明 {0}": "Unknown location: {0}",
+  "{0}；其他文件有 {1} 处问题": [
+    "{0}; {1} issue in other files",
+    "{0}; {1} issues in other files",
+  ],
+  "{0}已修正，可以编译，没有超宽内容":
+    "{0} was fixed and compiles, with nothing running past the margins",
+  "{0}可以编译，没有超宽内容":
+    "{0} compiles, with nothing running past the margins",
+  "{0}排版修正没有完成，仍有 {1} 处问题": [
+    "{0} wasn't fully fixed: {1} layout issue left",
+    "{0} wasn't fully fixed: {1} layout issues left",
+  ],
+  "{0}修正两轮后仍有 {1} 处问题": [
+    "{0} still has {1} issue after two rounds of fixes",
+    "{0} still has {1} issues after two rounds of fixes",
+  ],
+  "{0}还有 {1} 处排版问题，已交给编辑修正": [
+    "{0} has {1} layout issue, passed to the Editor to fix",
+    "{0} has {1} layout issues, passed to the Editor to fix",
+  ],
+  "{0} 等 {1} 个文件": [
+    "{0}, and others ({1} file in all)",
+    "{0}, and others ({1} files in all)",
+  ],
+  "工作流{0}，写入 {1}": "Workflow status: {0}; files written: {1}",
+  "工作流{0}，没有写入文件": "Workflow status: {0}; no files written",
+  "{0}，还有 {1} 条质询未解决。": [
+    "{0}; {1} challenge still unresolved.",
+    "{0}; {1} challenges still unresolved.",
+  ],
+  "{0} 无法编码这些字符：{1}。请改用 UTF-8，或先修改这些字符。":
+    "{0} can't encode these characters: {1}. Use UTF-8 instead, or change these characters first.",
+  "没有找到主文件 {0}": "couldn't find the main file {0}",
+  没有找到主文件: "couldn't find the main file",
+  "未检测到上下文长度，可手动填写（{0}）":
+    "Couldn't detect the context length, so enter it yourself. Reason: {0}",
+  "OpenAI 类接口通常需要 Base URL 以 /v1 结尾":
+    "OpenAI-compatible APIs usually need a base URL that ends in /v1",
+  "接口或模型不存在（HTTP {0}）": "The API or model doesn't exist (HTTP {0})",
+  接口返回的不是JSON: "The API didn't return JSON",
+  "MOBI/AZW3 暂不支持，可先用 Calibre 转成 EPUB":
+    "MOBI and AZW3 aren't supported yet; convert the file to EPUB first, for example with Calibre",
+  "旧版 .doc 暂不支持，请另存为 .docx":
+    "old .doc files aren't supported yet; save the file as .docx",
+  "不支持的文件类型 {0}。支持：{1}":
+    "This file type isn't supported: {0}. Supported types: {1}",
+  文稿摘要: "Manuscript summaries",
+  章节摘要: "Chapter summaries",
+  已确认记录: "Confirmed records",
+  已确认事实: "Confirmed facts",
 };
