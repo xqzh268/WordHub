@@ -2,7 +2,7 @@ import type { CommandPayloads, CommandResults } from "@wordhub/contracts";
 import { useEffect, useId, useState } from "react";
 import { cleanIpcError } from "../lib/errors";
 import { useWorkbench } from "../state/store";
-import { t, tm } from "../../i18n";
+import { role, t, tm } from "../../i18n";
 
 type ProjectPrefs = CommandResults["project.prefs.get"];
 type PrefsPatch = Omit<CommandPayloads["project.prefs.set"], "projectId">;
@@ -105,7 +105,7 @@ export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
       <p className="section-note">
         {t(
           "对话变长后，把早期的约定与决定整理成条目，继续带给各角色。使用{scribe}的模型，每次产生少量费用。默认开启。",
-          { scribe: academic ? t("记录员") : t("史官") },
+          { scribe: tm(academic ? role("记录员") : role("史官")) },
         )}
       </p>
       <form

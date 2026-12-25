@@ -9,4 +9,5 @@ export {
   setLocale,
   t,
 } from "./core";
+export { role } from "./roles";
 export { chapterText, tm } from "./tm";

@@ -1,6 +1,7 @@
 import type { Locale } from "@wordhub/contracts";
 import { EN_MESSAGES } from "./en-messages";
 import { EN_UI } from "./en-ui";
+import { ROLE_NAMES } from "./roles";
 
 /** 主进程与界面共用，不依赖 React 与 window。键就是中文原句。 */
 export type LocalePreference = "system" | Locale;
@@ -80,11 +81,11 @@ export function english(text: string): EnglishTable[string] | undefined {
   return undefined;
 }
 
-/** 不论界面语言，取一个名字的英文；@ 提及两种写法都要认。 */
-export function englishName(name: string): string | undefined {
-  const entry = english(name);
-  return entry === undefined ? undefined : pickPlural(entry);
-}
+/** 不论界面语言，取内置角色的英文名；@ 提及两种写法都要认。 */
+export const englishName = (name: string): string | undefined =>
+  Object.hasOwn(ROLE_NAMES, name)
+    ? ROLE_NAMES[name as keyof typeof ROLE_NAMES]
+    : undefined;
 
 /** 按界面语言取句式，尚未代入参数。查不到英文时用中文。 */
 export function template(text: string, params?: Params): string {

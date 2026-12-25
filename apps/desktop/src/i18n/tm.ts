@@ -2,6 +2,7 @@ import { parseChapterNumber } from "@wordhub/novel";
 import {
   type EnglishTable,
   english,
+  englishName,
   englishTables,
   fill,
   getLocale,
@@ -104,6 +105,9 @@ function captured(text: string): string {
 }
 
 function single(text: string): string | undefined {
+  // 后台说到“编辑”都是指角色，不是按钮
+  const role = englishName(text);
+  if (role !== undefined) return role;
   const entry = english(text);
   if (entry !== undefined) return pickPlural(entry);
   return ordinal(text) ?? tenThousands(text) ?? byPattern(text, "strict");

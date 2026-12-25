@@ -12,6 +12,8 @@ const HAN = /\p{Script=Han}/u;
 /** 只有标点的拼接（如 `${a}：${b}`）同样要按语言换。 */
 const CHINESE = /[\p{Script=Han}，。：；！？、《》「」【】（）]/u;
 const TRANSLATORS = new Set(["t", "m", "tm", "rich"]);
+/** 角色名的英文在 i18n/roles.ts，不算待译的键。 */
+const ROLE = "role";
 const CONTEXT_CHARS = 160;
 
 function sourceFiles(dir) {
@@ -75,10 +77,11 @@ function literals(node) {
 /** 界面与主进程：全部的键，以及没有经过 t / m / tm / rich 的中文。 */
 export function scanDesktop() {
   const keys = new Map();
+  const roles = new Set();
   const loose = [];
   const mismatched = [];
   const files = sourceFiles(DESKTOP).filter(
-    (file) => !/\/i18n\/(?:en-[a-z]+|untranslated)\.ts$/u.test(file),
+    (file) => !/\/i18n\/(?:en-[a-z]+|untranslated|roles)\.ts$/u.test(file),
   );
   for (const file of files) {
     const source = parse(file);
@@ -86,6 +89,11 @@ export function scanDesktop() {
     const visit = (node) => {
       if (ts.isImportDeclaration(node)) return;
       const name = ts.isCallExpression(node) && node.expression.getText();
+      if (name === ROLE)
+        for (const literal of literals(node.arguments[0])) {
+          taken.add(literal);
+          roles.add(literal.text);
+        }
       if (name && TRANSLATORS.has(name) && node.arguments[0]) {
         mismatched.push(...parameterProblems(source, node, name));
         for (const literal of literals(node.arguments[0])) {
@@ -117,6 +125,7 @@ export function scanDesktop() {
   }
   return {
     keys: [...keys].map(([key, value]) => ({ key, ...value })),
+    roles: [...roles],
     loose,
     mismatched,
   };
@@ -338,8 +347,11 @@ const isComparison = (node) =>
   ts.isCaseClause(node.parent);
 
 export function collectKeys() {
-  const ui = scanDesktop().keys;
-  return { ui, messages: scanMessages(ui) };
+  const { keys: ui, roles } = scanDesktop();
+  return {
+    ui,
+    messages: scanMessages(ui).filter(({ key }) => !roles.includes(key)),
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

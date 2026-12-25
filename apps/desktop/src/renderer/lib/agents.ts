@@ -1,5 +1,5 @@
 import type { ProjectKind } from "@wordhub/contracts";
-import { englishName, m, t, tm } from "../../i18n";
+import { englishName, m, role, t, tm } from "../../i18n";
 
 export type AgentMeta = {
   id: string;
@@ -14,7 +14,7 @@ export type AgentMeta = {
 export const AGENTS: AgentMeta[] = [
   {
     id: "planner",
-    name: m("纲领"),
+    name: role("纲领"),
     color: "var(--agent-planner)",
     role: m("问询需求，规划大纲与人物"),
     model: "deepseek-v4-pro",
@@ -22,7 +22,7 @@ export const AGENTS: AgentMeta[] = [
   },
   {
     id: "writer",
-    name: m("写手"),
+    name: role("写手"),
     color: "var(--agent-writer)",
     role: m("按章撰写正文"),
     model: "deepseek-v4-pro",
@@ -30,7 +30,7 @@ export const AGENTS: AgentMeta[] = [
   },
   {
     id: "editor",
-    name: m("编辑"),
+    name: role("编辑"),
     color: "var(--agent-editor)",
     role: m("语言、格式与字数校验"),
     model: "deepseek-flash",
@@ -38,7 +38,7 @@ export const AGENTS: AgentMeta[] = [
   },
   {
     id: "reviewer",
-    name: m("评审"),
+    name: role("评审"),
     color: "var(--agent-reviewer)",
     role: m("核验设定，纠正偏离大纲"),
     model: "deepseek-v4-pro",
@@ -46,7 +46,7 @@ export const AGENTS: AgentMeta[] = [
   },
   {
     id: "observer",
-    name: m("史官"),
+    name: role("史官"),
     color: "var(--agent-observer)",
     role: m("抽取人物、事实与关系"),
     model: "deepseek-flash",
@@ -58,7 +58,7 @@ export const AGENTS: AgentMeta[] = [
 export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "planner",
-    name: m("纲领"),
+    name: role("纲领"),
     color: "var(--agent-planner)",
     role: m("拆解写作任务，规划论文大纲与结构"),
     model: "deepseek-v4-pro",
@@ -66,7 +66,7 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   },
   {
     id: "researcher",
-    name: m("调研"),
+    name: role("调研"),
     color: "var(--agent-researcher)",
     role: m("梳理文献、代码仓与实验证据"),
     model: "deepseek-v4-pro",
@@ -74,7 +74,7 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   },
   {
     id: "writer",
-    name: m("写手"),
+    name: role("写手"),
     color: "var(--agent-writer)",
     role: m("按章撰写规范学术正文"),
     model: "deepseek-v4-pro",
@@ -82,7 +82,7 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   },
   {
     id: "editor",
-    name: m("编辑"),
+    name: role("编辑"),
     color: "var(--agent-editor)",
     role: m("润色学术表达、格式与术语"),
     model: "deepseek-flash",
@@ -90,7 +90,7 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   },
   {
     id: "reviewer",
-    name: m("评审"),
+    name: role("评审"),
     color: "var(--agent-reviewer)",
     role: m("核查证据来源、引用与论证逻辑"),
     model: "deepseek-v4-pro",
@@ -98,7 +98,7 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   },
   {
     id: "observer",
-    name: m("记录员"),
+    name: role("记录员"),
     color: "var(--agent-observer)",
     role: m("整理术语表、核心结论与章节摘要"),
     model: "deepseek-flash",
@@ -143,7 +143,7 @@ export const agentById = (id: string): AgentMeta =>
 /** 自建角色的名字与说明由作者写，照原样显示。 */
 export const agentName = (agent: Pick<AgentMeta, "id" | "name">): string =>
   activeBuiltinAgents().some((item) => item.id === agent.id)
-    ? t(agent.name)
+    ? tm(agent.name)
     : agent.name;
 export const agentRole = (agent: AgentMeta): string =>
   customAgents.some((item) => item.id === agent.id)

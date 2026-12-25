@@ -5,6 +5,8 @@ export type LooseText = { file: string; at: string; text: string };
 
 export function scanDesktop(): {
   keys: UiKey[];
+  /** 内置角色名，英文在 i18n/roles.ts。 */
+  roles: string[];
   loose: LooseText[];
   /** 占位符与参数名对不上的调用。 */
   mismatched: string[];

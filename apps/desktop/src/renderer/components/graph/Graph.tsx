@@ -15,7 +15,7 @@ import { Knowledge } from "./Knowledge";
 import { type SimState, Simulation, initialSim } from "./Simulation";
 import { GraphEmpty, GraphStatus } from "./Status";
 import { GRAPH_KINDS, kindLabels } from "./shared";
-import { chapterText, m, t } from "../../../i18n";
+import { chapterText, m, role, t, tm } from "../../../i18n";
 import { joinPhrases } from "../../../i18n/format";
 import { projectTitle } from "../../lib/names";
 
@@ -226,7 +226,7 @@ export function GraphView() {
   };
 
   const labels = kindLabels(academic);
-  const scribe = academic ? t("记录员") : t("史官");
+  const scribe = tm(academic ? role("记录员") : role("史官"));
   const title = academic ? t("概念图谱") : t("关系图谱");
   const people = graph.nodes.filter((item) => item.kind === "person").length;
   const relations = graph.edges.filter((edge) => edge.kind === "person").length;
