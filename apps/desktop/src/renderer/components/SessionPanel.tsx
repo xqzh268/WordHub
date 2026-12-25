@@ -7,7 +7,7 @@ import { ModelPicker } from "./ModelPicker";
 import { pickReasoning, shortModel } from "../lib/models";
 import { useWorkbench } from "../state/store";
 import { ProjectControls } from "./ProjectControls";
-import { Seal } from "./Seal";
+import { AgentDot } from "./AgentDot";
 
 type ModelData = CommandResults["settings.models"];
 
@@ -156,15 +156,16 @@ export function SessionPanel() {
                         : `${agent.name} · ${agent.role}（定稿时自动运行，不单独对话）`
                     }
                   >
-                    <Seal glyph={agent.glyph} color={agent.color} size={22} />
+                    <AgentDot color={agent.color} />
                     <span className="agent-name">{agent.name}</span>
                     {isWorking && (
                       <span className="pulse-dot" aria-label="工作中" />
                     )}
                   </button>
                   <button
-                    className="agent-model agent-model-btn"
+                    className="agent-model"
                     data-testid={`agent-model-${agent.id}`}
+                    aria-expanded={pickerFor === agent.id}
                     onClick={() =>
                       setPickerFor(pickerFor === agent.id ? null : agent.id)
                     }
@@ -173,7 +174,7 @@ export function SessionPanel() {
                         ? `已配置 ${configured?.provider ?? ""}/${configured?.id ?? ""} · 最近一次实际使用 ${used.model}${used.reasoning ? ` / ${used.reasoning}` : ""}。点击切换`
                         : `已配置 ${configured?.provider ?? ""}/${configured?.id ?? ""}。点击切换`
                     }
-                    aria-label={`${agent.name}的模型`}
+                    aria-label={`${agent.name}的模型：${shownId}，思考 ${shownReasoning}`}
                   >
                     <span className="agent-model-id">
                       {shortModel(shownId)}
@@ -269,9 +270,7 @@ export function SessionPanel() {
               }
               onClick={() => setFormFor("new")}
             >
-              <span className="seal-add">
-                <Plus size={13} strokeWidth={1.5} />
-              </span>
+              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
               <span className="agent-name">新建 Agent</span>
             </button>
           </li>

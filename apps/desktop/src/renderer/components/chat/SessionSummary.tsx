@@ -88,11 +88,7 @@ export function SummaryPanel({
 
   return (
     <div id={id} className="summary-panel selectable">
-      {!state.enabled && (
-        <p className="summary-hint">
-          自动整理已在项目设置里关闭，现有摘要不会带入。
-        </p>
-      )}
+      {!state.enabled && <p>自动整理已在项目设置里关闭，现有摘要不会带入。</p>}
       {state.error && (
         <p className="summary-error">上次整理失败：{state.error}</p>
       )}
@@ -103,7 +99,7 @@ export function SummaryPanel({
         </section>
       ))}
       {summary && entries.length === 0 && (
-        <p className="summary-hint">已整理的内容里没有需要记下的条目。</p>
+        <p>已整理的内容里没有需要记下的条目。</p>
       )}
       {summary?.progress && (
         <section>
@@ -121,9 +117,7 @@ export function SummaryPanel({
         </details>
       )}
       <footer>
-        {summary && (
-          <p className="summary-hint">{summaryMeta(summary).join(" · ")}</p>
-        )}
+        {summary && <p>{summaryMeta(summary).join(" · ")}</p>}
         {confirming ? (
           <div className="summary-confirm">
             <p>
@@ -191,7 +185,7 @@ function EntryRow({
     <li data-testid={`summary-entry-${entry.id}`} data-status={entry.status}>
       <p className="summary-text">{entry.text}</p>
       {entry.quote && <q className="summary-quote">{entry.quote}</q>}
-      {note && <p className="summary-hint">{note}</p>}
+      {note && <p>{note}</p>}
       <div className="summary-actions">
         <span>第 {entry.turn} 轮</span>
         <button

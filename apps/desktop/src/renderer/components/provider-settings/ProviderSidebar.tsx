@@ -26,7 +26,7 @@ export function ProviderSidebar({
         <strong>已配置服务商</strong>
         <button
           type="button"
-          className="btn btn-primary provider-add-btn"
+          className="btn btn-accent provider-add-btn"
           data-testid="provider-add-btn"
           onClick={onStartAdd}
         >

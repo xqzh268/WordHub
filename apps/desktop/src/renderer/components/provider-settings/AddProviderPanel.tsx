@@ -77,7 +77,7 @@ export function AddProviderPanel({
       <div className="detail-card-head">
         <div>
           <h3>添加服务商</h3>
-          <span className="section-note" style={{ margin: 0 }}>
+          <span className="section-note">
             从 Pi 内置目录一键启用官方服务商，或接入任意 OpenAI / Anthropic
             兼容中转站。
           </span>
@@ -210,7 +210,7 @@ export function AddProviderPanel({
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-accent"
                     data-testid={`preset-add-${item.id}`}
                     disabled={Boolean(busyId)}
                     onClick={() => void handleAddPreset(item.id)}

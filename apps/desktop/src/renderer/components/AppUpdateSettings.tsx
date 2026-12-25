@@ -171,7 +171,7 @@ export function AppUpdateSettings() {
                 <>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn"
                     disabled={busy || state.installMode === "dev"}
                     onClick={() =>
                       void runAction(() =>
@@ -312,20 +312,20 @@ export function AppUpdateSettings() {
           )}
 
           {state.status === "available" && !state.canAutoUpdate && (
-            <p className="section-note update-note-inline">
+            <p className="section-note">
               当前为便携版（ZIP 解压运行），不支持应用内覆盖安装，请前往 GitHub
               Releases 下载新版本压缩包或安装包。
             </p>
           )}
 
           {state.status === "downloaded" && worker === "busy" && (
-            <p className="section-note update-note-inline is-error">
+            <p className="section-note is-error">
               当前有正在运行的写作任务，请等待完成或中止后再重启安装。
             </p>
           )}
 
           {state.status === "downloaded" && (
-            <p className="section-note update-note-inline">
+            <p className="section-note">
               安装包已通过 SHA-512 校验；因当前安装包尚未签名，安装程序启动时
               Windows SmartScreen 可能提示确认，选择“仍要运行”即可。
             </p>

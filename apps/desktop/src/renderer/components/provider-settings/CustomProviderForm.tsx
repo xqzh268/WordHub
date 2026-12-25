@@ -130,7 +130,7 @@ export function CustomProviderForm({
         <div className="detail-card-head" style={{ marginBottom: 4 }}>
           <div>
             <h3>编辑自定义服务商：{provider.label}</h3>
-            <span className="section-note" style={{ margin: 0 }}>
+            <span className="section-note">
               可修改名称、协议、Base URL 与模型清单，已保存的密钥保持不变。
             </span>
           </div>
@@ -248,7 +248,6 @@ export function CustomProviderForm({
                 <span>{API_LABELS[item.api]}</span>
                 <span
                   className={`section-note ${PROBE_STATUS[item.status].tone}`}
-                  style={{ margin: 0 }}
                 >
                   {[
                     PROBE_STATUS[item.status].label,
@@ -323,7 +322,7 @@ export function CustomProviderForm({
         )}
       </div>
 
-      <p className="section-note" style={{ margin: 0 }}>
+      <p className="section-note">
         {editing
           ? "已保存的密钥保持不变。"
           : "保存后即可在服务商详情页配置密钥或测试连接；"}

@@ -166,7 +166,7 @@ export function CcSwitchImportPanel({
   return (
     <div className="ccs-panel" data-testid="ccs-panel">
       <div className="ccs-source">
-        <p className="section-note" style={{ margin: 0 }}>
+        <p className="section-note">
           只读取 CC Switch
           的配置，不会修改它。密钥导入后由系统安全存储加密保存，界面只显示末四位。
           {scan && (
@@ -278,7 +278,6 @@ export function CcSwitchImportPanel({
               <li
                 key={item.key}
                 className={`section-note ${item.ok ? "is-ok" : "is-error"}`}
-                style={{ margin: 0 }}
                 data-testid={`ccs-result-${item.key}`}
               >
                 {nameOf(item.key)}：
@@ -410,7 +409,7 @@ function ModelChooser({
 
   return (
     <div className="ccs-models">
-      <div className="credential-row" style={{ marginTop: 0 }}>
+      <div className="credential-row">
         <button
           type="button"
           className="btn"
@@ -494,9 +493,7 @@ function ModelChooser({
             </label>
           ))}
           {matched.length === 0 && (
-            <p className="section-note" style={{ margin: 0 }}>
-              没有匹配的模型。
-            </p>
+            <p className="section-note">没有匹配的模型。</p>
           )}
           {matched.length > MAX_VISIBLE_MODELS && (
             <p className="section-note" style={{ margin: "6px 0 0" }}>
@@ -507,7 +504,7 @@ function ModelChooser({
         </div>
       )}
 
-      <p className="section-note" style={{ margin: 0 }}>
+      <p className="section-note">
         已选 {draft.picked.length} 个模型。
         {draft.picked.length === 0
           ? "请获取模型列表后勾选，或手动填写模型 ID。"

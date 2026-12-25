@@ -1,11 +1,10 @@
 import {
+  ChevronRight,
   Eye,
   EyeOff,
-  KeyRound,
   Pencil,
   RefreshCw,
   Trash2,
-  Wallet,
 } from "lucide-react";
 import type { CommandResults } from "@wordhub/contracts";
 import { useState } from "react";
@@ -238,117 +237,37 @@ export function ProviderDetail({
     >
       <div className="detail-card-head">
         <div className="detail-head-title">
-          <div className="detail-title-row">
-            <h3>{provider.label}</h3>
-            <span className="tag">
-              {provider.userDefined ? "自定义" : "预设"}
-            </span>
-            <span className="tag">{apiProtocolLabel(provider.api)}</span>
-            {provider.origin && (
-              <span
-                className="tag"
-                data-testid="provider-origin"
-                title={`来源配置：${provider.origin.key}`}
-              >
-                来自 CC Switch
-              </span>
-            )}
-            {!provider.enabled && (
-              <span className="tag tag-danger">已停用</span>
-            )}
-          </div>
-          <code className="detail-provider-id mono">{provider.id}</code>
+          <h3>{provider.label}</h3>
+          {!provider.enabled && <span className="tag tag-danger">已停用</span>}
         </div>
-
-        <div className="detail-head-actions">
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={provider.enabled}
-              onChange={(event) => void toggleEnabled(event.target.checked)}
-              aria-label={`启用${provider.label}`}
-            />
-            <span>启用</span>
-          </label>
-          {provider.origin && (
-            <button
-              type="button"
-              className="btn"
-              data-testid="ccs-update"
-              title="重新读取 CC Switch 中的地址、协议和密钥，模型不变"
-              disabled={updating || !encryption}
-              onClick={() => {
-                if (provider.origin)
-                  void updateFromCcSwitch(provider.origin.key);
-              }}
-            >
-              <RefreshCw size={12} className={updating ? "spin" : ""} />
-              <span>{updating ? "更新中…" : "从 CC Switch 更新"}</span>
-            </button>
-          )}
-          {provider.userDefined && (
-            <button
-              type="button"
-              className="btn"
-              onClick={onEdit}
-              aria-label={`编辑${provider.label}`}
-            >
-              <Pencil size={12} />
-              <span>编辑</span>
-            </button>
-          )}
-          {provider.removable &&
-            (confirmRemove ? (
-              <div className="confirm-remove-group">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => void removeProvider()}
-                >
-                  确认移除（同时删除密钥）
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setConfirmRemove(false)}
-                >
-                  取消
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setConfirmRemove(true)}
-              >
-                <Trash2 size={12} />
-                <span>移除</span>
-              </button>
-            ))}
-        </div>
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={provider.enabled}
+            onChange={(event) => void toggleEnabled(event.target.checked)}
+            aria-label={`启用${provider.label}`}
+          />
+          <span>启用</span>
+        </label>
       </div>
 
-      <div className="detail-subcard">
-        <div className="detail-subcard-row">
-          <span className="detail-subcard-label">
-            <KeyRound size={13} />
-            <span>API 密钥</span>
-          </span>
+      <div className="detail-block">
+        <div className="detail-row">
+          <span className="detail-label">密钥</span>
           <span className={`detail-auth-badge ${authBadge.tone}`}>
             {authBadge.text}
           </span>
           {provider.auth.source === "stored credential" && (
             <button
               type="button"
-              className="btn detail-delete-key-btn"
+              className="btn btn-danger"
               onClick={() => void removeSecret()}
             >
               删除已保存的密钥
             </button>
           )}
         </div>
-
-        <div className="credential-row" style={{ marginTop: 0 }}>
+        <div className="credential-row">
           <div className="secret-input-wrap">
             <input
               className="text-input mono"
@@ -357,8 +276,8 @@ export function ProviderDetail({
               onChange={(event) => setSecret(event.target.value)}
               placeholder={
                 provider.auth.configured
-                  ? "输入新 API key 以替换（不会回显）"
-                  : "输入 API key，系统安全存储加密保存"
+                  ? "输入新密钥以替换（不会回显）"
+                  : "输入密钥，由系统安全存储加密保存"
               }
               aria-label={`${provider.label} API key`}
             />
@@ -379,106 +298,6 @@ export function ProviderDetail({
           >
             保存
           </button>
-        </div>
-
-        <div className="detail-subcard-row">
-          <span className="detail-subcard-label">
-            <Wallet size={13} />
-            <span>余额</span>
-          </span>
-          {balance && (
-            <span
-              className={`detail-balance ${balance.ok === false ? "is-error" : ""}`}
-              role="status"
-              data-testid="provider-balance"
-            >
-              {balance.text}
-            </span>
-          )}
-          <button
-            type="button"
-            className="btn detail-delete-key-btn"
-            data-testid="provider-balance-btn"
-            disabled={checkingBalance || !provider.auth.configured}
-            onClick={() => void queryBalance()}
-          >
-            查询余额
-          </button>
-        </div>
-
-        <div className="detail-baseurl-block">
-          <div className="detail-baseurl-head">
-            <span>接口地址（Base URL）</span>
-            {hasCustomBaseUrl && <span className="tag">已自定义中转地址</span>}
-          </div>
-          {provider.userDefined ? (
-            <div className="detail-readonly-url">
-              <code className="mono">{provider.baseUrl || "未设置"}</code>
-              <button type="button" className="btn" onClick={onEdit}>
-                修改配置
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="credential-row" style={{ marginTop: 0 }}>
-                <input
-                  className="text-input mono"
-                  value={baseUrlInput}
-                  onChange={(event) => setBaseUrlInput(event.target.value)}
-                  placeholder={provider.defaultBaseUrl ?? "https://..."}
-                  aria-label={`${provider.label} Base URL`}
-                />
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={
-                    savingUrl ||
-                    !baseUrlInput.trim() ||
-                    baseUrlInput.trim().replace(/\/+$/u, "") ===
-                      (provider.baseUrl ?? "").replace(/\/+$/u, "")
-                  }
-                  onClick={() => void saveBaseUrl(baseUrlInput)}
-                >
-                  保存地址
-                </button>
-                {hasCustomBaseUrl && (
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={savingUrl}
-                    onClick={() => void saveBaseUrl(null)}
-                  >
-                    恢复默认
-                  </button>
-                )}
-              </div>
-              {provider.defaultBaseUrl && (
-                <span className="detail-url-hint">
-                  官方默认：
-                  <code className="mono">{provider.defaultBaseUrl}</code>
-                  （如需走代理或中转站可直接修改后保存）
-                </span>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="detail-test-row">
-          {testCandidates.length > 1 && (
-            <select
-              className="text-input"
-              value={testModel}
-              onChange={(event) => setTestModel(event.target.value)}
-              aria-label={`${provider.label}测试用模型`}
-            >
-              <option value="">测试用模型：自动选最便宜</option>
-              {testCandidates.slice(0, 80).map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.label}
-                </option>
-              ))}
-            </select>
-          )}
           <button
             type="button"
             className="btn"
@@ -488,13 +307,11 @@ export function ProviderDetail({
             {testing ? "测试中…" : "测试连接"}
           </button>
         </div>
-
         {(connNote || testResult) && (
-          <div className="detail-feedback-stack">
+          <div className="detail-block">
             {connNote && (
               <p
                 className={`section-note ${connNote.ok ? "is-ok" : "is-error"}`}
-                style={{ margin: 0 }}
               >
                 {connNote.text}
               </p>
@@ -503,7 +320,6 @@ export function ProviderDetail({
               <p
                 className={`section-note ${testResult.ok === undefined ? "" : testResult.ok ? "is-ok" : "is-error"}`}
                 data-testid={`test-result-${provider.id}`}
-                style={{ margin: 0 }}
               >
                 {testResult.text}
               </p>
@@ -512,11 +328,198 @@ export function ProviderDetail({
         )}
       </div>
 
-      <ProviderModelsManager
-        provider={provider}
-        onChanged={onChanged}
-        onEditCustom={provider.userDefined ? onEdit : undefined}
-      />
+      <div className="detail-row">
+        <span className="detail-label">余额</span>
+        {balance && (
+          <span
+            className={`detail-balance ${balance.ok === false ? "is-error" : ""}`}
+            role="status"
+            data-testid="provider-balance"
+          >
+            {balance.text}
+          </span>
+        )}
+        <button
+          type="button"
+          className="btn"
+          data-testid="provider-balance-btn"
+          disabled={checkingBalance || !provider.auth.configured}
+          onClick={() => void queryBalance()}
+        >
+          查询余额
+        </button>
+      </div>
+
+      <details className="detail-advanced" data-testid="provider-advanced">
+        <summary>
+          <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
+          高级设置
+        </summary>
+        <div className="detail-advanced-body">
+          <div className="detail-block">
+            <div className="detail-meta">
+              <span>
+                {provider.userDefined ? "自定义服务商" : "预设服务商"}
+              </span>
+              <span>{apiProtocolLabel(provider.api)}</span>
+              <code>{provider.id}</code>
+              {provider.origin && (
+                <span
+                  data-testid="provider-origin"
+                  title={`来源配置：${provider.origin.key}`}
+                >
+                  来自 CC Switch
+                </span>
+              )}
+            </div>
+            {(provider.origin ||
+              provider.userDefined ||
+              provider.removable) && (
+              <div className="detail-head-actions">
+                {provider.origin && (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="ccs-update"
+                    title="重新读取 CC Switch 中的地址、协议和密钥，模型不变"
+                    disabled={updating || !encryption}
+                    onClick={() => {
+                      if (provider.origin)
+                        void updateFromCcSwitch(provider.origin.key);
+                    }}
+                  >
+                    <RefreshCw size={12} className={updating ? "spin" : ""} />
+                    <span>{updating ? "更新中…" : "从 CC Switch 更新"}</span>
+                  </button>
+                )}
+                {provider.userDefined && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={onEdit}
+                    aria-label={`编辑${provider.label}`}
+                  >
+                    <Pencil size={12} />
+                    <span>编辑</span>
+                  </button>
+                )}
+                {provider.removable &&
+                  (confirmRemove ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => void removeProvider()}
+                      >
+                        确认移除（同时删除密钥）
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => setConfirmRemove(false)}
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => setConfirmRemove(true)}
+                    >
+                      <Trash2 size={12} />
+                      <span>移除</span>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          <div className="detail-block">
+            <div className="detail-row">
+              <span className="detail-label">接口地址</span>
+              {hasCustomBaseUrl && (
+                <span className="tag">已自定义中转地址</span>
+              )}
+            </div>
+            {provider.userDefined ? (
+              <div className="detail-row">
+                <code className="mono">{provider.baseUrl || "未设置"}</code>
+                <button type="button" className="btn" onClick={onEdit}>
+                  修改配置
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="credential-row">
+                  <input
+                    className="text-input mono"
+                    value={baseUrlInput}
+                    onChange={(event) => setBaseUrlInput(event.target.value)}
+                    placeholder={provider.defaultBaseUrl ?? "https://..."}
+                    aria-label={`${provider.label} Base URL`}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={
+                      savingUrl ||
+                      !baseUrlInput.trim() ||
+                      baseUrlInput.trim().replace(/\/+$/u, "") ===
+                        (provider.baseUrl ?? "").replace(/\/+$/u, "")
+                    }
+                    onClick={() => void saveBaseUrl(baseUrlInput)}
+                  >
+                    保存地址
+                  </button>
+                  {hasCustomBaseUrl && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={savingUrl}
+                      onClick={() => void saveBaseUrl(null)}
+                    >
+                      恢复默认
+                    </button>
+                  )}
+                </div>
+                {provider.defaultBaseUrl && (
+                  <span className="detail-hint">
+                    官方默认：
+                    <code>{provider.defaultBaseUrl}</code>
+                    （如需走代理或中转站可直接修改后保存）
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
+          {testCandidates.length > 1 && (
+            <div className="detail-block">
+              <span className="detail-label">测试用模型</span>
+              <select
+                className="text-input"
+                value={testModel}
+                onChange={(event) => setTestModel(event.target.value)}
+                aria-label={`${provider.label}测试用模型`}
+              >
+                <option value="">自动选最便宜的</option>
+                {testCandidates.slice(0, 80).map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <ProviderModelsManager
+            provider={provider}
+            onChanged={onChanged}
+            onEditCustom={provider.userDefined ? onEdit : undefined}
+          />
+        </div>
+      </details>
     </div>
   );
 }

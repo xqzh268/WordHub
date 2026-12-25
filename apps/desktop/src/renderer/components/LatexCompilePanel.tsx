@@ -355,7 +355,6 @@ export function LatexCompilePanel({
         >
           {" "}
           <span
-            className="latex-compile-status"
             role="status"
             data-testid="latex-compile-status"
             data-status={compiling ? "running" : (result?.status ?? "idle")}

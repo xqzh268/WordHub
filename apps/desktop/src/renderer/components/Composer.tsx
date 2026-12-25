@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listedAgents, routeMessage, type AgentMeta } from "../lib/agents";
 import { formatAttachmentSize } from "../lib/attachments";
 import { useWorkbench } from "../state/store";
-import { Seal } from "./Seal";
+import { AgentDot } from "./AgentDot";
 
 /** 光标前最后一个未完成的 @token（位于开头或空白之后）。 */
 function activeMention(
@@ -204,8 +204,8 @@ export function Composer() {
                       pick(agent);
                     }}
                   >
-                    <Seal glyph={agent.glyph} color={agent.color} size={22} />
-                    <span className="mention-name">{agent.name}</span>
+                    <AgentDot color={agent.color} />
+                    <span>{agent.name}</span>
                     <span className="mention-role">{agent.role}</span>
                   </button>
                 </li>
@@ -361,20 +361,14 @@ export function Composer() {
             data-testid="composer-model"
             title={`${target.name} 使用的模型与思考强度${modelKey ? `：${modelKey}` : ""}`}
           >
-            <i style={{ background: target.color }} aria-hidden="true" />
-            <span>
-              {target.name} ·{" "}
-              {(modelKey
-                ? modelKey.slice(modelKey.indexOf("/") + 1)
-                : target.model
-              ).replace(/^deepseek-/u, "DeepSeek ")}{" "}
-              · 思考 {agentReasoning[target.id] ?? target.reasoning}
-            </span>
+            {target.name} ·{" "}
+            {(modelKey
+              ? modelKey.slice(modelKey.indexOf("/") + 1)
+              : target.model
+            ).replace(/^deepseek-/u, "DeepSeek ")}{" "}
+            · 思考 {agentReasoning[target.id] ?? target.reasoning}
           </span>
           <span className="composer-spacer" />
-          <span className="composer-hint">
-            <span className="kbd">Enter</span> 发送
-          </span>
           {running ? (
             <button
               className="send-btn stop"

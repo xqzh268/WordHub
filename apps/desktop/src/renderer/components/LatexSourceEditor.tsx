@@ -21,21 +21,20 @@ const latexLanguage = StreamLanguage.define(stex);
 
 const editorTheme = EditorView.theme({
   "&": {
-    backgroundColor: "var(--paper-sheet)",
+    backgroundColor: "var(--paper)",
     color: "var(--ink-1)",
-    fontSize: "13px",
   },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.7" },
+  ".cm-scroller": { font: "var(--type-code)" },
   ".cm-content": { padding: "12px 0", caretColor: "var(--ink-1)" },
   ".cm-line": { padding: "0 12px" },
   ".cm-gutters": {
-    backgroundColor: "var(--bg-canvas)",
-    borderRight: "1px solid var(--line)",
+    backgroundColor: "transparent",
+    border: "0",
     color: "var(--ink-3)",
   },
   ".cm-activeLine, .cm-activeLineGutter": {
-    backgroundColor: "var(--bg-active)",
+    backgroundColor: "color-mix(in srgb, var(--soft) 60%, transparent)",
   },
 });
 

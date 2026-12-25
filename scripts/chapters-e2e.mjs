@@ -251,7 +251,7 @@ try {
   check(
     "章节全部删除后显示空状态",
     (await sheetHas("等待第一章", 8000)) &&
-      (await sheet.locator(".blank-note").isVisible()) &&
+      (await sheet.getByRole("heading", { name: "等待第一章" }).isVisible()) &&
       (await chapterSelect.count()) === 0,
     await sheet.innerText(),
   );

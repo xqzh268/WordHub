@@ -119,7 +119,7 @@ export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
           </span>
         </label>
         <div>
-          <div className="credential-row" style={{ marginTop: 0 }}>
+          <div className="credential-row">
             <input
               className="text-input mono"
               id={amountId}
@@ -135,7 +135,7 @@ export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
               data-testid="run-budget-usd"
             />
             <button
-              className="btn btn-primary"
+              className="btn"
               type="submit"
               disabled={!prefs || saving || !amount.trim()}
               data-testid="run-budget-save"
@@ -154,7 +154,7 @@ export function ProjectWritingSettings({ projectId }: { projectId?: string }) {
               </button>
             )}
           </div>
-          <p id={hintId} className="section-note" style={{ margin: "8px 0 0" }}>
+          <p id={hintId} className="section-note" style={{ marginTop: 6 }}>
             预算适用于对话与写作流程，按配置的模型单价计算。启用后只调用价格已知的模型。
             每次调用前按模型的上下文与输出上限预留费用。预估低于上限时，余额也可能不足以发起下一次调用，运行会在调用前停止。设置从下一次新运行生效。
           </p>

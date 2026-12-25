@@ -96,9 +96,9 @@ async function stubFolderDialog(folder) {
 }
 
 async function expectProject(page, folder, kind) {
+  // 路径不常驻显示，在项目名的悬停提示里
   await page
-    .getByTestId("project-card")
-    .filter({ hasText: path.basename(folder) })
+    .locator(`[data-testid="project-card"][title*="${path.basename(folder)}"]`)
     .waitFor();
   const snapshot = await page.evaluate(() =>
     window.wordhub.invoke("workspace.getSnapshot", undefined),

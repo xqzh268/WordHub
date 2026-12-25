@@ -31,7 +31,7 @@ const TimelineRow = memo(function TimelineRow({
 });
 
 export function ChatPane() {
-  // 自建 Agent 登记后重新渲染，历史消息里的名字和头像才能对上
+  // 自建 Agent 登记后重新渲染，历史消息里的名字和颜色才能对上
   const customAgents = useWorkbench((s) => s.customAgents);
   const session = useWorkbench((s) =>
     s.sessions.find((x) => x.id === s.activeSessionId),
@@ -64,7 +64,7 @@ export function ChatPane() {
   }, [signal, session?.id]);
 
   return (
-    <section className="chat grain" aria-label="Agent 群聊">
+    <section className="chat" aria-label="Agent 群聊">
       <NotesBar />
       <div
         className="chat-scroll selectable"
@@ -112,7 +112,7 @@ export function ChatPane() {
       )}
       {project.folder && !activeRunId && !session?.history && (
         <button
-          className="review-shortcut"
+          className="btn review-shortcut"
           data-testid="request-review"
           onClick={() =>
             void send(
@@ -149,9 +149,7 @@ function EmptyChat() {
   const starters = academic ? ACADEMIC_STARTERS : NOVEL_STARTERS;
   return (
     <div className="empty-chat" data-testid="empty-chat">
-      <div className="empty-seal">
-        <Feather size={26} strokeWidth={1.25} aria-hidden="true" />
-      </div>
+      <Feather size={26} strokeWidth={1.25} aria-hidden="true" />
       <h2>{academic ? "从研究问题开始" : "从一个念头开始"}</h2>
       <p>
         {academic

@@ -7,6 +7,7 @@ import type {
   CommandResults,
   ReferencePatchPayload,
 } from "@wordhub/contracts";
+import { textLang } from "../../lib/lang";
 import { BookInfo } from "./BookInfo";
 import { type Book, segmentsFor, textRows } from "./model";
 
@@ -356,9 +357,18 @@ export function Reader(props: ReaderProps) {
           </div>
         )}
 
-        <div ref={reader} className="refs-text prose" data-testid="ref-text">
+        <div
+          ref={reader}
+          className="refs-text prose"
+          data-testid="ref-text"
+          lang={textLang(chapter?.text ?? "")}
+        >
           {rows.map((row) => (
-            <p key={row.offset} data-offset={row.offset}>
+            <p
+              key={row.offset}
+              data-offset={row.offset}
+              lang={textLang(row.text)}
+            >
               {segmentsFor(
                 row.text,
                 row.offset,

@@ -62,7 +62,7 @@ export function ProviderSettings({
       <div className="provider-section-head">
         <div>
           <h2>服务商与密钥</h2>
-          <p className="section-note" style={{ marginBottom: 0 }}>
+          <p className="section-note">
             密钥由系统安全存储加密保存，项目文件夹中不会写入密钥。
             {!encryption && "（当前系统安全存储不可用，无法保存密钥。）"}
           </p>
@@ -156,9 +156,7 @@ export function ProviderSettings({
             />
           ) : (
             <div className="provider-detail-card">
-              <p className="section-note" style={{ margin: 0 }}>
-                正在读取服务商配置…
-              </p>
+              <p className="section-note">正在读取服务商配置…</p>
             </div>
           )}
         </div>

@@ -477,19 +477,11 @@ export function AgentForm({
               />
             </label>
             <div className="avatar-row">
-              <span>头像</span>
-              <input
-                className="text-input"
-                value={draft.glyph}
-                maxLength={2}
-                onChange={(event) => patch({ glyph: event.target.value })}
-                placeholder={Array.from(draft.displayName)[0] ?? "字"}
-                aria-label="头像字"
-              />
+              <span>颜色</span>
               <span
                 className="swatches"
                 role="radiogroup"
-                aria-label="头像颜色"
+                aria-label="名字颜色"
               >
                 {COLORS.map((color) => (
                   <button
@@ -505,13 +497,13 @@ export function AgentForm({
                 ))}
               </span>
             </div>
-            <p className="section-note">
+            <p className="muted">
               保存在项目的 .wordhub/agents/{draft.name || "…"}
               /AGENT.md，可用文本编辑器直接修改，也能提交到版本库。
             </p>
             {error && (
               <p
-                className="section-note bad"
+                className="section-note is-error"
                 role="alert"
                 data-testid="agent-form-error"
               >
@@ -522,7 +514,7 @@ export function AgentForm({
               {editing && (
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-danger"
                   disabled={busy}
                   onClick={() => void remove()}
                   data-testid="agent-delete"

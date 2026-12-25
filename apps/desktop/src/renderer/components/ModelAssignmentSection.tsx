@@ -5,7 +5,7 @@ import { agentById, allAgents } from "../lib/agents";
 import { cleanIpcError } from "../lib/errors";
 import { pickReasoning } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
-import { Seal } from "./Seal";
+import { AgentDot } from "./AgentDot";
 
 type ModelData = CommandResults["settings.models"];
 
@@ -205,11 +205,7 @@ export function ModelAssignmentSection({
             (!hasProjectFolder && scope === "global");
           return (
             <li key={agent.id} data-testid={`model-assign-${agent.id}`}>
-              <Seal
-                glyph={meta.glyph === "?" ? "A" : meta.glyph}
-                color={meta.glyph === "?" ? "var(--agent-writer)" : meta.color}
-                size={24}
-              />
+              <AgentDot color={meta.color} />
               <div className="mt-role" title={agent.description}>
                 <span className="mt-name">{agent.displayName}</span>
                 <span
@@ -263,7 +259,7 @@ export function ModelAssignmentSection({
                 {canReset && (
                   <button
                     type="button"
-                    className="btn mt-reset-btn"
+                    className="btn"
                     data-testid={`agent-reset-${agent.id}`}
                     aria-label={`重置${agent.displayName}模型`}
                     title={

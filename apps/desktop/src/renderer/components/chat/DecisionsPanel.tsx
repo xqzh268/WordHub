@@ -47,7 +47,7 @@ export function DecisionsPanel({
 
   return (
     <div id={id} className="summary-panel selectable">
-      <p className="summary-hint">作者确认的定稿，所有会话和角色都会遵守。</p>
+      <p>作者确认的定稿，所有会话和角色都会遵守。</p>
       {groups.map((group) => (
         <section key={group.kind}>
           <h3>{group.title}</h3>

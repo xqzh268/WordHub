@@ -115,6 +115,8 @@ export async function openLiveProject({ folder, userData }) {
 
   return {
     projectId,
+    /** 当前窗口；restart 之后会换。 */
+    page: () => page,
     storage,
     events,
     invoke,

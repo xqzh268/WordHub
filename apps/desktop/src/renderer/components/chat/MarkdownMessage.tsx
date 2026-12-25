@@ -1,13 +1,19 @@
+import { textLang } from "../../lib/lang";
 import type { ElementType, ReactNode } from "react";
 
-function inlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/gu);
+/** 行内的粗体、强调与代码；强调的星号要紧贴文字，免得把乘号当成标记。 */
+export function inlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
+  const parts = text.split(
+    /(\*\*[^*]+\*\*|`[^`]+`|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*]))/gu,
+  );
   return parts.map((part, index) => {
     const key = `${keyPrefix}-${index}`;
     if (part.startsWith("**") && part.endsWith("**"))
       return <strong key={key}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("`") && part.endsWith("`"))
       return <code key={key}>{part.slice(1, -1)}</code>;
+    if (part.length > 2 && part.startsWith("*") && part.endsWith("*"))
+      return <em key={key}>{part.slice(1, -1)}</em>;
     return <span key={key}>{part}</span>;
   });
 }
@@ -27,9 +33,10 @@ export function MarkdownMessage({
   let list: { ordered: boolean; items: string[] } | null = null;
   const flushParagraph = () => {
     if (!paragraph.length) return;
+    const content = paragraph.join("\n");
     blocks.push(
-      <p key={`p-${blocks.length}`}>
-        {inlineMarkdown(paragraph.join("\n"), `p-${blocks.length}`)}
+      <p key={`p-${blocks.length}`} lang={textLang(content)}>
+        {inlineMarkdown(content, `p-${blocks.length}`)}
       </p>,
     );
     paragraph = [];
@@ -38,7 +45,10 @@ export function MarkdownMessage({
     if (!list) return;
     const List = list.ordered ? "ol" : "ul";
     blocks.push(
-      <List key={`list-${blocks.length}`}>
+      <List
+        key={`list-${blocks.length}`}
+        lang={textLang(list.items.join("\n"))}
+      >
         {list.items.map((item, index) => (
           <li key={`list-${blocks.length}-${index}`}>
             {inlineMarkdown(item, `list-${blocks.length}-${index}`)}
@@ -62,7 +72,7 @@ export function MarkdownMessage({
       const headingText = heading[2] ?? "";
       const Tag = `h${marks.length}` as ElementType;
       blocks.push(
-        <Tag key={`h-${blocks.length}`}>
+        <Tag key={`h-${blocks.length}`} lang={textLang(headingText)}>
           {inlineMarkdown(headingText, `h-${blocks.length}`)}
         </Tag>,
       );

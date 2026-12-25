@@ -123,6 +123,8 @@ export function InstantPreview({
               top: hit.top * scale,
               width: hit.width * scale,
               height: hit.height * scale,
+              // 模仿 PDF 里的中文宋体，不跟随界面字体
+              fontFamily: '"SimSun", var(--font-serif)',
               fontSize: hit.font * scale,
               lineHeight: hit.pitch * scale + "px",
               textIndent: hit.indent * scale,

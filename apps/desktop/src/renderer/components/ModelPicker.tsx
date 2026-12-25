@@ -382,9 +382,7 @@ export function ModelPicker({
                       <Pin size={11} style={{ marginRight: 4 }} />
                       常用模型
                     </span>
-                    <span className="mp-group-count">
-                      {pinnedEntries.length}
-                    </span>
+                    <span>{pinnedEntries.length}</span>
                   </div>
                   {pinnedEntries.map(({ provider, model }) =>
                     renderOption(provider, model, "pinned"),

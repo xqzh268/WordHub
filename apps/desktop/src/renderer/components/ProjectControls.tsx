@@ -159,13 +159,12 @@ export function ProjectControls() {
             data-testid="project-card"
             aria-expanded={!!projects}
             aria-controls={projects ? listId : undefined}
-            title={projects ? "收起项目" : "切换项目"}
+            title={[project.folder, projects ? "收起项目" : "切换项目"]
+              .filter(Boolean)
+              .join("\n")}
           >
             <span className="project-name">{project.name}</span>
-            <ChevronDown size={15} aria-hidden="true" />
-            <span className="project-path" title={project.folder ?? undefined}>
-              {project.folder}
-            </span>
+            <ChevronDown size={15} strokeWidth={1.5} aria-hidden="true" />
           </button>
           {projects && (
             <ul id={listId} className="project-options" aria-label="所有项目">
@@ -226,7 +225,6 @@ export function ProjectControls() {
                     {item.id === project.id && (
                       <Check size={14} aria-hidden="true" />
                     )}
-                    <span className="project-path">{item.folderPath}</span>
                   </button>
                   <button
                     type="button"
@@ -317,7 +315,7 @@ export function ProjectControls() {
               {!removing && (
                 <button
                   type="button"
-                  className="btn project-remove"
+                  className="btn btn-danger project-remove"
                   disabled={choosingFolder}
                   onClick={() => setRemoving(true)}
                 >

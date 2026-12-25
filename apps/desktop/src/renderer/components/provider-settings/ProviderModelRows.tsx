@@ -52,7 +52,7 @@ export function ProviderModelRows({
             <span className="model-row-index">模型 #{index + 1}</span>
             <button
               type="button"
-              className="btn model-row-delete"
+              className="btn"
               disabled={rows.length === 1}
               onClick={() =>
                 onChange((current) => current.filter((_, i) => i !== index))

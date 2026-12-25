@@ -5,7 +5,6 @@ import {
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { useWorkbench } from "../state/store";
 import type { View } from "../state/types";
 
@@ -36,20 +35,12 @@ export function Rail() {
   }) => (
     <button
       key={target}
-      className={`rail-btn tip ${view === target ? "active" : ""}`}
-      data-tip={label}
+      className={`rail-btn ${view === target ? "active" : ""}`}
       aria-label={label}
       aria-current={view === target ? "page" : undefined}
       data-testid={`rail-${target}`}
       onClick={() => setView(target)}
     >
-      {view === target && (
-        <motion.span
-          layoutId="rail-indicator"
-          className="rail-indicator"
-          transition={{ type: "spring", stiffness: 420, damping: 36 }}
-        />
-      )}
       <Icon size={20} strokeWidth={1.5} />
       {badge && <span className="rail-dot" aria-hidden="true" />}
     </button>

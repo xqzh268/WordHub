@@ -40,12 +40,7 @@ export function TurnSource({
         未能读取原文：{error}
       </p>
     );
-  if (!source && !error)
-    return (
-      <p className="summary-hint" role="status">
-        正在读取原文…
-      </p>
-    );
+  if (!source && !error) return <p role="status">正在读取原文…</p>;
   const parts = [
     { label: "作者", text: source ? source.user : quote },
     { label: "答复", text: source?.assistant },

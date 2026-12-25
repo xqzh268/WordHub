@@ -3,7 +3,6 @@ import type { ProjectKind } from "@wordhub/contracts";
 export type AgentMeta = {
   id: string;
   name: string;
-  glyph: string;
   color: string;
   role: string;
   model: string;
@@ -15,7 +14,6 @@ export const AGENTS: AgentMeta[] = [
   {
     id: "planner",
     name: "纲领",
-    glyph: "纲",
     color: "var(--agent-planner)",
     role: "问询需求，规划大纲与人物",
     model: "deepseek-v4-pro",
@@ -24,7 +22,6 @@ export const AGENTS: AgentMeta[] = [
   {
     id: "writer",
     name: "写手",
-    glyph: "写",
     color: "var(--agent-writer)",
     role: "按章撰写正文",
     model: "deepseek-v4-pro",
@@ -33,7 +30,6 @@ export const AGENTS: AgentMeta[] = [
   {
     id: "editor",
     name: "编辑",
-    glyph: "编",
     color: "var(--agent-editor)",
     role: "语言、格式与字数校验",
     model: "deepseek-flash",
@@ -42,7 +38,6 @@ export const AGENTS: AgentMeta[] = [
   {
     id: "reviewer",
     name: "评审",
-    glyph: "审",
     color: "var(--agent-reviewer)",
     role: "核验设定，纠正偏离大纲",
     model: "deepseek-v4-pro",
@@ -51,7 +46,6 @@ export const AGENTS: AgentMeta[] = [
   {
     id: "observer",
     name: "史官",
-    glyph: "史",
     color: "var(--agent-observer)",
     role: "抽取人物、事实与关系",
     model: "deepseek-flash",
@@ -64,7 +58,6 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "planner",
     name: "纲领",
-    glyph: "纲",
     color: "var(--agent-planner)",
     role: "拆解写作任务，规划论文大纲与结构",
     model: "deepseek-v4-pro",
@@ -73,7 +66,6 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "researcher",
     name: "调研",
-    glyph: "研",
     color: "var(--agent-researcher)",
     role: "梳理文献、代码仓与实验证据",
     model: "deepseek-v4-pro",
@@ -82,7 +74,6 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "writer",
     name: "写手",
-    glyph: "写",
     color: "var(--agent-writer)",
     role: "按章撰写规范学术正文",
     model: "deepseek-v4-pro",
@@ -91,7 +82,6 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "editor",
     name: "编辑",
-    glyph: "编",
     color: "var(--agent-editor)",
     role: "润色学术表达、格式与术语",
     model: "deepseek-flash",
@@ -100,7 +90,6 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "reviewer",
     name: "评审",
-    glyph: "审",
     color: "var(--agent-reviewer)",
     role: "核查证据来源、引用与论证逻辑",
     model: "deepseek-v4-pro",
@@ -109,7 +98,6 @@ export const ACADEMIC_AGENTS: AgentMeta[] = [
   {
     id: "observer",
     name: "记录员",
-    glyph: "记",
     color: "var(--agent-observer)",
     role: "整理术语表、核心结论与章节摘要",
     model: "deepseek-flash",
@@ -142,7 +130,6 @@ export const listedAgents = (): AgentMeta[] =>
 const unknownAgent = (id: string): AgentMeta => ({
   id,
   name: id,
-  glyph: "?",
   color: "var(--ink-4)",
   role: "已不存在的 Agent",
   model: "",
@@ -232,7 +219,6 @@ export function customAgentsFromModels(
     .map((agent) => ({
       id: agent.id,
       name: agent.displayName,
-      glyph: agent.avatar?.glyph || Array.from(agent.displayName)[0] || "?",
       color: agent.avatar?.color || "var(--ink-3)",
       role: agent.description ?? "自建 Agent",
       model: agent.model.id,

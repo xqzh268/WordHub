@@ -83,7 +83,7 @@ export function RemoteModelDiscovery({
 
   return (
     <div className="remote-discovery-block">
-      <div className="credential-row" style={{ marginTop: 0 }}>
+      <div className="credential-row">
         {showApiKeyField && (
           <input
             className="text-input mono"
@@ -110,7 +110,7 @@ export function RemoteModelDiscovery({
       </div>
       {remote && remote.length > 0 && (
         <div className="remote-models-box" data-testid="remote-models">
-          <div className="credential-row" style={{ marginTop: 0 }}>
+          <div className="credential-row">
             <input
               className="text-input"
               value={remoteFilter}
@@ -174,7 +174,7 @@ export function RemoteModelDiscovery({
               </p>
             )}
           </div>
-          <div className="credential-row" style={{ marginTop: 0 }}>
+          <div className="credential-row">
             <button
               type="button"
               className="btn btn-primary"

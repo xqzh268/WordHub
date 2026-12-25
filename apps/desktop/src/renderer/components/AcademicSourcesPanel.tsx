@@ -256,7 +256,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
         </div>
         <button
           type="button"
-          className="btn academic-sources-close"
+          className="btn"
           onClick={onClose}
           aria-label="收起工作区与挂载面板"
           data-testid="academic-sources-close"
@@ -294,7 +294,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
               />
               <button
                 type="submit"
-                className="btn btn-primary"
+                className="btn"
                 data-testid="academic-manuscript-dir-save"
                 disabled={savingDir || !dirInput.trim()}
               >
@@ -341,7 +341,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                     </div>
                     <button
                       type="button"
-                      className="btn academic-mount-remove"
+                      className="btn"
                       data-testid={`academic-remove-mount-${mount.id}`}
                       onClick={() => void handleRemoveMount(mount.id)}
                       title={`移除挂载 ${mount.label}`}
@@ -356,7 +356,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
           </div>
 
           <div
-            className="academic-mounts-block academic-template-block"
+            className="academic-mounts-block"
             data-testid="academic-template-section"
           >
             <div className="academic-mounts-head">
@@ -397,7 +397,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
                   </div>
                   <button
                     type="button"
-                    className="btn academic-mount-remove"
+                    className="btn"
                     data-testid="academic-clear-template"
                     onClick={() => void handleClearTemplate()}
                     title="清除已绑定的 Word 模板"
@@ -493,7 +493,7 @@ export function AcademicSourcesPanel({ onClose }: { onClose: () => void }) {
               data-testid="academic-workspace-tree"
             >
               {searchResult ? (
-                <div className="academic-search-results">
+                <div>
                   <div className="academic-tree-bar">
                     <span>
                       搜索“{searchResult.query}”命中{" "}

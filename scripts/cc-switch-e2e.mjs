@@ -10,6 +10,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
+import { openAdvanced } from "./lib/open-advanced.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const electronBinary = createRequire(import.meta.url)("electron");
@@ -485,6 +486,7 @@ try {
     "余额按需查询",
     (await page.textContent(id("provider-balance"))).includes("测试套餐"),
   );
+  await openAdvanced(page, "cc-relay-one");
   await page.click(id("test-model-claude-relay-main"));
   await page.waitForSelector(
     `${id("test-model-result-claude-relay-main")}.is-ok`,
@@ -510,6 +512,7 @@ try {
   await overflowCheck("detail");
 
   await page.click(id("provider-cc-127-0-0-1"));
+  await openAdvanced(page, "cc-127-0-0-1");
   await page.click('button[aria-label="编辑本地中转"]');
   hits.length = 0;
   await page.click(id("probe-endpoint"));
@@ -558,6 +561,7 @@ try {
     db.close();
   }
   await page.click(id("provider-cc-relay-one"));
+  await openAdvanced(page, "cc-relay-one");
   await page.click(id("ccs-update"));
   await page.waitForSelector(`${detail} :text("已从 CC Switch 更新")`);
   hits.length = 0;
@@ -584,6 +588,7 @@ try {
   await page.waitForSelector(id("ccs-result-claude:c1"));
   const updated = await page.textContent(id("ccs-result-claude:c1"));
   await page.click(id("ccs-inspect"));
+  await openAdvanced(page, "cc-relay-one");
   await page.waitForSelector(id("test-model-added-later"));
   check(
     "再次导入为更新：不新建服务商，模型取并集，角色分配不变",

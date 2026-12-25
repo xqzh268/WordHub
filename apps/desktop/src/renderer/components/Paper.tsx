@@ -3,6 +3,7 @@ import {
   BookOpenText,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   ListTree,
   Quote,
   Undo2,
@@ -11,9 +12,15 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { agentById } from "../lib/agents";
+import { textLang } from "../lib/lang";
+import { inlineMarkdown } from "./chat/MarkdownMessage";
 import { ExportPanel } from "./ExportPanel";
 import { formatUpdated, neighborChapter } from "../state/chapters";
-import { FACT_KIND_LABELS, type NovelFact } from "@wordhub/contracts";
+import {
+  FACT_KIND_LABELS,
+  graphTimeline,
+  type NovelFact,
+} from "@wordhub/contracts";
 import { DEFAULT_MANUSCRIPT_DIR, documentPathLabel } from "@wordhub/academic";
 import { CHAPTER_DIRECTORY, chapterPathLabel } from "@wordhub/novel";
 import { useWorkbench } from "../state/store";
@@ -37,7 +44,6 @@ export function PaperPane() {
   const tab = useWorkbench((s) => s.paperTab);
   const setTab = useWorkbench((s) => s.setPaperTab);
   const paper = useWorkbench((s) => s.paper);
-  const project = useWorkbench((s) => s.project.name);
   const linked = useWorkbench((s) => Boolean(s.project.folder));
   const academic = useWorkbench((s) => s.project.kind === "academic");
   const manuscriptDir = useWorkbench(
@@ -63,7 +69,7 @@ export function PaperPane() {
     : 0;
 
   return (
-    <section className="paper-pane grain" aria-label="文档工作台">
+    <section className="paper-pane" aria-label="文档工作台">
       <header className="paper-bar">
         <div className="seg" role="tablist" aria-label="工作台视图">
           {TABS.map((item) => (
@@ -94,7 +100,7 @@ export function PaperPane() {
           {paper ? (
             <>
               <span>{words.toLocaleString("zh-CN")} 字</span>
-              <i aria-hidden="true" />
+              <span aria-hidden="true">·</span>
               <span>
                 {demo
                   ? "示例稿"
@@ -113,6 +119,7 @@ export function PaperPane() {
         <nav className="chapter-nav" aria-label="章节">
           <button
             type="button"
+            className="icon-btn"
             aria-label="上一章"
             disabled={!prev || editingPaper}
             onClick={() => prev && void selectChapter(prev)}
@@ -134,6 +141,7 @@ export function PaperPane() {
           </select>
           <button
             type="button"
+            className="icon-btn"
             aria-label="下一章"
             disabled={!next || editingPaper}
             onClick={() => next && void selectChapter(next)}
@@ -142,7 +150,7 @@ export function PaperPane() {
           </button>
           <button
             type="button"
-            className={`btn finalize-btn ${isFinalized ? "done" : ""}`}
+            className="btn finalize-btn"
             data-testid="finalize"
             disabled={busy || !activeChapter || editingPaper}
             title={
@@ -161,15 +169,20 @@ export function PaperPane() {
       <div className="paper-stage selectable">
         {tab === "paper" &&
           (paper ? (
-            <article className="sheet grain" data-testid="paper-sheet">
-              <div className="sheet-head">
-                <span>{project}</span>
-                <span>{paper.page}页</span>
-              </div>
+            <article
+              className="sheet"
+              data-testid="paper-sheet"
+              lang={textLang(paper.source ?? "")}
+            >
               <header className="chapter">
-                <span className="chapter-no">{paper.no}</span>
-                {paper.title !== paper.no && <h2>{paper.title}</h2>}
-                <i className="ornament" aria-hidden="true" />
+                {paper.title === paper.no ? (
+                  <h2 className="chapter-no">{paper.no}</h2>
+                ) : (
+                  <>
+                    <span className="chapter-no">{paper.no}</span>
+                    <h2>{paper.title}</h2>
+                  </>
+                )}
               </header>
               <EditableSheet
                 key={paper.path ?? "demo"}
@@ -183,46 +196,36 @@ export function PaperPane() {
                     .syncChapters(activeChapter ?? undefined)
                 }
               />
-              <footer className="sheet-foot">· {paper.page} ·</footer>
             </article>
           ) : (
-            <article
-              className="sheet sheet-blank grain"
-              data-testid="paper-sheet"
-            >
-              <div className="sheet-head">
-                <span>{project}</span>
-                <span />
-              </div>
-              <div className="blank-note">
-                <Quote size={20} strokeWidth={1.25} aria-hidden="true" />
-                <p>
-                  {!linked
-                    ? "开始写作"
-                    : academic
-                      ? "等待第一篇文稿"
-                      : "等待第一章"}
-                </p>
-                <p className="sub">
-                  {linked ? (
-                    <>
-                      {academic
-                        ? "与 Agent 协作起草文稿，或将 Markdown 文件放入"
-                        : "与 Agent 协作写下开篇，或将已有章节放入"}{" "}
-                      <code>{documentDir}/</code>。
-                    </>
-                  ) : (
-                    "点击左侧「新建项目」，选择写作类型和文件夹。"
-                  )}
-                </p>
-              </div>
-              <footer className="sheet-foot">· 1 ·</footer>
-            </article>
+            <Soft
+              testId="paper-sheet"
+              icon={<Quote size={26} strokeWidth={1.25} />}
+              title={
+                !linked
+                  ? "开始写作"
+                  : academic
+                    ? "等待第一篇文稿"
+                    : "等待第一章"
+              }
+              text={
+                linked ? (
+                  <>
+                    {academic
+                      ? "与 Agent 协作起草文稿，或将 Markdown 文件放入"
+                      : "与 Agent 协作写下开篇，或将已有章节放入"}{" "}
+                    <code>{documentDir}/</code>。
+                  </>
+                ) : (
+                  "点击左侧“新建项目”，选择写作类型和文件夹。"
+                )
+              }
+            />
           ))}
 
         {tab === "outline" && (
           <Soft
-            icon={<ListTree size={22} strokeWidth={1.25} />}
+            icon={<ListTree size={26} strokeWidth={1.25} />}
             title="大纲尚未建立"
             text={
               academic
@@ -283,7 +286,12 @@ function EditableSheet({
       paper.source ?? paper.paragraphs.map((p) => p.text).join("\n\n"),
     ),
     editable: false,
-    editorProps: { attributes: { class: "paper-editor-content" } },
+    editorProps: {
+      attributes: (state) => {
+        const lang = textLang(state.doc.textContent);
+        return { class: "paper-editor-content", ...(lang ? { lang } : {}) };
+      },
+    },
     onUpdate: ({ editor: current }) => {
       const markdown = htmlToMarkdown(current.getHTML());
       setStatus((previous) =>
@@ -446,7 +454,7 @@ function EditableSheet({
         {!editing ? (
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-accent"
             disabled={busy || !lossless}
             title={
               lossless
@@ -461,7 +469,7 @@ function EditableSheet({
         ) : (
           <button
             type="button"
-            className="btn"
+            className="btn btn-accent"
             onClick={() => void finishEditing()}
             data-testid="finish-edit"
           >
@@ -475,7 +483,7 @@ function EditableSheet({
           onClick={() => void undo()}
           title="以新 revision 撤销到上一版本"
         >
-          <Undo2 size={14} />
+          <Undo2 size={14} strokeWidth={1.5} />
           撤销
         </button>
         <span className={`save-state save-${status}`} role="status">
@@ -531,12 +539,13 @@ function EditableSheet({
         </div>
       )}
       {editing ? (
-        <EditorContent editor={editor} className="prose paper-editor" />
+        <EditorContent editor={editor} className="prose" />
       ) : (
         <div className="prose" data-testid="paper-reading">
           {paper.paragraphs.map((p) => (
             <p
               key={p.id}
+              lang={textLang(p.text)}
               className={`${p.author ? "revised" : ""} ${p.flag ? "flagged" : ""}`}
               style={
                 p.author
@@ -547,16 +556,21 @@ function EditableSheet({
               }
               data-author={p.author}
             >
-              {p.text}
+              {/* 标记放在段首：放在段尾会让两端对齐拉开最后一行 */}
               {p.flag && (
                 <span
                   className="margin-pin tip"
                   data-tip="评审提出了未决质询"
                   aria-label="评审质询"
                 >
-                  审
+                  <CircleAlert
+                    size={15}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </span>
               )}
+              {inlineMarkdown(p.text, p.id)}
             </p>
           ))}
         </div>
@@ -565,8 +579,7 @@ function EditableSheet({
   );
 }
 
-const STATUS_LABELS: Record<NovelFact["status"], string> = {
-  proposed: "待确认",
+const STATUS_LABELS = {
   confirmed: "已确认",
   rejected: "已驳回",
 };
@@ -574,7 +587,7 @@ const STATUS_LABELS: Record<NovelFact["status"], string> = {
 function FactsPanel() {
   const facts = useWorkbench((s) => s.facts);
   const summaries = useWorkbench((s) => s.summaries);
-  const decide = useWorkbench((s) => s.decideFact);
+  const decide = useWorkbench((s) => s.decideFacts);
   const academic = useWorkbench((s) => s.project.kind === "academic");
   const manuscriptDir = useWorkbench(
     (s) => s.academicConfig?.manuscriptDir ?? DEFAULT_MANUSCRIPT_DIR,
@@ -583,10 +596,13 @@ function FactsPanel() {
   const visible = facts.filter(
     (fact) => !onlyPending || fact.status === "proposed",
   );
+  const pendingIds = (list: NovelFact[]) =>
+    list.filter((fact) => fact.status === "proposed").map((fact) => fact.id);
+  const pending = pendingIds(facts);
   if (facts.length === 0 && summaries.length === 0)
     return (
       <Soft
-        icon={<BookOpenText size={22} strokeWidth={1.25} />}
+        icon={<BookOpenText size={26} strokeWidth={1.25} />}
         title="还没有事实"
         text={
           academic
@@ -595,12 +611,11 @@ function FactsPanel() {
         }
       />
     );
-  const chapters = [
-    ...new Set([
-      ...visible.map((fact) => fact.chapter),
-      ...(onlyPending ? [] : summaries.map((item) => item.chapter)),
-    ]),
-  ].sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true }));
+  // graphTimeline 不收只剩已驳回事实的章节，这里按待确认处理，只借它的章序
+  const chapters = graphTimeline(
+    visible.map((fact) => ({ ...fact, status: "proposed" as const })),
+    onlyPending ? [] : summaries,
+  ).map((entry) => entry.chapter);
   return (
     <div className="facts-panel" data-testid="facts-panel">
       <div className="facts-toolbar">
@@ -612,65 +627,50 @@ function FactsPanel() {
           />
           只看待确认
         </label>
+        {pending.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid="facts-confirm-all"
+            onClick={() => void decide(pending, "confirm")}
+          >
+            确认全部待确认（{pending.length}）
+          </button>
+        )}
         <span className="facts-hint">
           只有“已确认”的事实会作为评审的硬校验依据。
         </span>
       </div>
       {chapters.map((chapter) => {
         const summary = summaries.find((item) => item.chapter === chapter);
+        const list = visible.filter((fact) => fact.chapter === chapter);
+        const undecided = pendingIds(list);
         return (
           <section key={chapter} className="facts-chapter">
-            <h4>
-              {academic
-                ? documentPathLabel(chapter, manuscriptDir)
-                : chapterPathLabel(chapter)}
-            </h4>
-            {summary && <p className="facts-summary">{summary.text}</p>}
+            <header>
+              <h3>
+                {academic
+                  ? documentPathLabel(chapter, manuscriptDir)
+                  : chapterPathLabel(chapter)}
+              </h3>
+              {undecided.length > 0 && (
+                <button
+                  type="button"
+                  className="btn"
+                  data-testid="facts-confirm-chapter"
+                  onClick={() => void decide(undecided, "confirm")}
+                >
+                  确认本章全部
+                </button>
+              )}
+            </header>
+            {summary && !onlyPending && (
+              <p className="facts-summary">{summary.text}</p>
+            )}
             <ul>
-              {visible
-                .filter((fact) => fact.chapter === chapter)
-                .map((fact) => (
-                  <li
-                    key={fact.id}
-                    className={`fact fact-${fact.status}`}
-                    data-testid="fact"
-                  >
-                    <div className="fact-head">
-                      <span className="tag">{FACT_KIND_LABELS[fact.kind]}</span>
-                      <strong>
-                        {fact.kind === "relation"
-                          ? `${fact.subject} →${fact.relation}→ ${fact.object}`
-                          : fact.subject}
-                      </strong>
-                      <span className="fact-status">
-                        {STATUS_LABELS[fact.status]}
-                      </span>
-                    </div>
-                    <p>{fact.statement}</p>
-                    <q className="fact-quote">{fact.quote}</q>
-                    {fact.note && <p className="fact-note">{fact.note}</p>}
-                    <div className="fact-actions">
-                      {fact.status !== "confirmed" && (
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => void decide(fact.id, "confirm")}
-                        >
-                          确认
-                        </button>
-                      )}
-                      {fact.status !== "rejected" && (
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={() => void decide(fact.id, "reject")}
-                        >
-                          驳回
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
+              {list.map((fact) => (
+                <FactRow key={fact.id} fact={fact} decide={decide} />
+              ))}
             </ul>
           </section>
         );
@@ -679,19 +679,79 @@ function FactsPanel() {
   );
 }
 
+/** 平时一行：主语与陈述；点开看类别、原文引文与说明。 */
+function FactRow({
+  fact,
+  decide,
+}: {
+  fact: NovelFact;
+  decide: ReturnType<typeof useWorkbench.getState>["decideFacts"];
+}) {
+  return (
+    <li className={`fact fact-${fact.status}`} data-testid="fact">
+      <details>
+        <summary>
+          <ChevronRight size={13} strokeWidth={1.6} aria-hidden="true" />
+          <span className="fact-line">
+            <strong>
+              {fact.kind === "relation"
+                ? `${fact.subject} → ${fact.object}`
+                : fact.subject}
+            </strong>
+            {fact.statement}
+          </span>
+        </summary>
+        <div className="fact-more">
+          <span>
+            {FACT_KIND_LABELS[fact.kind]}
+            {fact.kind === "relation" && ` · ${fact.relation}`}
+          </span>
+          <q className="fact-quote">{fact.quote}</q>
+          {fact.note && <span>{fact.note}</span>}
+        </div>
+      </details>
+      <div className="fact-actions">
+        {fact.status !== "confirmed" && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void decide([fact.id], "confirm")}
+          >
+            确认
+          </button>
+        )}
+        {fact.status !== "rejected" && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void decide([fact.id], "reject")}
+          >
+            驳回
+          </button>
+        )}
+        {fact.status !== "proposed" && (
+          <span className="fact-status">{STATUS_LABELS[fact.status]}</span>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function Soft({
   icon,
   title,
   text,
+  testId,
 }: {
   icon: React.ReactNode;
   title: string;
-  text: string;
+  text: React.ReactNode;
+  testId?: string;
 }) {
   return (
-    <div className="soft-empty">
-      <span className="soft-icon">{icon}</span>
-      <h3>{title}</h3>
+    <div className="soft-empty" data-testid={testId}>
+      {icon}
+      <h2>{title}</h2>
       <p>{text}</p>
     </div>
   );

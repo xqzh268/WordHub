@@ -145,7 +145,7 @@ export function ExportPanel({
 
   const isDocx = format === "docx";
   return (
-    <div className="export-wrap">
+    <div>
       <button
         type="button"
         className="btn finalize-btn"

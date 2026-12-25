@@ -210,7 +210,7 @@ export function LatexWorkspace({
               <div className="latex-file-tree-head">
                 <strong>项目文件</strong>
                 <button
-                  className="btn btn-small"
+                  className="btn"
                   title="刷新目录"
                   aria-label="刷新目录"
                   disabled={updatingFiles}
@@ -250,7 +250,7 @@ export function LatexWorkspace({
             <div className="latex-editor-panel">
               <div className="latex-editor-head">
                 <button
-                  className="btn btn-small"
+                  className="btn"
                   type="button"
                   data-testid="latex-tree"
                   title={tree ? "收起目录" : "项目文件"}

@@ -1,7 +1,7 @@
 import type { CommandResults, ThemePreference } from "@wordhub/contracts";
 import { Monitor, Moon, Sun, Cable, PenLine, Palette } from "lucide-react";
 import { motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import {
   type ReadingFont,
   type SettingsTab,
@@ -125,17 +125,6 @@ export function SettingsView() {
                 className={`settings-tab ${active ? "active" : ""}`}
                 onClick={() => setTab(item.id)}
               >
-                {active && (
-                  <motion.span
-                    layoutId="settings-tab-pill"
-                    className="settings-tab-pill"
-                    transition={{
-                      type: "spring",
-                      stiffness: 420,
-                      damping: 36,
-                    }}
-                  />
-                )}
                 <item.Icon size={16} strokeWidth={1.6} aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
@@ -182,7 +171,7 @@ export function SettingsView() {
                   <strong>主题</strong>
                   <span>宣纸适合白天，墨适合夜里。</span>
                 </div>
-                <div className="seg seg-lg" role="radiogroup" aria-label="主题">
+                <div className="seg" role="radiogroup" aria-label="主题">
                   {THEMES.map(({ id, label, Icon }) => (
                     <button
                       key={id}
@@ -231,7 +220,10 @@ export function SettingsView() {
                     >
                       <span
                         className="reading-sample"
-                        style={{ fontFamily: option.family }}
+                        lang="zh-CN"
+                        style={
+                          { "--font-read": option.family } as CSSProperties
+                        }
                       >
                         {option.sample}
                       </span>
@@ -247,7 +239,7 @@ export function SettingsView() {
 
             <AppUpdateSettings />
 
-            <section className="panel-section about">
+            <section className="panel-section">
               <h2>关于</h2>
               <p>
                 文枢 WordHub{" "}
@@ -257,7 +249,7 @@ export function SettingsView() {
                 · 以 AGPL-3.0 开源。
               </p>
               <p className="section-note">
-                字体：Inter、Source Serif 4、Newsreader、Fraunces、思源宋体 /
+                字体：Inter、Source Serif 4、Newsreader、思源宋体 /
                 黑体、霞鹜文楷、JetBrains Mono，均为 OFL 许可。
               </p>
             </section>

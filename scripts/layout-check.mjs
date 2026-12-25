@@ -101,17 +101,20 @@ try {
       });
       const geometry = await page.evaluate(() => {
         const timeline = document.querySelector(".timeline");
-        const box = timeline?.getBoundingClientRect();
-        // 竖线：left 13.5px、宽 1px，中心 = timeline.left + 14
-        const lineX = box ? box.left + 14 : 0;
-        const dots = [...document.querySelectorAll(".task-dot")].map((node) => {
-          const rect = node.getBoundingClientRect();
-          return Math.abs(rect.left + rect.width / 2 - lineX);
-        });
-        const texts = [
-          ...document.querySelectorAll(".entry-notice .notice, .task-name"),
-        ].map((node) => node.getBoundingClientRect().left - lineX);
-        // 圆点中心最上层必须是圆点自己，否则就是被竖线压住。
+        const edge = timeline?.getBoundingClientRect().left ?? 0;
+        // 除了作者的消息，所有条目共用同一条左边线
+        const offsets = [
+          ...document.querySelectorAll(
+            ".entry-agent .msg, .entry-notice .notice, .task-progress, .thread, .approval",
+          ),
+        ].map((node) => Math.abs(node.getBoundingClientRect().left - edge));
+        const dots = [...document.querySelectorAll(".task-dot")];
+        const gaps = dots.map(
+          (dot) =>
+            dot.nextElementSibling.getBoundingClientRect().left -
+            dot.getBoundingClientRect().right,
+        );
+        // 圆点中心最上层必须是圆点自己，否则就是被别的内容盖住。
         const covered = [...document.querySelectorAll(".task-dot")].filter(
           (node) => {
             node.scrollIntoView({ block: "center" });
@@ -148,8 +151,8 @@ try {
           covered,
           agents,
           dotCount: dots.length,
-          maxDotOffset: dots.length ? Math.max(...dots) : 0,
-          minTextGap: texts.length ? Math.min(...texts) : 99,
+          maxOffset: Math.max(...offsets),
+          minTextGap: gaps.length ? Math.min(...gaps) : 99,
         };
       });
       const label = `${width}x${height} ${theme}`;
@@ -158,7 +161,7 @@ try {
       if (geometry.paperOverflowX > 1)
         problems.push(`${label}: 纸面横向溢出 ${geometry.paperOverflowX}px`);
       if (geometry.covered)
-        problems.push(`${label}: ${geometry.covered} 个任务圆点被竖线压住`);
+        problems.push(`${label}: ${geometry.covered} 个任务圆点被盖住`);
       if (!geometry.agents.length)
         problems.push(`${label}: 侧栏没有角色，无法检查折行`);
       for (const agent of geometry.agents) {
@@ -167,13 +170,13 @@ try {
         if (agent.overflow)
           problems.push(`${label}: 侧栏“${agent.name}”的模型名超出或压住名称`);
       }
-      if (geometry.maxDotOffset > 0.75)
+      if (geometry.maxOffset > 0.75)
         problems.push(
-          `${label}: 任务圆点中心偏离竖线 ${geometry.maxDotOffset.toFixed(1)}px`,
+          `${label}: 对话条目偏离左边线 ${geometry.maxOffset.toFixed(1)}px`,
         );
-      if (geometry.minTextGap < 8)
+      if (geometry.minTextGap < 7.5)
         problems.push(
-          `${label}: 提示/任务文字压到竖线（间距 ${geometry.minTextGap.toFixed(1)}px）`,
+          `${label}: 任务名称离圆点太近（${geometry.minTextGap.toFixed(1)}px）`,
         );
       if (metrics.chatOverflowX > 1)
         problems.push(`${label}: 聊天区横向溢出 ${metrics.chatOverflowX}px`);

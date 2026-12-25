@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright";
 import { closeApp } from "./lib/close-app.mjs";
+import { openAdvanced } from "./lib/open-advanced.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const electronBinary = createRequire(import.meta.url)("electron");
@@ -128,6 +129,7 @@ try {
   await page.fill('input[aria-label="搜索预设服务商"]', "openai");
   await page.click('[data-testid="preset-add-openai"]');
   await page.waitForSelector('[data-testid="provider-detail-openai"]');
+  await openAdvanced(page, "openai");
 
   // 预设覆写 Base URL
   await page.fill(
@@ -213,6 +215,7 @@ try {
   );
 
   // 右栏就地编辑
+  await openAdvanced(page, "my-gateway");
   await page.click('button[aria-label="编辑我的网关"]');
   check(
     "编辑时 ID 不可改",
@@ -494,6 +497,7 @@ try {
   // 重启后 OpenAI 自定义 Base URL 保留，测试恢复默认
   await page.click('[data-testid="provider-openai"]');
   await page.waitForSelector('[data-testid="provider-detail-openai"]');
+  await openAdvanced(page, "openai");
   check(
     "重启后预设自定义中转地址保留",
     (await page.locator('input[aria-label="OpenAI Base URL"]').inputValue()) ===
@@ -514,6 +518,7 @@ try {
 
   // 预设服务商：通过不带 /v1 根地址触发 404 回退探测并远程追加模型
   await page.click('[data-testid="provider-deepseek"]');
+  await openAdvanced(page, "deepseek");
   await page.fill('input[aria-label="DeepSeek Base URL"]', modelBaseNoV1);
   await page.click(
     '[data-testid="provider-detail-deepseek"] button:has-text("保存地址")',
@@ -669,6 +674,7 @@ try {
 
   // 移除需要二次确认；取消后仍在，确认移除后写手回退到默认
   await page.click('[data-testid="provider-my-gateway"]');
+  await openAdvanced(page, "my-gateway");
   await page.click(
     '[data-testid="provider-detail-my-gateway"] button:has-text("移除")',
   );
@@ -725,6 +731,7 @@ const waitText = (page, id, text) =>
 const openContext = async (page, provider, model) => {
   await page.click(testId(`provider-${provider}`));
   await page.waitForSelector(testId(`provider-detail-${provider}`));
+  await openAdvanced(page, provider);
   await page.click(testId(`edit-context-${model}`));
   await page.waitForSelector(testId(`context-editor-${model}`));
 };

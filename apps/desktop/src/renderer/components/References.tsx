@@ -357,12 +357,10 @@ export function ReferencesView() {
   if (!folder)
     return (
       <div className="page selectable" data-testid="references">
-        <div className="page-inner narrow coming">
-          <span className="coming-icon">
-            <BookMarked size={26} strokeWidth={1.25} aria-hidden="true" />
-          </span>
+        <div className="page-empty">
+          <BookMarked size={26} strokeWidth={1.25} aria-hidden="true" />
           <h1>参考库</h1>
-          <p className="lead">先链接写作文件夹，再将资料导入项目的参考库。</p>
+          <p>先链接写作文件夹，再将资料导入项目的参考库。</p>
           <button className="text-link" onClick={() => openView("workspace")}>
             返回工作区 <span aria-hidden="true">→</span>
           </button>

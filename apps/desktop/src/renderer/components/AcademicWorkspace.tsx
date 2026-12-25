@@ -220,11 +220,7 @@ function ProjectWorkspace() {
                       : "工作区与挂载"}
                   </span>
                 </button>
-                <div
-                  className="seg academic-mode-seg"
-                  role="group"
-                  aria-label="右侧工作台模式"
-                >
+                <div className="seg" role="group" aria-label="右侧工作台模式">
                   <button
                     type="button"
                     className={rightMode === "manuscript" ? "active" : ""}

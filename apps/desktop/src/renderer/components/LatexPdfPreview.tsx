@@ -364,7 +364,7 @@ export function LatexPdfPreview({
       <header className="latex-pdf-head">
         <div className="latex-pdf-toolbar" aria-label="PDF 控件">
           <button
-            className="btn btn-icon"
+            className="btn"
             type="button"
             aria-label="上一页"
             title="上一页"
@@ -377,7 +377,7 @@ export function LatexPdfPreview({
             {pageCount ? `${pageNumber} / ${pageCount}` : "– / –"}
           </span>
           <button
-            className="btn btn-icon"
+            className="btn"
             type="button"
             aria-label="下一页"
             title="下一页"
@@ -388,7 +388,7 @@ export function LatexPdfPreview({
           </button>
           <span className="latex-pdf-toolbar-spacer" />
           <button
-            className="btn btn-icon"
+            className="btn"
             type="button"
             aria-label="缩小"
             title="缩小"
@@ -399,7 +399,7 @@ export function LatexPdfPreview({
           </button>
           <span className="latex-pdf-zoom">{Math.round(zoom * 100)}%</span>
           <button
-            className="btn btn-icon"
+            className="btn"
             type="button"
             aria-label="放大"
             title="放大"
@@ -442,7 +442,7 @@ export function LatexPdfPreview({
             <Download size={15} />
           </button>
           <button
-            className="btn btn-icon"
+            className="btn"
             type="button"
             aria-label="刷新 PDF"
             title="刷新 PDF"

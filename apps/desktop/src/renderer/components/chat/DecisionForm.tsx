@@ -97,7 +97,7 @@ export function DecisionForm({
         readOnly={waiting}
         onChange={(event) => setText(event.target.value)}
       />
-      {note && <p className="summary-hint">{note}</p>}
+      {note && <p>{note}</p>}
       <div className="decision-form-row">
         <select
           aria-label="类别"

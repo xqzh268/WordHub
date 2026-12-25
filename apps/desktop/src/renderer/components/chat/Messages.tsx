@@ -8,13 +8,14 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { agentById, agentByName } from "../../lib/agents";
+import { textLang } from "../../lib/lang";
 import {
   formatAttachmentSize,
   loadAttachmentPreview,
 } from "../../lib/attachments";
 import { useWorkbench } from "../../state/store";
 import type { ChatItem, RenderableAttachment } from "../../state/types";
-import { Seal } from "../Seal";
+import { AgentName } from "../AgentDot";
 import { AttachmentPreviewModal } from "./AttachmentPreview";
 import { ContextPanel } from "./ContextPanel";
 import { DecisionForm, useFormToggle } from "./DecisionForm";
@@ -38,8 +39,8 @@ function Mentioned({ text }: { text: string }): ReactNode {
   return (
     <>
       <span
-        className="mention"
-        style={{ "--mention": agent.color } as React.CSSProperties}
+        className="mention agent-ink"
+        style={{ "--agent": agent.color } as React.CSSProperties}
       >
         @{agent.name}
       </span>
@@ -152,103 +153,96 @@ export function UserMessage({
     .filter(({ attachment }) => attachment.kind !== "image");
 
   return (
-    <>
-      <Seal
-        glyph="你"
-        color="var(--user-ink)"
-        size={28}
-        round
-        className="seal-user"
-      />
-      <div className="msg">
-        <header className="msg-head">
-          <strong>你</strong>
-          <time>{fmtTime(item.at)}</time>
-          {projectId && item.runId && hasText && (
-            <button
-              ref={pin.trigger}
-              type="button"
-              className="msg-pin"
-              data-testid="message-pin"
-              aria-expanded={pin.open}
-              onClick={() => {
-                setPinnedId("");
-                pin.setOpen(!pin.open);
-              }}
-            >
-              记为项目决定
-            </button>
+    <div className="msg">
+      <strong className="sr-only">你</strong>
+      {attachments.length > 0 && (
+        <div className="msg-attachments" data-testid="user-attachments">
+          {imageAttachments.length > 0 && (
+            <div className="msg-attachment-gallery">
+              {imageAttachments.map(({ attachment, index }) => (
+                <AttachmentImageThumb
+                  key={attachment.id}
+                  attachment={attachment}
+                  projectId={projectId}
+                  onOpen={() => setPreviewIndex(index)}
+                />
+              ))}
+            </div>
           )}
-        </header>
-        {attachments.length > 0 && (
-          <div className="msg-attachments" data-testid="user-attachments">
-            {imageAttachments.length > 0 && (
-              <div className="msg-attachment-gallery">
-                {imageAttachments.map(({ attachment, index }) => (
-                  <AttachmentImageThumb
-                    key={attachment.id}
-                    attachment={attachment}
-                    projectId={projectId}
-                    onOpen={() => setPreviewIndex(index)}
-                  />
-                ))}
-              </div>
-            )}
-            {fileAttachments.length > 0 && (
-              <div className="msg-attachment-files">
-                {fileAttachments.map(({ attachment, index }) => (
-                  <button
-                    key={attachment.id}
-                    type="button"
-                    className="msg-attachment-file"
-                    onClick={() => setPreviewIndex(index)}
-                    title={`预览 ${attachment.name}`}
-                    aria-label={`预览文件 ${attachment.name}`}
-                    data-testid="user-attachment-file"
-                  >
-                    <span className="msg-attachment-file-icon">
-                      <FileText size={18} strokeWidth={1.6} />
-                    </span>
-                    <span className="msg-attachment-file-meta">
-                      <strong>{attachment.name}</strong>
-                      <small>
-                        {formatAttachmentSize(attachment.size)} ·{" "}
-                        {attachment.mime}
-                      </small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {fileAttachments.length > 0 && (
+            <div className="msg-attachment-files">
+              {fileAttachments.map(({ attachment, index }) => (
+                <button
+                  key={attachment.id}
+                  type="button"
+                  className="msg-attachment-file"
+                  onClick={() => setPreviewIndex(index)}
+                  title={`预览 ${attachment.name}`}
+                  aria-label={`预览文件 ${attachment.name}`}
+                  data-testid="user-attachment-file"
+                >
+                  <span className="msg-attachment-file-icon">
+                    <FileText size={18} strokeWidth={1.5} />
+                  </span>
+                  <span className="msg-attachment-file-meta">
+                    <strong>{attachment.name}</strong>
+                    <small>
+                      {formatAttachmentSize(attachment.size)} ·{" "}
+                      {attachment.mime}
+                    </small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {hasText && (
+        <p className="msg-text user-text" lang={textLang(item.text)}>
+          {Mentioned({ text: item.text })}
+        </p>
+      )}
+      {pin.open && item.runId && (
+        <PinForm
+          text={item.text}
+          runId={item.runId}
+          onSaved={setPinnedId}
+          onClose={() => pin.setOpen(false)}
+        />
+      )}
+      {pinnedId && (
+        <p className="msg-pinned" role="status">
+          已记为项目决定 {pinnedId}
+        </p>
+      )}
+      {previewIndex !== null && attachments.length > 0 && (
+        <AttachmentPreviewModal
+          projectId={projectId ?? ""}
+          attachments={attachments}
+          index={Math.min(previewIndex, attachments.length - 1)}
+          onIndexChange={setPreviewIndex}
+          onClose={() => setPreviewIndex(null)}
+        />
+      )}
+      <footer className="msg-foot">
+        {projectId && item.runId && hasText && (
+          <button
+            ref={pin.trigger}
+            type="button"
+            className="msg-pin"
+            data-testid="message-pin"
+            aria-expanded={pin.open}
+            onClick={() => {
+              setPinnedId("");
+              pin.setOpen(!pin.open);
+            }}
+          >
+            记为项目决定
+          </button>
         )}
-        {hasText && (
-          <p className="msg-text user-text">{Mentioned({ text: item.text })}</p>
-        )}
-        {pin.open && item.runId && (
-          <PinForm
-            text={item.text}
-            runId={item.runId}
-            onSaved={setPinnedId}
-            onClose={() => pin.setOpen(false)}
-          />
-        )}
-        {pinnedId && (
-          <p className="msg-pinned" role="status">
-            已记为项目决定 {pinnedId}
-          </p>
-        )}
-        {previewIndex !== null && attachments.length > 0 && (
-          <AttachmentPreviewModal
-            projectId={projectId ?? ""}
-            attachments={attachments}
-            index={Math.min(previewIndex, attachments.length - 1)}
-            onIndexChange={setPreviewIndex}
-            onClose={() => setPreviewIndex(null)}
-          />
-        )}
-      </div>
-    </>
+        <time className="msg-time">{fmtTime(item.at)}</time>
+      </footer>
+    </div>
   );
 }
 
@@ -263,100 +257,95 @@ export function AgentMessage({ item }: { item: AgentItem }) {
   const resumeRun = useWorkbench((s) => s.resumeRun);
 
   return (
-    <>
-      <Seal glyph={agent.glyph} color={agent.color} size={28} />
-      <div className="msg">
-        <header className="msg-head">
-          <strong style={{ color: agent.color }}>{agent.name}</strong>
-          <time>{fmtTime(item.at)}</time>
-          {item.status === "aborted" && <span className="tag">已停止</span>}
-          {item.status === "interrupted" && <span className="tag">已中断</span>}
-          {item.status === "waiting_approval" && (
-            <span className="tag">等待确认</span>
-          )}
-        </header>
-
-        {item.tools.length > 0 && <ToolSteps tools={item.tools} />}
-
-        {thinking && item.tools.every((tool) => tool.status !== "running") && (
-          <p className="thinking">
-            正在构思<span className="thinking-sheen">…</span>
-          </p>
+    <div className="msg">
+      <header className="msg-head">
+        <AgentName agent={agent} />
+        <time className="msg-time">{fmtTime(item.at)}</time>
+        {item.status === "aborted" && <span className="tag">已停止</span>}
+        {item.status === "interrupted" && <span className="tag">已中断</span>}
+        {item.status === "waiting_approval" && (
+          <span className="tag">等待确认</span>
         )}
+      </header>
 
-        {item.reasoning && (
-          <div className="reasoning-panel">
-            <button
-              className="reasoning-toggle"
-              onClick={() => setReasoningToggle(!reasoningOpen)}
-              aria-expanded={reasoningOpen}
-            >
-              <span>思考过程（模型原文，可能是英文，仅本次运行显示）</span>
-              {item.reasoningLevel && (
-                <span className="tag">{item.reasoningLevel}</span>
-              )}
-              {item.model && (
-                <span className="mono reasoning-model">{item.model}</span>
-              )}
-              <ChevronRight
-                size={13}
-                strokeWidth={1.5}
-                className={`tool-chev ${reasoningOpen ? "open" : ""}`}
-              />
-            </button>
-            {reasoningOpen && (
-              <p className="reasoning-text">{item.reasoning}</p>
-            )}
-          </div>
-        )}
+      {item.tools.length > 0 && <ToolSteps tools={item.tools} />}
 
-        {(item.text || streaming) && (
-          <MarkdownMessage
-            className="msg-text agent-text"
-            text={item.text}
-            streaming={streaming}
-          />
-        )}
-        {item.usage && (
-          <p className="usage-line">
-            输入 {item.usage.input} · 输出 {item.usage.output} token
-            {item.usage.cost !== undefined
-              ? ` · $${item.usage.cost.toFixed(6)}`
-              : ""}
-          </p>
-        )}
+      {thinking && item.tools.every((tool) => tool.status !== "running") && (
+        <p className="thinking">正在构思…</p>
+      )}
 
-        {item.context && item.context.length > 0 && (
-          <ContextPanel entries={item.context} />
-        )}
-
-        {item.edit && (
-          <div className="edit-chip">
-            <span className="edit-label">
-              {undone ? "已撤销" : item.edit.label}
-            </span>
-            <button onClick={() => setUndone((value) => !value)}>
-              <RotateCcw size={12} strokeWidth={1.75} />
-              {undone ? "重做" : "撤销"}
-            </button>
-          </div>
-        )}
-
-        {item.error && (
-          <p className="msg-error" role="alert">
-            <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>{item.error}</span>
-          </p>
-        )}
-        {item.status === "interrupted" && item.runId && (
+      {item.reasoning && (
+        <div className="reasoning-panel">
           <button
-            className="btn btn-primary"
-            onClick={() => void resumeRun(item.runId!)}
+            className="reasoning-toggle"
+            onClick={() => setReasoningToggle(!reasoningOpen)}
+            aria-expanded={reasoningOpen}
           >
-            继续运行
+            <span>思考过程（模型原文，可能是英文，仅本次运行显示）</span>
+            {item.reasoningLevel && (
+              <span className="tag">{item.reasoningLevel}</span>
+            )}
+            {item.model && (
+              <span className="reasoning-model">{item.model}</span>
+            )}
+            <ChevronRight
+              size={13}
+              strokeWidth={1.5}
+              className={`tool-chev ${reasoningOpen ? "open" : ""}`}
+            />
           </button>
-        )}
-      </div>
-    </>
+          {reasoningOpen && (
+            <p className="reasoning-text" lang={textLang(item.reasoning)}>
+              {item.reasoning}
+            </p>
+          )}
+        </div>
+      )}
+
+      {(item.text || streaming) && (
+        <MarkdownMessage
+          className="msg-text agent-text"
+          text={item.text}
+          streaming={streaming}
+        />
+      )}
+      {item.usage && (
+        <p className="usage-line">
+          输入 {item.usage.input} · 输出 {item.usage.output} token
+          {item.usage.cost !== undefined
+            ? ` · $${item.usage.cost.toFixed(6)}`
+            : ""}
+        </p>
+      )}
+
+      {item.context && item.context.length > 0 && (
+        <ContextPanel entries={item.context} />
+      )}
+
+      {item.edit && (
+        <div className="edit-chip">
+          <span>{undone ? "已撤销" : item.edit.label}</span>
+          <button onClick={() => setUndone((value) => !value)}>
+            <RotateCcw size={12} strokeWidth={1.75} />
+            {undone ? "重做" : "撤销"}
+          </button>
+        </div>
+      )}
+
+      {item.error && (
+        <p className="msg-error" role="alert">
+          <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span>{item.error}</span>
+        </p>
+      )}
+      {item.status === "interrupted" && item.runId && (
+        <button
+          className="btn btn-primary"
+          onClick={() => void resumeRun(item.runId!)}
+        >
+          继续运行
+        </button>
+      )}
+    </div>
   );
 }

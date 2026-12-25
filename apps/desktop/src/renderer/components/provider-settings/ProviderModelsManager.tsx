@@ -1,5 +1,5 @@
 import type { CommandPayloads } from "@wordhub/contracts";
-import { Brain, Eye, Pin, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Eye, Pin, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cleanIpcError } from "../../lib/errors";
 import { formatModelPrice } from "../../lib/models";
@@ -296,7 +296,7 @@ export function ProviderModelsManager({
       <div className="provider-models-head">
         <div>
           <h4>模型目录管理</h4>
-          <span className="section-note" style={{ margin: 0 }}>
+          <span className="section-note">
             共 {models.length} 个模型 · 选择器可见 {visibleCount} 个
             {pinnedIds.length > 0 ? ` · 已置顶 ${pinnedIds.length} 个` : ""}
           </span>
@@ -642,19 +642,13 @@ export function ProviderModelsManager({
                   {model.supportsReasoning && (
                     <>
                       <span>·</span>
-                      <span className="pm-reason">
-                        <Brain size={11} />
-                        支持思考
-                      </span>
+                      <span>支持思考</span>
                     </>
                   )}
                   {model.supportsImages === true && (
                     <>
                       <span>·</span>
-                      <span className="pm-reason">
-                        <Eye size={11} />
-                        支持图片
-                      </span>
+                      <span>支持图片</span>
                     </>
                   )}
                 </ModelContextEditor>
@@ -672,7 +666,7 @@ export function ProviderModelsManager({
               <div className="pm-item-actions">
                 <button
                   type="button"
-                  className="btn pm-test-btn"
+                  className="btn"
                   data-testid={`test-model-${model.id}`}
                   aria-label={`测试模型 ${model.id}`}
                   title="向该模型发送一次极小请求"

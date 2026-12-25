@@ -353,7 +353,7 @@ export function Shelf(props: ShelfProps) {
               </option>
             ))}
           </select>
-          <span className="seg view-toggle" role="group" aria-label="视图">
+          <span className="seg" role="group" aria-label="视图">
             <button
               type="button"
               className={prefs.view === "grid" ? "active" : ""}
@@ -377,7 +377,7 @@ export function Shelf(props: ShelfProps) {
           </span>
           <button
             type="button"
-            className="btn btn-primary shelf-import"
+            className="btn btn-primary"
             onClick={props.onImport}
             disabled={props.busy}
             data-testid="ref-import"
@@ -403,7 +403,7 @@ export function Shelf(props: ShelfProps) {
 
         {books.length === 0 ? (
           <div className="shelf-empty" data-testid="ref-empty">
-            <BookOpen size={34} strokeWidth={1.2} aria-hidden="true" />
+            <BookOpen size={26} strokeWidth={1.25} aria-hidden="true" />
             <h2>导入第一份参考资料</h2>
             <p>支持 TXT、Markdown、EPUB、DOCX 和带文字层的 PDF。</p>
             <button
