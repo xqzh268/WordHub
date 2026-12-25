@@ -10,21 +10,24 @@ import {
 import { chapterPathLabel } from "@wordhub/novel";
 import { cleanIpcError } from "../../lib/errors";
 import { useWorkbench } from "../../state/store";
+import { JumpButton } from "./shared";
 
 function FactLine({ fact, note }: { fact: NovelFact; note?: string }) {
   return (
     <>
       <div className="graph-fact-head">
-        <span className="tag">{FACT_KIND_LABELS[fact.kind]}</span>
-        <small>{chapterPathLabel(fact.chapter)}</small>
-        {note && <span className="tag know-note">{note}</span>}
+        <span>
+          {FACT_KIND_LABELS[fact.kind]}
+          {note && `，${note}`}
+        </span>
+        <JumpButton chapter={fact.chapter} />
       </div>
       <p>
-        {fact.kind === "relation"
-          ? `${fact.subject} →${fact.relation}→ ${fact.object}：${fact.statement}`
-          : fact.statement}
+        {fact.kind === "relation" &&
+          `${fact.subject}与${fact.object}：${fact.relation}。`}
+        {fact.statement}
       </p>
-      <q className="fact-quote">{fact.quote}</q>
+      <q>{fact.quote}</q>
     </>
   );
 }
@@ -107,9 +110,9 @@ export function Knowledge({
 
   if (!knowledge || !current) return null;
   return (
-    <div className="knowledge" data-testid="knowledge">
-      <p className="interview-scope">
-        截至「{current.label}」，<strong>{node}</strong>
+    <div className="graph-detail-body" data-testid="knowledge">
+      <p className="graph-note">
+        截至{current.label}，<strong>{node}</strong>
         知道什么、不知道什么。默认按“他本人的状态与关系、他在场的事件、身边人在他亲历章节里的变化”推断，你可以逐条改；采访和推演都按这里的结果给他信息。
       </p>
       {error && (
@@ -142,7 +145,7 @@ export function Knowledge({
                     : undefined
                 }
               />
-              <div className="know-actions">
+              <div className="graph-actions">
                 <button
                   type="button"
                   className="btn"
@@ -187,7 +190,7 @@ export function Knowledge({
                 fact={fact}
                 note={reason === "denied" ? "你指定他不知道" : undefined}
               />
-              <div className="know-actions">
+              <div className="graph-actions">
                 <button
                   type="button"
                   className="btn"

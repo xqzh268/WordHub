@@ -4,7 +4,8 @@ import type { ChapterSummary, NovelFact } from "./facts.js";
 
 /**
  * 关系图谱是事实的**投影**，不是另一份可手改的数据：
- * 节点来自人物状态与关系事实里出现的名字，边来自关系事实，
+ * 人物来自人物状态与关系事实里出现的名字，人物之间的边来自关系事实；
+ * 关键事件与伏笔各自成为节点，文字里提到谁就连到谁。
  * 出现时刻（revealed_at）就是事实所在章节在时间轴上的位置。
  * 只有“已确认”的事实算数；待确认的只在用户打开开关时以虚线淡色显示；已驳回的永远不进图。
  */
@@ -17,8 +18,13 @@ export type TimelineEntry = {
   index: number;
 };
 
+/** 边的类别：两端都是人物为 person；含伏笔为 clue；其余为 event。 */
+export type GraphKind = "person" | "event" | "clue";
+
 export type FactGraphNode = {
+  /** 人物是名字；事件与伏笔是事实 id */
   id: string;
+  kind: GraphKind;
   label: string;
   /** 第一次出现的章节位置 */
   firstIndex: number;
@@ -26,7 +32,10 @@ export type FactGraphNode = {
   pending: boolean;
   /** 截至当前时刻最近的一条人物状态 */
   state?: NovelFact;
-  /** 截至当前时刻与它有关的事实，按章节先后（人名已按别名合并） */
+  /**
+   * 人物：截至当前时刻他的状态与关系，按章节先后（人名已按别名合并），不含提到他的事件与伏笔。
+   * 事件与伏笔：它自己那一条。
+   */
   facts: NovelFact[];
   /** 截至当前时刻已并入它的别名（揭晓章节在所选章节之前或没有指明） */
   aliases: Array<{ name: string; linkId: string; chapter?: string }>;
@@ -34,14 +43,16 @@ export type FactGraphNode = {
 
 export type FactGraphEdge = {
   id: string;
+  kind: GraphKind;
   source: string;
   target: string;
+  /** 关系名；事件与伏笔的连线没有名字，为空 */
   label: string;
   /** 这条关系（当前形态）出现的章节位置 */
   index: number;
   pending: boolean;
   fact: NovelFact;
-  /** 同一对人物之前的关系变化，按章节先后（含当前这条） */
+  /** 人物：这一对之前的关系变化，按章节先后（含当前这条）；事件与伏笔：依据的那一条 */
   history: NovelFact[];
 };
 
@@ -102,6 +113,44 @@ export function resolveFactNames(
   });
 }
 
+/** 名字太短时（如“甲”）在句子里碰巧出现的可能太大，不据此连线。 */
+const MIN_NAME = 2;
+/** 节点上最多显示几个字。 */
+const MAX_LABEL = 10;
+
+/**
+ * 文字里提到了哪些名字。长名优先，匹配过的字不再参与：
+ * 名单里有“老秦家的”时，写到“老秦家的”不算提到“老秦”。
+ */
+export function mentionedNames(
+  text: string,
+  names: Iterable<string>,
+): Set<string> {
+  const found = new Set<string>();
+  let rest = text;
+  const ordered = [...new Set(names)]
+    .filter((name) => name.length >= MIN_NAME)
+    .sort((a, b) => b.length - a.length);
+  for (const name of ordered)
+    if (rest.includes(name)) {
+      found.add(name);
+      rest = rest.replaceAll(name, "\u0000");
+    }
+  return found;
+}
+
+const factText = (fact: NovelFact): string =>
+  [fact.subject, fact.statement, fact.quote].join("\n");
+
+function factLabel(fact: NovelFact, people: ReadonlySet<string>): string {
+  const subject = fact.subject.trim();
+  if (!people.has(subject) && [...subject].length <= MAX_LABEL) return subject;
+  const statement = [...fact.statement.trim().replace(/[。！？.!?]+$/u, "")];
+  return statement.length <= MAX_LABEL
+    ? statement.join("")
+    : `${statement.slice(0, MAX_LABEL).join("")}…`;
+}
+
 const pairKey = (a: string, b: string): string =>
   [a, b].sort((x, y) => x.localeCompare(y, "zh-CN")).join("\u0000");
 
@@ -113,24 +162,24 @@ export function projectGraph(
   const position = new Map(timeline.map((entry) => [entry.chapter, entry.index]));
   const upTo = options.upToIndex ?? timeline.length - 1;
   const aliasLinks = options.aliases ?? [];
-  const included = resolveFactNames(facts, position, upTo, aliasLinks)
+  const visible = resolveFactNames(facts, position, upTo, aliasLinks)
     .filter(
       (fact) =>
-        (fact.kind === "character_state" || fact.kind === "relation") &&
-        (fact.status === "confirmed" ||
-          (options.includeProposed === true && fact.status === "proposed")),
+        fact.status === "confirmed" ||
+        (options.includeProposed === true && fact.status === "proposed"),
     )
     .filter((fact) => {
       const at = position.get(fact.chapter);
       return at !== undefined && at <= upTo;
-    })
-    .filter(
-      (fact) =>
-        fact.kind !== "relation" ||
-        (Boolean(fact.object) &&
-          Boolean(fact.relation) &&
-          fact.object !== fact.subject),
-    );
+    });
+  const included = visible.filter(
+    (fact) =>
+      fact.kind === "character_state" ||
+      (fact.kind === "relation" &&
+        Boolean(fact.object) &&
+        Boolean(fact.relation) &&
+        fact.object !== fact.subject),
+  );
   const at = (fact: NovelFact): number => position.get(fact.chapter) ?? 0;
   const order = (a: NovelFact, b: NovelFact): number =>
     at(a) - at(b) ||
@@ -147,7 +196,7 @@ export function projectGraph(
     touch(fact.subject, fact);
     if (fact.kind === "relation" && fact.object) touch(fact.object, fact);
   }
-  const nodes: FactGraphNode[] = [...byNode.entries()]
+  const people: FactGraphNode[] = [...byNode.entries()]
     .map(([name, list]) => {
       const sorted = [...list].sort(order);
       const states = sorted.filter(
@@ -155,6 +204,7 @@ export function projectGraph(
       );
       return {
         id: name,
+        kind: "person" as const,
         label: name,
         firstIndex: at(sorted[0] as NovelFact),
         pending: sorted.every((fact) => fact.status === "proposed"),
@@ -169,7 +219,7 @@ export function projectGraph(
     );
 
   // 已揭晓并入某个节点的别名（别名自己没有事实也照样显示）
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const byId = new Map(people.map((node) => [node.id, node]));
   for (const link of aliasLinks) {
     if (link.chapter) {
       const revealed = position.get(link.chapter);
@@ -190,12 +240,13 @@ export function projectGraph(
     const key = pairKey(fact.subject, fact.object);
     groups.set(key, [...(groups.get(key) ?? []), fact]);
   }
-  const edges: FactGraphEdge[] = [...groups.entries()]
+  const relations: FactGraphEdge[] = [...groups.entries()]
     .map(([key, list]) => {
       const history = [...list].sort(order);
       const latest = history.at(-1) as NovelFact;
       return {
         id: key,
+        kind: "person" as const,
         source: latest.subject,
         target: latest.object as string,
         label: latest.relation as string,
@@ -206,5 +257,73 @@ export function projectGraph(
       };
     })
     .sort((a, b) => a.index - b.index || a.id.localeCompare(b.id, "zh-CN"));
-  return { nodes, edges };
+
+  // 事件与伏笔。名单里也放进还没出场的人物：只用来占住文字，不会连过去
+  const owner = new Map<string, FactGraphNode>();
+  for (const node of people)
+    for (const name of [node.id, ...node.aliases.map((alias) => alias.name)])
+      owner.set(name, node);
+  const names = new Set(owner.keys());
+  for (const fact of facts)
+    if (
+      fact.status !== "rejected" &&
+      (fact.kind === "character_state" || fact.kind === "relation")
+    ) {
+      names.add(fact.subject);
+      if (fact.object) names.add(fact.object);
+    }
+  const things = visible
+    .filter((fact) => fact.kind === "event" || fact.kind === "foreshadow")
+    .sort(order)
+    .map((fact) => ({
+      fact,
+      node: {
+        id: fact.id,
+        kind: fact.kind === "event" ? ("event" as const) : ("clue" as const),
+        label: factLabel(fact, names),
+        firstIndex: at(fact),
+        pending: fact.status === "proposed",
+        facts: [fact],
+        aliases: [],
+      } satisfies FactGraphNode,
+    }));
+  const links: FactGraphEdge[] = [];
+  const connect = (
+    { fact, node }: (typeof things)[number],
+    target: FactGraphNode,
+  ) =>
+    links.push({
+      id: pairKey(node.id, target.id),
+      kind: node.kind,
+      source: node.id,
+      target: target.id,
+      label: "",
+      index: Math.max(node.firstIndex, target.firstIndex),
+      pending: node.pending || target.pending,
+      fact,
+      history: [fact],
+    });
+  for (const thing of things) {
+    const { fact, node } = thing;
+    const mentioned = mentionedNames(factText(fact), names).add(fact.subject);
+    for (const person of new Set([...mentioned].map((name) => owner.get(name))))
+      if (person) connect(thing, person);
+    // 伏笔的名字出现在某件事里，就是这件事用到了它；名字是人物的已经连到那个人
+    if (
+      node.kind !== "clue" ||
+      fact.subject.length < MIN_NAME ||
+      names.has(fact.subject)
+    )
+      continue;
+    for (const other of things)
+      if (
+        other.node.kind === "event" &&
+        factText(other.fact).includes(fact.subject)
+      )
+        connect(thing, other.node);
+  }
+  return {
+    nodes: [...people, ...things.map((thing) => thing.node)],
+    edges: [...relations, ...links],
+  };
 }

@@ -1,0 +1,123 @@
+import type { GraphKind, TimelineEntry } from "@wordhub/contracts";
+import { Pause, Play } from "lucide-react";
+import type { CSSProperties } from "react";
+import { GRAPH_KINDS, kindLabels } from "./shared";
+
+/** 右上角：三个类型开关兼图例，以及推演、居中。 */
+export function GraphTools({
+  academic,
+  kinds,
+  onKind,
+  confirmedOnly,
+  onConfirmedOnly,
+  simOpen,
+  onSim,
+  onFit,
+}: {
+  academic: boolean;
+  kinds: ReadonlySet<GraphKind>;
+  onKind(kind: GraphKind): void;
+  confirmedOnly: boolean;
+  onConfirmedOnly(): void;
+  simOpen: boolean;
+  onSim(): void;
+  onFit(): void;
+}) {
+  const labels = kindLabels(academic);
+  return (
+    <div className="graph-tools">
+      {GRAPH_KINDS.map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          className={`graph-kind ${kind}`}
+          aria-pressed={kinds.has(kind)}
+          onClick={() => onKind(kind)}
+          data-testid={`graph-kind-${kind}`}
+        >
+          <i aria-hidden="true" />
+          {labels[kind]}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="btn"
+        aria-pressed={confirmedOnly}
+        onClick={onConfirmedOnly}
+        data-testid="graph-confirmed-only"
+      >
+        只看已确认
+      </button>
+      {!academic && (
+        <button
+          type="button"
+          className="btn"
+          aria-pressed={simOpen}
+          onClick={onSim}
+          data-testid="sim-open"
+        >
+          推演
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn"
+        onClick={onFit}
+        data-testid="graph-fit"
+      >
+        居中
+      </button>
+    </div>
+  );
+}
+
+/** 底部：播放与章节滑块。 */
+export function GraphTime({
+  timeline,
+  position,
+  playing,
+  onPlay,
+  onChange,
+}: {
+  timeline: readonly TimelineEntry[];
+  position: number;
+  playing: boolean;
+  onPlay(): void;
+  onChange(position: number): void;
+}) {
+  const last = timeline.length - 1;
+  const current = timeline[position]?.label;
+  const Icon = playing ? Pause : Play;
+  const played = { "--played": `${(position / Math.max(last, 1)) * 100}%` };
+  return (
+    <div className="graph-time">
+      <button
+        type="button"
+        aria-label={playing ? "暂停" : "一章一章播放"}
+        disabled={last < 1}
+        onClick={onPlay}
+        data-testid="graph-play"
+      >
+        <Icon
+          size={12}
+          fill="currentColor"
+          strokeWidth={1}
+          aria-hidden="true"
+        />
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={last}
+        value={position}
+        disabled={last < 1}
+        style={played as CSSProperties}
+        aria-label="截至章节"
+        aria-valuetext={current}
+        onChange={(event) => onChange(Number(event.target.value))}
+        data-testid="graph-time"
+      />
+      <output data-testid="graph-time-label">{current}</output>
+    </div>
+  );
+}

@@ -234,6 +234,9 @@ try {
   // 4. 别名：无名管家 = 福伯
   await page.click('[data-testid="graph-node-无名管家"]');
   await page.click('[data-testid="graph-tab-detail"]');
+  await page.$eval('[data-testid="alias-fold"]', (el) => {
+    el.open = true;
+  });
   await page.selectOption('[data-testid="alias-target"]', "福伯");
   await page.selectOption('[data-testid="alias-chapter"]', "");
   await page.click('[data-testid="alias-link"]');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NovelFact, NovelFactStatus } from "./facts.js";
-import { graphTimeline, projectGraph } from "./graph.js";
+import { graphTimeline, mentionedNames, projectGraph } from "./graph.js";
 
 let n = 0;
 const fact = (
@@ -194,5 +194,88 @@ describe("projectGraph：别名合并", () => {
     const before = JSON.stringify(fs);
     projectGraph(fs, tl, { aliases });
     expect(JSON.stringify(fs)).toBe(before);
+  });
+});
+
+describe("projectGraph：事件与伏笔", () => {
+  const event = (chapter: string, subject: string, statement: string, extra: Partial<NovelFact> = {}, status?: NovelFactStatus) =>
+    fact(chapter, { kind: "event", subject, statement, ...extra }, status);
+  const clue = (chapter: string, subject: string, statement: string, extra: Partial<NovelFact> = {}, status?: NovelFactStatus) =>
+    fact(chapter, { kind: "foreshadow", subject, statement, ...extra }, status);
+  const people = [
+    relation("第一章", "裴照", "老秦", "追查"),
+    fact("第二章", { kind: "character_state", subject: "老秦家的", statement: "久病" }),
+  ];
+  const project = (extra: NovelFact[], options = {}) => {
+    const all = [...people, ...extra];
+    return projectGraph(all, graphTimeline(all), options);
+  };
+  const linked = (graph: ReturnType<typeof projectGraph>, id: string) =>
+    graph.edges
+      .filter((edge) => edge.source === id)
+      .map((edge) => edge.target)
+      .sort();
+
+  it("以事实 id 为节点，陈述、引文、名字里提到谁就连到谁", () => {
+    const e = event("第三章", "过堂", "老秦在堂上只认账目", { quote: "裴照立在阶下" });
+    const c = clue("第三章", "铜鱼符", "刻着河南府三字");
+    const graph = project([e, c]);
+    const node = graph.nodes.find((item) => item.id === e.id);
+    expect(node).toMatchObject({ kind: "event", label: "过堂", firstIndex: 2, facts: [e] });
+    expect(linked(graph, e.id)).toEqual(["老秦", "裴照"].sort());
+    expect(graph.edges.find((edge) => edge.source === e.id)).toMatchObject({ kind: "event", label: "", index: 2 });
+    // 连不上任何人的照样显示
+    expect(graph.nodes.find((item) => item.id === c.id)?.kind).toBe("clue");
+    expect(linked(graph, c.id)).toEqual([]);
+  });
+
+  it("长名优先：写到“老秦家的”不算提到“老秦”，哪怕她要到后面才出场", () => {
+    expect([...mentionedNames("老秦家的来了", ["老秦", "老秦家的", "的"])]).toEqual(["老秦家的"]);
+    const e = event("第一章", "抓药", "老秦家的在药铺赊账");
+    expect(linked(project([e]), e.id)).toEqual(["老秦家的"]);
+    expect(linked(project([e], { upToIndex: 0 }), e.id)).toEqual([]);
+  });
+
+  it("伏笔的名字出现在事件里也连上；名字就是人物时只连人物", () => {
+    const e = event("第三章", "过堂", "堂上取出铜鱼符，裴照作证");
+    const c = clue("第二章", "铜鱼符", "来历不明");
+    const p = clue("第二章", "裴照", "左手有旧伤");
+    const graph = project([e, c, p]);
+    expect(linked(graph, c.id)).toEqual([e.id]);
+    expect(graph.edges.find((edge) => edge.source === c.id)).toMatchObject({ kind: "clue", index: 2 });
+    expect(linked(graph, p.id)).toEqual(["裴照"]);
+  });
+
+  it("名字是人物或太长时，节点上改用陈述的前十个字", () => {
+    const graph = project([
+      event("第一章", "裴照", "裴照连夜出城。"),
+      event("第一章", "一个长得放不进图里的事件名", "老秦把月底的利钱往后挪了几笔。"),
+    ]);
+    expect(graph.nodes.filter((node) => node.kind === "event").map((node) => node.label)).toEqual([
+      "裴照连夜出城",
+      "老秦把月底的利钱往后…",
+    ]);
+  });
+
+  it("时间轴、待确认、已驳回的规则与人物相同，别名揭晓后连到规范名", () => {
+    const shown = event("第一章", "夜袭", "黑衣人夜袭质库");
+    const later = event("第三章", "收网", "裴照收网");
+    const proposed = event("第一章", "传信", "老秦传信", {}, "proposed");
+    const rejected = event("第一章", "误记", "老秦误记", {}, "rejected");
+    const aliases = [{ id: "a", alias: "黑衣人", canonical: "老秦", chapter: "chapters/第三章.md", at: "t" }];
+    const all = [shown, later, proposed, rejected];
+    const ids = (options: object) =>
+      project(all, options).nodes.filter((node) => node.kind === "event").map((node) => node.id);
+    expect(ids({ upToIndex: 0 })).toEqual([shown.id]);
+    expect(ids({})).toEqual([shown.id, later.id]);
+    expect(ids({ includeProposed: true })).toEqual([shown.id, proposed.id, later.id]);
+    expect(linked(project(all, { aliases, upToIndex: 0 }), shown.id)).toEqual([]);
+    expect(linked(project(all, { aliases }), shown.id)).toEqual(["老秦"]);
+  });
+
+  it("人物节点自己的事实不受影响：采访与认知仍按原来的规则取事件", () => {
+    const e = event("第三章", "过堂", "老秦在堂上只认账目");
+    const before = project([]).nodes.find((node) => node.id === "老秦");
+    expect(project([e]).nodes.find((node) => node.id === "老秦")).toEqual(before);
   });
 });

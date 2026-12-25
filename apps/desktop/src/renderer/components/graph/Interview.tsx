@@ -1,4 +1,3 @@
-import { MessageSquareText, Save, Send, Trash2 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import type { CommandResults } from "@wordhub/contracts";
 import { chapterPathLabel } from "@wordhub/novel";
@@ -63,7 +62,7 @@ export function Interview({
 
   const scroll = () =>
     requestAnimationFrame(() =>
-      log.current?.scrollTo({ top: log.current.scrollHeight }),
+      log.current?.lastElementChild?.scrollIntoView({ block: "nearest" }),
     );
 
   const send = async () => {
@@ -136,8 +135,8 @@ export function Interview({
 
   return (
     <div className="interview" data-testid="interview">
-      <p className="interview-scope" data-testid="interview-scope">
-        以截至「{chapterLabel}」时的<strong>{node}</strong>
+      <p className="graph-note" data-testid="interview-scope">
+        以截至{chapterLabel}时的<strong>{node}</strong>
         的身份回答。只依据已确认的事实，不知道的事会说不知道。
       </p>
       <div className="interview-modes" role="group" aria-label="采访模式">
@@ -150,7 +149,7 @@ export function Interview({
           <button
             key={mode}
             type="button"
-            className={talk.mode === mode ? "on" : ""}
+            className="btn"
             aria-pressed={talk.mode === mode}
             onClick={() => setTalk((current) => ({ ...current, mode }))}
             data-testid={`interview-mode-${mode}`}
@@ -161,7 +160,7 @@ export function Interview({
       </div>
       <div className="interview-log" ref={log} data-testid="interview-log">
         {talk.turns.length === 0 && (
-          <p className="interview-empty">
+          <p className="graph-note">
             试着问问：你当时为什么这么做？你怎么看待某某？接下来你打算怎么办？
           </p>
         )}
@@ -199,7 +198,7 @@ export function Interview({
           </div>
         ))}
         {busy && (
-          <p className="interview-busy" data-testid="interview-busy">
+          <p className="graph-note" data-testid="interview-busy">
             {node}正在想……
           </p>
         )}
@@ -242,14 +241,14 @@ export function Interview({
         />
         <button
           type="submit"
-          className="btn btn-primary interview-send"
+          className="btn btn-primary"
           disabled={busy || !draft.trim()}
           data-testid="interview-send"
         >
-          <Send size={13} strokeWidth={1.6} aria-hidden="true" /> 提问
+          提问
         </button>
       </form>
-      <div className="interview-tools">
+      <div className="graph-actions">
         <button
           type="button"
           className="btn"
@@ -257,7 +256,7 @@ export function Interview({
           onClick={() => void save()}
           data-testid="interview-save"
         >
-          <Save size={13} strokeWidth={1.6} aria-hidden="true" /> 保存对话
+          保存对话
         </button>
         <button
           type="button"
@@ -266,7 +265,7 @@ export function Interview({
           onClick={() => setTalk(() => ({ ...emptyTalk(), mode: talk.mode }))}
           data-testid="interview-clear"
         >
-          <Trash2 size={13} strokeWidth={1.6} aria-hidden="true" /> 清空
+          清空
         </button>
         {talk.savedAs && (
           <span className="interview-saved" data-testid="interview-saved">
@@ -274,8 +273,7 @@ export function Interview({
           </span>
         )}
       </div>
-      <p className="refs-note">
-        <MessageSquareText size={11} aria-hidden="true" />{" "}
+      <p className="graph-note">
         回答由模型根据已确认事实生成，不是正文，也不会改变设定；所选章节的文字会发给你配置的模型服务商。
       </p>
     </div>

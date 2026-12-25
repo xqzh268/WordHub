@@ -1,4 +1,3 @@
-import { FlaskConical, Play, Save, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CommandResults } from "@wordhub/contracts";
 import { cleanIpcError } from "../../lib/errors";
@@ -221,12 +220,10 @@ export function Simulation({
   const total = state.rounds * state.participants.length;
   return (
     <div className="sim" data-testid="sim-panel">
-      <h2>
-        <FlaskConical size={16} strokeWidth={1.5} aria-hidden="true" /> 推演
-      </h2>
-      <p className="interview-scope">
-        从「{state.chapterLabel ?? chapterLabel}
-        」结束时的局面出发，让几个人物各自按已知信息逐轮行动，最后给出推演报告。
+      <h2>推演</h2>
+      <p className="graph-note">
+        从{state.chapterLabel ?? chapterLabel}
+        结束时的局面出发，让几个人物各自按已知信息逐轮行动，最后给出推演报告。
         <strong>这是推演，不是预言</strong>
         ：结果存为非正史，不会改动章节、设定或事实。
       </p>
@@ -285,7 +282,7 @@ export function Simulation({
       </label>
 
       {state.status === "idle" && (
-        <p className="refs-note" data-testid="sim-estimate">
+        <p className="graph-note" data-testid="sim-estimate">
           {valid
             ? estimate
               ? `开始前的估算：约 ${estimate.calls} 次模型调用，输入约 ${fmtTokens(estimate.inputTokens)} token、输出约 ${fmtTokens(estimate.outputTokens)} token。用的是写手的模型设置。`
@@ -293,16 +290,15 @@ export function Simulation({
             : "先选 2–6 个人物。"}
         </p>
       )}
-      <div className="interview-tools">
+      <div className="graph-actions">
         {!running ? (
           <button
             type="button"
-            className="btn btn-primary sim-start"
+            className="btn btn-primary"
             disabled={!valid}
             onClick={() => void start()}
             data-testid="sim-start"
           >
-            <Play size={13} strokeWidth={1.6} aria-hidden="true" />
             {state.status === "idle" ? "开始推演" : "重新推演"}
           </button>
         ) : (
@@ -315,7 +311,7 @@ export function Simulation({
             disabled={state.status === "reporting"}
             data-testid="sim-stop"
           >
-            <Square size={12} strokeWidth={1.6} aria-hidden="true" /> 停止
+            停止
           </button>
         )}
         {state.status !== "idle" && !running && (
@@ -346,7 +342,7 @@ export function Simulation({
         )}
       </div>
       {running && (
-        <p className="interview-busy" data-testid="sim-progress">
+        <p className="graph-note" data-testid="sim-progress">
           {state.status === "reporting"
             ? "正在写推演报告……"
             : `推演中：已完成 ${state.log.length}/${total} 步`}
@@ -390,14 +386,14 @@ export function Simulation({
         <section className="sim-report" data-testid="sim-report">
           <h3>推演报告（非正史）</h3>
           <pre>{state.report}</pre>
-          <div className="interview-tools">
+          <div className="graph-actions">
             <button
               type="button"
               className="btn"
               onClick={() => void save()}
               data-testid="sim-save"
             >
-              <Save size={13} strokeWidth={1.6} aria-hidden="true" /> 保存为参考
+              保存为参考
             </button>
             {state.savedAs && (
               <span className="interview-saved" data-testid="sim-saved">
@@ -408,7 +404,7 @@ export function Simulation({
         </section>
       )}
       {state.tokens > 0 && (
-        <p className="refs-note" data-testid="sim-tokens">
+        <p className="graph-note" data-testid="sim-tokens">
           本次推演已用 {fmtTokens(state.tokens)} token。
         </p>
       )}

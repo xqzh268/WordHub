@@ -18,6 +18,7 @@ export function Aliases({
   position,
   links,
   allNames,
+  noun,
 }: {
   node: FactGraphNode;
   timeline: readonly TimelineEntry[];
@@ -25,6 +26,8 @@ export function Aliases({
   links: readonly AliasLink[];
   /** 图上出现过的全部人物名（含还没登场的） */
   allNames: readonly string[];
+  /** 人物，学术项目为概念 */
+  noun: string;
 }) {
   const projectId = useWorkbench((s) => s.project.id);
   const refreshFacts = useWorkbench((s) => s.refreshFacts);
@@ -63,13 +66,7 @@ export function Aliases({
 
   return (
     <section data-testid="aliases">
-      <h3>别名</h3>
-      {intoThis.length === 0 && thisInto.length === 0 && (
-        <p className="muted">
-          还没有。如果它其实是另一个人物的别名，可以在下面合并。
-        </p>
-      )}
-      <ul className="graph-links alias-list">
+      <ul className="alias-list">
         {intoThis.map((link) => (
           <li key={link.id} data-testid="alias-item">
             <span>
@@ -137,14 +134,14 @@ export function Aliases({
           }}
         >
           <label>
-            <span>「{node.id}」其实是</span>
+            <span>“{node.id}”其实是</span>
             <select
               className="text-input"
               value={target}
               onChange={(event) => setTarget(event.target.value)}
               data-testid="alias-target"
             >
-              <option value="">选择人物…</option>
+              <option value="">选择{noun}…</option>
               {options.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -170,7 +167,7 @@ export function Aliases({
           </label>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn"
             disabled={busy || !target}
             data-testid="alias-link"
           >

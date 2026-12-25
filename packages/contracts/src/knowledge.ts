@@ -96,7 +96,9 @@ export function characterKnowledge(input: {
   const upTo = input.upToIndex;
   const aliases = input.aliases ?? [];
   const graph = projectGraph(input.facts, timeline, { upToIndex: upTo, aliases });
-  const node = graph.nodes.find((item) => item.id === input.node);
+  const node = graph.nodes.find(
+    (item) => item.kind === "person" && item.id === input.node,
+  );
   if (!node) return undefined;
   const names = new Set([node.id, ...node.aliases.map((alias) => alias.name)]);
   const at = (fact: NovelFact): number =>
@@ -116,11 +118,13 @@ export function characterKnowledge(input: {
   );
   const neighbours = new Set(
     graph.edges.flatMap((edge) =>
-      edge.source === node.id
-        ? [edge.target]
-        : edge.target === node.id
-          ? [edge.source]
-          : [],
+      edge.kind !== "person"
+        ? []
+        : edge.source === node.id
+          ? [edge.target]
+          : edge.target === node.id
+            ? [edge.source]
+            : [],
     ),
   );
   const presentChapters = new Set(node.facts.map((fact) => fact.chapter));

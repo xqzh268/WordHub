@@ -1,473 +1,321 @@
-import { FlaskConical, Maximize2, Minus, Plus, Waypoints } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  type AliasLink,
-  FACT_KIND_LABELS,
-  type FactGraphEdge,
-  type FactGraphNode,
-  type NovelFact,
+  type GraphKind,
   graphTimeline,
   projectGraph,
 } from "@wordhub/contracts";
-import { chapterPathLabel } from "@wordhub/novel";
 import { useWorkbench } from "../../state/store";
-import { Aliases } from "./Aliases";
+import { Canvas, type CanvasHandle } from "./Canvas";
+import { GraphTime, GraphTools } from "./Controls";
+import { NodeDetail } from "./Detail";
 import { type Talk, Interview, emptyTalk } from "./Interview";
+import { reach } from "./impact";
 import { Knowledge } from "./Knowledge";
 import { type SimState, Simulation, initialSim } from "./Simulation";
-import { type Point, WORLD, layoutGraph } from "./layout";
+import { GraphEmpty, GraphStatus } from "./Status";
+import { GRAPH_KINDS, kindLabels } from "./shared";
 
-const NODE_W = 92;
-const NODE_H = 36;
+/** 详情面板连同右侧边距的宽度，与 graph.css 的 --graph-side 一致 */
+const PANEL = 346;
+const PLAY_INTERVAL = 1100;
 
-type Selection = { kind: "node" | "edge"; id: string } | null;
-type View = { x: number; y: number; k: number };
+const TABS = [
+  ["detail", "概要"],
+  ["knowledge", "认知"],
+  ["interview", "采访"],
+] as const;
 
-/** 线段从 from 指向 to：在 from 的矩形边缘处截断，让箭头落在节点外面。 */
-function clip(from: Point, to: Point): Point {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (dx === 0 && dy === 0) return from;
-  const scale = Math.min(
-    dx === 0 ? Number.POSITIVE_INFINITY : NODE_W / 2 / Math.abs(dx),
-    dy === 0 ? Number.POSITIVE_INFINITY : NODE_H / 2 / Math.abs(dy),
-  );
-  return { x: from.x + dx * scale, y: from.y + dy * scale };
-}
-
-/** 关系图谱：已确认的人物与关系的投影，章节时间滑块，节点/关系详情。 */
+/** 关系图谱：人物、事件与伏笔的投影，可以拖动、按章节回看，并查看改动会牵动谁。 */
 export function GraphView() {
-  const academic = useWorkbench((s) => s.project.kind === "academic");
-  const openView = useWorkbench((s) => s.setView);
-  const title = academic ? "概念图谱" : "关系图谱";
-  const folder = useWorkbench((s) => s.project.folder);
+  const project = useWorkbench((s) => s.project);
+  const academic = project.kind === "academic";
   const facts = useWorkbench((s) => s.facts);
   const summaries = useWorkbench((s) => s.summaries);
   const aliases = useWorkbench((s) => s.aliases);
   const knowledgeEntries = useWorkbench((s) => s.knowledge);
   const refreshFacts = useWorkbench((s) => s.refreshFacts);
+  const refreshCollection = useWorkbench((s) => s.refreshFactCollection);
   useEffect(() => {
     void refreshFacts();
-  }, [refreshFacts]);
+    void refreshCollection();
+  }, [refreshFacts, refreshCollection, project.id]);
+
+  const canvas = useRef<CanvasHandle>(null);
+  /** null = 跟随最新章节；用户拖过滑块就固定在那一章 */
+  const [upTo, setUpTo] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [confirmedOnly, setConfirmedOnly] = useState(false);
+  const [kinds, setKinds] = useState<ReadonlySet<GraphKind>>(
+    () => new Set(GRAPH_KINDS),
+  );
+  const [selected, setSelected] = useState<string | null>(null);
+  const [impactOn, setImpactOn] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("detail");
+  const [talks, setTalks] = useState<Record<string, Talk>>({});
+  const [simOpen, setSimOpen] = useState(false);
+  const [sim, setSim] = useState<SimState>(() => initialSim([]));
 
   const timeline = useMemo(
     () => graphTimeline(facts, summaries),
     [facts, summaries],
   );
-  const [upTo, setUpTo] = useState<number | null>(null);
-  const [showPending, setShowPending] = useState(false);
-  const [selection, setSelection] = useState<Selection>(null);
-  const [detailTab, setDetailTab] = useState<
-    "detail" | "knowledge" | "interview"
-  >("detail");
-  const [talks, setTalks] = useState<Record<string, Talk>>({});
-  const [simOpen, setSimOpen] = useState(false);
-  const [sim, setSim] = useState<SimState>(() => initialSim([]));
   const last = Math.max(timeline.length - 1, 0);
-  // null = 跟随最新章节；用户拖过滑块就固定在那一章
   const position = upTo === null ? last : Math.min(upTo, last);
+  const current = timeline[position];
 
   const graph = useMemo(
     () =>
       projectGraph(facts, timeline, {
         upToIndex: position,
-        includeProposed: showPending,
+        includeProposed: !confirmedOnly,
         aliases,
       }),
-    [facts, timeline, position, showPending, aliases],
+    [facts, timeline, position, confirmedOnly, aliases],
   );
-  // 布局按“全部章节 + 含待确认”算一次，之后拖滑块、切开关节点都不动
-  const positions = useMemo(() => {
-    const full = projectGraph(facts, timeline, { includeProposed: true });
-    return layoutGraph(
-      full.nodes.map((node) => node.id),
-      full.edges,
-    );
-  }, [facts, timeline]);
-  // 图上出现过的全部人物名（不论哪一章、有没有合并），供“合并别名”选择
-  const allNames = useMemo(() => {
-    const raw = projectGraph(facts, timeline, { includeProposed: false });
-    return raw.nodes.map((node) => node.id);
-  }, [facts, timeline]);
-  const pendingTotal = useMemo(
+  const visible = useMemo(() => {
+    const nodes = graph.nodes.filter((node) => kinds.has(node.kind));
+    const ids = new Set(nodes.map((node) => node.id));
+    return {
+      nodes,
+      edges: graph.edges.filter(
+        (edge) => ids.has(edge.source) && ids.has(edge.target),
+      ),
+    };
+  }, [graph, kinds]);
+  const hasContent = useMemo(
+    () =>
+      projectGraph(facts, timeline, { includeProposed: true }).nodes.length > 0,
+    [facts, timeline],
+  );
+  // 已确认过的全部人物名（不论哪一章、有没有合并），供“合并别名”选择
+  const allNames = useMemo(
+    () =>
+      projectGraph(facts, timeline)
+        .nodes.filter((node) => node.kind === "person")
+        .map((node) => node.id),
+    [facts, timeline],
+  );
+  const pending = useMemo(
     () =>
       facts.filter(
-        (fact) =>
-          fact.status === "proposed" &&
-          (fact.kind === "relation" || fact.kind === "character_state"),
-      ).length,
+        (fact) => fact.status === "proposed" && fact.kind !== "term",
+      ),
     [facts],
   );
 
+  const node = visible.nodes.find((item) => item.id === selected);
+  const select = (id: string | null) => {
+    setSelected(id);
+    if (id !== selected) {
+      setImpactOn(false);
+      setTab("detail");
+    }
+    // 推演正在进行时留着它的面板，点节点只是高亮
+    if (sim.status !== "running" && sim.status !== "reporting")
+      setSimOpen(false);
+  };
+  /** 从详情里点名字过去；它那一类正隐藏着就先显示出来 */
+  const pick = (id: string) => {
+    const kind = graph.nodes.find((item) => item.id === id)?.kind;
+    if (kind) setKinds((now) => new Set(now).add(kind));
+    select(id);
+  };
+  const close = () => {
+    setSimOpen(false);
+    setSelected(null);
+    setImpactOn(false);
+  };
+  useEffect(() => {
+    if (!selected || node) return;
+    // 刚并进另一个人物的，接着看那个人物；拖到更早章节而消失的就收起
+    const merged = graph.nodes.find((item) =>
+      item.aliases.some((alias) => alias.name === selected),
+    );
+    setSelected(merged?.id ?? null);
+    setImpactOn(false);
+  }, [selected, node, graph]);
+  const panelOpen = simOpen || node !== undefined;
+  const panel = useRef<HTMLElement>(null);
+  // 换了人物或页签，从头看起
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+  }, [selected, tab, impactOn]);
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      // 在输入框里按 Esc 多半是取消输入法，不收起面板
+      const typing = (event.target as HTMLElement).closest(
+        "input:not([type=range]), textarea, select",
+      );
+      if (event.key === "Escape" && !typing) close();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [panelOpen]);
+
+  const levels = useMemo(
+    () => (impactOn && node ? reach(visible.edges, node.id) : null),
+    [impactOn, node, visible.edges],
+  );
+
+  // ── 播放：一章一章长出来 ─────────────────────────────
+  useEffect(() => {
+    if (!playing) return;
+    if (position >= last) {
+      setPlaying(false);
+      setUpTo(null);
+      return;
+    }
+    const timer = setTimeout(() => setUpTo(position + 1), PLAY_INTERVAL);
+    return () => clearTimeout(timer);
+  }, [playing, position, last]);
+  const play = () => {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    close();
+    if (position >= last) setUpTo(0);
+    setPlaying(true);
+    canvas.current?.fit();
+  };
+
+  // ── 推演：只有已确认的人物能参加 ─────────────────────
   const candidates = useMemo(
-    () => graph.nodes.map((node) => node.id),
+    () =>
+      graph.nodes
+        .filter((item) => item.kind === "person" && !item.pending)
+        .map((item) => item.id),
     [graph.nodes],
   );
   // 没开始推演时，参与名单只保留此刻（所选章节）图上有的人物
   useEffect(() => {
-    setSim((current) =>
-      current.status === "idle" &&
-      current.participants.some((name) => !candidates.includes(name))
+    setSim((state) =>
+      state.status === "idle" &&
+      state.participants.some((name) => !candidates.includes(name))
         ? {
-            ...current,
-            participants: current.participants.filter((name) =>
+            ...state,
+            participants: state.participants.filter((name) =>
               candidates.includes(name),
             ),
           }
-        : current,
+        : state,
     );
   }, [candidates]);
   const openSim = () => {
     setSimOpen(true);
-    setSim((current) => {
-      if (current.status !== "idle" || current.participants.length > 0)
-        return current;
+    setImpactOn(false);
+    setSim((state) => {
+      if (state.status !== "idle" || state.participants.length > 0)
+        return state;
       const picked = new Set<string>();
-      if (selection?.kind === "node") picked.add(selection.id);
-      for (const edge of graph.edges)
-        if (picked.has(edge.source) || picked.has(edge.target)) {
-          picked.add(edge.source);
-          picked.add(edge.target);
-        }
+      if (selected && candidates.includes(selected)) {
+        picked.add(selected);
+        for (const { kind, source, target } of graph.edges)
+          if (kind === "person" && (source === selected || target === selected))
+            for (const name of [source, target])
+              if (candidates.includes(name)) picked.add(name);
+      }
       for (const name of candidates) if (picked.size < 3) picked.add(name);
-      return { ...current, participants: [...picked].slice(0, 4) };
+      return { ...state, participants: [...picked].slice(0, 4) };
     });
   };
 
-  const selectedNode =
-    selection?.kind === "node"
-      ? graph.nodes.find((node) => node.id === selection.id)
-      : undefined;
-  const selectedEdge =
-    selection?.kind === "edge"
-      ? graph.edges.find((edge) => edge.id === selection.id)
-      : undefined;
-  useEffect(() => {
-    if (selection && !selectedNode && !selectedEdge) setSelection(null);
-  }, [selection, selectedNode, selectedEdge]);
-
-  // ── 画布：平移与缩放 ───────────────────────────────────
-  const canvas = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
-  const touched = useRef(false);
-  const fit = () => {
-    const el = canvas.current;
-    if (!el) return;
-    const k = Math.min(
-      el.clientWidth / WORLD.width,
-      el.clientHeight / WORLD.height,
-      1.4,
-    );
-    setView({
-      k,
-      x: (el.clientWidth - WORLD.width * k) / 2,
-      y: (el.clientHeight - WORLD.height * k) / 2,
-    });
-  };
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (!touched.current) fit();
-    });
-    observer.observe(el);
-    fit();
-    return () => observer.disconnect();
-  }, [timeline.length > 0]);
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const zoomAt = (clientX: number, clientY: number, factor: number) => {
-      const rect = el.getBoundingClientRect();
-      const px = clientX - rect.left;
-      const py = clientY - rect.top;
-      touched.current = true;
-      setView((current) => {
-        const k = Math.min(2.5, Math.max(0.3, current.k * factor));
-        const ratio = k / current.k;
-        return {
-          k,
-          x: px - (px - current.x) * ratio,
-          y: py - (py - current.y) * ratio,
-        };
-      });
-    };
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      zoomAt(event.clientX, event.clientY, event.deltaY < 0 ? 1.1 : 1 / 1.1);
-    };
-    let drag: { x: number; y: number } | null = null;
-    const down = (event: PointerEvent) => {
-      if ((event.target as HTMLElement).closest("button")) return;
-      drag = { x: event.clientX, y: event.clientY };
-      el.setPointerCapture(event.pointerId);
-      el.classList.add("panning");
-    };
-    const move = (event: PointerEvent) => {
-      if (!drag) return;
-      const dx = event.clientX - drag.x;
-      const dy = event.clientY - drag.y;
-      drag = { x: event.clientX, y: event.clientY };
-      touched.current = true;
-      setView((current) => ({
-        ...current,
-        x: current.x + dx,
-        y: current.y + dy,
-      }));
-    };
-    const up = (event: PointerEvent) => {
-      if (!drag) return;
-      drag = null;
-      el.classList.remove("panning");
-      if (el.hasPointerCapture(event.pointerId))
-        el.releasePointerCapture(event.pointerId);
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    return () => {
-      el.removeEventListener("wheel", wheel);
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-    };
-  }, [timeline.length > 0]);
-  const zoomBy = (factor: number) => {
-    const el = canvas.current;
-    if (!el) return;
-    touched.current = true;
-    setView((current) => {
-      const k = Math.min(2.5, Math.max(0.3, current.k * factor));
-      const ratio = k / current.k;
-      const px = el.clientWidth / 2;
-      const py = el.clientHeight / 2;
-      return {
-        k,
-        x: px - (px - current.x) * ratio,
-        y: py - (py - current.y) * ratio,
-      };
-    });
-  };
-
-  const hasFacts = facts.some(
-    (fact) => fact.kind === "relation" || fact.kind === "character_state",
-  );
-  if (!folder || !hasFacts)
-    return (
-      <div className="graph" data-testid="graph">
-        <header className="graph-bar">
-          <h1>{title}</h1>
-        </header>
-        <div className="graph-empty" data-testid="graph-empty">
-          <Waypoints size={34} strokeWidth={1.2} aria-hidden="true" />
-          <h2>
-            {!folder
-              ? "先打开写作项目"
-              : academic
-                ? "还没有可展示的概念"
-                : "还没有人物关系"}
-          </h2>
-          <p>
-            {!folder
-              ? "在工作区打开已有项目或新建项目。"
-              : academic
-                ? "项目中有可展示的关系数据后，图谱会显示在这里。"
-                : "章节定稿后，史官会整理人物和关系。你可以在工作区的「事实」中确认这些记录。"}{" "}
-          </p>
-          <button className="text-link" onClick={() => openView("workspace")}>
-            返回工作区 <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </div>
-    );
-
-  const current = timeline[position];
-  const empty = graph.nodes.length === 0;
+  const labels = kindLabels(academic);
+  const scribe = academic ? "记录员" : "史官";
+  const title = academic ? "概念图谱" : "关系图谱";
+  const people = graph.nodes.filter((item) => item.kind === "person").length;
+  const relations = graph.edges.filter((edge) => edge.kind === "person").length;
+  const ready = Boolean(project.folder) && hasContent;
   return (
-    <div className="graph" data-testid="graph">
-      <header className="graph-bar">
-        <h1>{title}</h1>
-        <label className="graph-slider" htmlFor="graph-time">
-          <span>章节</span>
-          <input
-            id="graph-time"
-            type="range"
-            min={0}
-            max={last}
-            step={1}
-            value={position}
-            disabled={timeline.length <= 1}
-            onChange={(event) => setUpTo(Number(event.target.value))}
-            data-testid="graph-time"
-            aria-valuetext={current?.label}
-          />
-          <strong data-testid="graph-time-label">
-            {current?.label ?? "—"}
-          </strong>
-          <small>
-            {position + 1}/{timeline.length}
-          </small>
-        </label>
-        <label className="check-inline" title="待确认的事实用虚线淡色显示">
-          <input
-            type="checkbox"
-            checked={showPending}
-            onChange={(event) => setShowPending(event.target.checked)}
-            data-testid="graph-pending"
-          />
-          显示待确认{pendingTotal > 0 ? `（${pendingTotal}）` : ""}
-        </label>
-        <span className="graph-count" data-testid="graph-count">
-          {graph.nodes.length} 人 · {graph.edges.length} 条关系
-        </span>
-        <button
-          type="button"
-          className={`btn graph-sim-btn ${simOpen ? "on" : ""}`}
-          aria-pressed={simOpen}
-          onClick={() => (simOpen ? setSimOpen(false) : openSim())}
-          data-testid="sim-open"
-        >
-          <FlaskConical size={13} strokeWidth={1.5} aria-hidden="true" /> 推演
-        </button>
-        <span className="graph-zoom">
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="缩小"
-            onClick={() => zoomBy(1 / 1.2)}
-          >
-            <Minus size={14} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="放大"
-            onClick={() => zoomBy(1.2)}
-          >
-            <Plus size={14} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="适应窗口"
-            data-testid="graph-fit"
-            onClick={() => {
-              touched.current = false;
-              fit();
-            }}
-          >
-            <Maximize2 size={13} strokeWidth={1.5} />
-          </button>
-        </span>
-      </header>
-      <div className="graph-body">
-        <div className="graph-canvas" ref={canvas} data-testid="graph-canvas">
-          {empty && (
-            <p className="graph-hint" data-testid="graph-none">
-              到这一章为止，还没有已确认的人物或关系。
-              {pendingTotal > 0 ? "可以勾选“显示待确认”先看看史官的候选。" : ""}
-            </p>
+    <div
+      className={`graph ${panelOpen ? "with-panel" : ""}`}
+      data-testid="graph"
+    >
+      {ready && (
+        <Canvas
+          ref={canvas}
+          nodes={visible.nodes}
+          edges={visible.edges}
+          selected={selected}
+          levels={levels}
+          side={panelOpen ? PANEL : 0}
+          label={title}
+          kindLabels={labels}
+          onSelect={select}
+        />
+      )}
+      <header className="graph-top">
+        <div className="graph-head">
+          <h1>
+            {project.name}
+            <span className="sr-only">{title}</span>
+          </h1>
+          {ready && (
+            <>
+              <p data-testid="graph-count">
+                {people} 个{labels.person}，{relations} 条关系，
+                {graph.nodes.length - people} 处事件与伏笔
+              </p>
+              <GraphStatus pending={pending} scribe={scribe} />
+            </>
           )}
-          <div
-            className="graph-world"
-            style={{
-              width: WORLD.width,
-              height: WORLD.height,
-              transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
-            }}
-          >
-            <svg
-              className="graph-edges"
-              width={WORLD.width}
-              height={WORLD.height}
-              aria-hidden="true"
-            >
-              <defs>
-                <marker
-                  id="graph-arrow"
-                  viewBox="0 0 10 10"
-                  refX="9"
-                  refY="5"
-                  markerWidth="7"
-                  markerHeight="7"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
-                </marker>
-              </defs>
-              {graph.edges.map((edge) => {
-                const a = positions.get(edge.source);
-                const b = positions.get(edge.target);
-                if (!a || !b) return null;
-                const start = clip(a, b);
-                const end = clip(b, a);
-                return (
-                  <line
-                    key={edge.id}
-                    className={`graph-edge ${edge.pending ? "pending" : ""} ${selection?.kind === "edge" && selection.id === edge.id ? "on" : ""}`}
-                    x1={start.x}
-                    y1={start.y}
-                    x2={end.x}
-                    y2={end.y}
-                    markerEnd="url(#graph-arrow)"
-                  />
-                );
-              })}
-            </svg>
-            {graph.edges.map((edge) => {
-              const a = positions.get(edge.source);
-              const b = positions.get(edge.target);
-              if (!a || !b) return null;
-              return (
-                <button
-                  key={`label-${edge.id}`}
-                  type="button"
-                  className={`graph-edge-label ${edge.pending ? "pending" : ""} ${selection?.kind === "edge" && selection.id === edge.id ? "on" : ""}`}
-                  style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}
-                  onClick={() => setSelection({ kind: "edge", id: edge.id })}
-                  data-testid={`graph-edge-${edge.source}-${edge.target}`}
-                  aria-label={`${edge.source}与${edge.target}：${edge.label}`}
-                >
-                  {edge.label}
-                </button>
-              );
-            })}
-            {graph.nodes.map((node) => {
-              const at = positions.get(node.id);
-              if (!at) return null;
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  className={`graph-node ${node.pending ? "pending" : ""} ${selection?.kind === "node" && selection.id === node.id ? "on" : ""}`}
-                  style={{
-                    left: at.x,
-                    top: at.y,
-                    width: NODE_W,
-                    height: NODE_H,
-                  }}
-                  onClick={() => setSelection({ kind: "node", id: node.id })}
-                  data-testid={`graph-node-${node.id}`}
-                  aria-pressed={
-                    selection?.kind === "node" && selection.id === node.id
-                  }
-                  title={node.label}
-                >
-                  {node.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
+        {ready && (
+          <GraphTools
+            academic={academic}
+            kinds={kinds}
+            onKind={(kind) =>
+              setKinds((now) => {
+                const next = new Set(now);
+                if (!next.delete(kind)) next.add(kind);
+                return next;
+              })
+            }
+            confirmedOnly={confirmedOnly}
+            onConfirmedOnly={() => setConfirmedOnly(!confirmedOnly)}
+            simOpen={simOpen}
+            onSim={() => (simOpen ? setSimOpen(false) : openSim())}
+            onFit={() => canvas.current?.fit()}
+          />
+        )}
+      </header>
+      {!ready && <GraphEmpty academic={academic} scribe={scribe} />}
+      {ready && graph.nodes.length === 0 && (
+        <p className="graph-none" data-testid="graph-none">
+          到这一章为止，还没有{confirmedOnly ? "已确认的" : ""}内容。
+        </p>
+      )}
+      {ready && (
+        <GraphTime
+          timeline={timeline}
+          position={position}
+          playing={playing}
+          onPlay={play}
+          onChange={(value) => {
+            setPlaying(false);
+            setUpTo(value === last ? null : value);
+          }}
+        />
+      )}
+      {ready && panelOpen && current && (
         <aside
-          className="graph-detail"
+          ref={panel}
+          className="graph-detail selectable"
           aria-label="详情"
           data-testid="graph-detail"
         >
-          {simOpen && current ? (
+          <button
+            type="button"
+            className="icon-btn graph-close"
+            aria-label="关闭"
+            onClick={close}
+            data-testid="graph-close"
+          >
+            <X size={16} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+          {simOpen ? (
             <Simulation
               candidates={candidates}
               chapter={current.chapter}
@@ -475,222 +323,71 @@ export function GraphView() {
               state={sim}
               setState={(update) => setSim(update)}
             />
-          ) : null}
-          {!simOpen && selectedNode && (
-            <div className="graph-tabs" role="tablist" aria-label="人物">
-              {(
-                [
-                  ["detail", "详情"],
-                  ["knowledge", "认知"],
-                  ["interview", "采访"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={detailTab === id}
-                  className={detailTab === id ? "on" : ""}
-                  onClick={() => setDetailTab(id)}
-                  data-testid={`graph-tab-${id}`}
+          ) : node ? (
+            <>
+              {/* 概念没有认知，也不能采访 */}
+              {node.kind === "person" && !node.pending && !academic && (
+                <div
+                  className="graph-tabs"
+                  role="tablist"
+                  aria-label={labels.person}
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {simOpen ? null : selectedNode &&
-            detailTab === "knowledge" &&
-            current ? (
-            <Knowledge
-              node={selectedNode.id}
-              position={position}
-              timeline={timeline}
-              aliases={aliases}
-              entries={knowledgeEntries}
-            />
-          ) : selectedNode && detailTab === "interview" && current ? (
-            <Interview
-              node={selectedNode.id}
-              chapter={current.chapter}
-              chapterLabel={current.label}
-              talk={
-                talks[`${selectedNode.id}@${current.chapter}`] ?? emptyTalk()
-              }
-              setTalk={(update) =>
-                setTalks((all) => {
-                  const key = `${selectedNode.id}@${current.chapter}`;
-                  return { ...all, [key]: update(all[key] ?? emptyTalk()) };
-                })
-              }
-            />
-          ) : selectedNode ? (
-            <NodeDetail
-              node={selectedNode}
-              edges={graph.edges.filter(
-                (edge) =>
-                  edge.source === selectedNode.id ||
-                  edge.target === selectedNode.id,
+                  {TABS.map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === id}
+                      onClick={() => {
+                        setTab(id);
+                        setImpactOn(false);
+                      }}
+                      data-testid={`graph-tab-${id}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               )}
-              timeline={timeline}
-              position={position}
-              links={aliases}
-              allNames={allNames}
-              onPick={(id) => setSelection({ kind: "node", id })}
-            />
-          ) : selectedEdge ? (
-            <EdgeDetail edge={selectedEdge} />
-          ) : (
-            <p className="graph-detail-empty">
-              点人物或关系查看详情和原文出处；点人物后可以切到“采访”，以他的身份提问。拖动滑块可以回到更早的章节，看当时的人物与关系。
-            </p>
-          )}
+              {tab === "knowledge" && !node.pending ? (
+                <Knowledge
+                  node={node.id}
+                  position={position}
+                  timeline={timeline}
+                  aliases={aliases}
+                  entries={knowledgeEntries}
+                />
+              ) : tab === "interview" && !node.pending ? (
+                <Interview
+                  node={node.id}
+                  chapter={current.chapter}
+                  chapterLabel={current.label}
+                  talk={talks[`${node.id}@${current.chapter}`] ?? emptyTalk()}
+                  setTalk={(update) =>
+                    setTalks((all) => {
+                      const key = `${node.id}@${current.chapter}`;
+                      return { ...all, [key]: update(all[key] ?? emptyTalk()) };
+                    })
+                  }
+                />
+              ) : (
+                <NodeDetail
+                  graph={graph}
+                  node={node}
+                  timeline={timeline}
+                  position={position}
+                  aliases={aliases}
+                  allNames={allNames}
+                  academic={academic}
+                  impactOn={impactOn}
+                  onImpact={() => setImpactOn(!impactOn)}
+                  onPick={pick}
+                />
+              )}
+            </>
+          ) : null}
         </aside>
-      </div>
-    </div>
-  );
-}
-
-function JumpButton({ fact }: { fact: NovelFact }) {
-  const selectChapter = useWorkbench((s) => s.selectChapter);
-  const setView = useWorkbench((s) => s.setView);
-  const setPaperTab = useWorkbench((s) => s.setPaperTab);
-  return (
-    <button
-      type="button"
-      className="graph-jump"
-      onClick={() => {
-        void selectChapter(fact.chapter);
-        setPaperTab("paper");
-        setView("workspace");
-      }}
-      data-testid="graph-jump"
-    >
-      {chapterPathLabel(fact.chapter)} ↗
-    </button>
-  );
-}
-
-function FactItem({ fact }: { fact: NovelFact }) {
-  return (
-    <li
-      className={`graph-fact ${fact.status === "proposed" ? "pending" : ""}`}
-      data-testid="graph-fact"
-    >
-      <div className="graph-fact-head">
-        <span className="tag">{FACT_KIND_LABELS[fact.kind]}</span>
-        {fact.status === "proposed" && <span className="tag">待确认</span>}
-        <JumpButton fact={fact} />
-      </div>
-      <p>
-        {fact.kind === "relation"
-          ? `${fact.subject} →${fact.relation}→ ${fact.object}：${fact.statement}`
-          : fact.statement}
-      </p>
-      <q className="fact-quote">{fact.quote}</q>
-    </li>
-  );
-}
-
-function NodeDetail({
-  node,
-  edges,
-  timeline,
-  position,
-  links,
-  allNames,
-  onPick,
-}: {
-  node: FactGraphNode;
-  edges: FactGraphEdge[];
-  timeline: ReturnType<typeof graphTimeline>;
-  position: number;
-  links: readonly AliasLink[];
-  allNames: readonly string[];
-  onPick: (id: string) => void;
-}) {
-  const first = timeline[node.firstIndex];
-  return (
-    <div className="graph-detail-body" data-testid="node-detail">
-      <h2>{node.label}</h2>
-      <p className="graph-meta">
-        首次出现：{first?.label ?? "—"}
-        {node.pending ? " · 尚未确认" : ""}
-      </p>
-      {node.state && (
-        <section>
-          <h3>当前状态</h3>
-          <p className="graph-state" data-testid="node-state">
-            {node.state.statement}
-            <small>（{chapterPathLabel(node.state.chapter)}）</small>
-          </p>
-        </section>
       )}
-      <section>
-        <h3>关系（{edges.length}）</h3>
-        {edges.length === 0 ? (
-          <p className="muted">到这一章为止还没有关系。</p>
-        ) : (
-          <ul className="graph-links">
-            {edges.map((edge) => {
-              const other = edge.source === node.id ? edge.target : edge.source;
-              return (
-                <li key={edge.id}>
-                  <button
-                    type="button"
-                    className={edge.pending ? "pending" : ""}
-                    onClick={() => onPick(other)}
-                  >
-                    <span>
-                      {edge.source === node.id
-                        ? `→ ${edge.label} → `
-                        : `← ${edge.label} ← `}
-                    </span>
-                    <strong>{other}</strong>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-      <Aliases
-        node={node}
-        timeline={timeline}
-        position={position}
-        links={links}
-        allNames={allNames}
-      />
-      <section>
-        <h3>出处（{node.facts.length}）</h3>
-        <ul className="graph-facts">
-          {node.facts.map((fact) => (
-            <FactItem key={fact.id} fact={fact} />
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
-function EdgeDetail({ edge }: { edge: FactGraphEdge }) {
-  return (
-    <div className="graph-detail-body" data-testid="edge-detail">
-      <h2>
-        {edge.source} → {edge.target}
-      </h2>
-      <p className="graph-meta">
-        当前关系：<strong>{edge.label}</strong>
-        {edge.pending ? " · 尚未确认" : ""}
-      </p>
-      <section>
-        <h3>变化过程（{edge.history.length}）</h3>
-        <ul className="graph-facts">
-          {edge.history.map((fact) => (
-            <FactItem key={fact.id} fact={fact} />
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }

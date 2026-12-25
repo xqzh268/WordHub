@@ -71,11 +71,11 @@ const launch = async () => {
   );
 };
 const nodeNames = () =>
-  page.$$eval('[data-testid^="graph-node-"]', (items) =>
+  page.$$eval('[data-node][data-kind="person"]', (items) =>
     items.map((item) => item.textContent ?? "").sort(),
   );
 const edgeLabels = () =>
-  page.$$eval('[data-testid^="graph-edge-"]', (items) =>
+  page.$$eval('[data-testid^="graph-edge-"][data-kind="person"]', (items) =>
     items.map((item) => item.getAttribute("aria-label") ?? "").sort(),
   );
 const countText = async () =>
@@ -87,6 +87,9 @@ const setChapter = async (index) => {
 const pick = async (name) => {
   await page.click(`[data-testid="graph-node-${name}"]`);
   await page.click('[data-testid="graph-tab-detail"]');
+  await page.$eval('[data-testid="alias-fold"]', (el) => {
+    el.open = true;
+  });
 };
 const knownIds = () =>
   page.$$eval('[data-testid="knowledge-known"]', (items) =>
@@ -179,10 +182,10 @@ try {
   await sleep(500);
 
   check(
-    "合并前：黑衣人与萧某是两个人物（4 人 · 3 条关系）",
+    "合并前：黑衣人与萧某是两个人物（4 个人物，3 条关系）",
     JSON.stringify(await nodeNames()) ===
       JSON.stringify(["老周", "萧某", "裴照", "黑衣人"].sort()) &&
-      (await countText()).includes("4 人 · 3 条关系"),
+      (await countText()).includes("4 个人物，3 条关系"),
     await countText(),
   );
 
@@ -206,8 +209,10 @@ try {
   );
   await page.click('[data-testid="alias-link"]');
   check(
-    "第五章时：合并后黑衣人并入萧某（3 人 · 3 条关系）",
-    await settled(async () => (await countText()).includes("3 人 · 3 条关系")),
+    "第五章时：合并后黑衣人并入萧某（3 个人物，3 条关系）",
+    await settled(async () =>
+      (await countText()).includes("3 个人物，3 条关系"),
+    ),
     await countText(),
   );
   check(
@@ -219,8 +224,8 @@ try {
   const detail =
     (await page.locator('[data-testid="node-detail"]').textContent()) ?? "";
   check(
-    "萧某的详情：首次出现回到第一章、列出别名与揭晓章节、含黑衣人名下的出处",
-    detail.includes("首次出现：第一章") &&
+    "萧某的详情：首次出场回到第一章、列出别名与揭晓章节、含黑衣人名下的出处",
+    detail.includes("首次出场于第一章") &&
       detail.includes("也称 黑衣人（第三章揭晓）") &&
       detail.includes("黑衣人夜袭质库"),
     detail.slice(0, 160),
@@ -234,7 +239,7 @@ try {
       JSON.stringify(["老周", "裴照", "黑衣人"].sort()),
     (await nodeNames()).join("、"),
   );
-  await page.click('[data-testid="graph-node-黑衣人"]');
+  await pick("黑衣人");
   check(
     "此时黑衣人的详情写着“其实是 萧某（第三章揭晓）”",
     (
@@ -294,7 +299,9 @@ try {
   await page.locator('[data-testid^="alias-unlink-"]').first().click();
   check(
     "取消别名后两个人物重新分开（4 人）",
-    await settled(async () => (await countText()).includes("4 人 · 3 条关系")),
+    await settled(async () =>
+      (await countText()).includes("4 个人物，3 条关系"),
+    ),
     await countText(),
   );
   await pick("黑衣人");
@@ -306,7 +313,9 @@ try {
   await page.click('[data-testid="alias-link"]');
   check(
     "重新合并后恢复（3 人）",
-    await settled(async () => (await countText()).includes("3 人 · 3 条关系")),
+    await settled(async () =>
+      (await countText()).includes("3 个人物，3 条关系"),
+    ),
   );
 
   // ── 认知边 ─────────────────────────────────────────────
@@ -433,12 +442,14 @@ try {
       const r = el.getBoundingClientRect();
       return { x: r.x, right: r.right, w: r.width };
     };
-    const buttons = [...document.querySelectorAll(".know-actions .btn")].map(
-      (el) => {
-        const r = el.getBoundingClientRect();
-        return { right: r.right, h: r.height };
-      },
-    );
+    const buttons = [
+      ...document.querySelectorAll(
+        '[data-testid="knowledge"] .graph-actions .btn',
+      ),
+    ].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { right: r.right, h: r.height };
+    });
     return {
       aside: rect('[data-testid="graph-detail"]'),
       buttons,
@@ -485,7 +496,7 @@ try {
   await sleep(500);
   check(
     "重启后别名合并仍在（3 人）",
-    (await countText()).includes("3 人 · 3 条关系"),
+    (await countText()).includes("3 个人物，3 条关系"),
     await countText(),
   );
   await pick("裴照");
