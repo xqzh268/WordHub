@@ -1045,15 +1045,15 @@ describe("事实", () => {
     expect(state().finalized).toEqual(["chapters/第五章.md"]);
   });
 
-  it("decideFact 先乐观更新，再通知后台", async () => {
+  it("decideFacts 先乐观更新，再通知后台", async () => {
     useWorkbench.setState({ facts: [fact("f1", "proposed")] as never });
-    invoke.mockResolvedValue({ factId: "f1", status: "confirmed" });
-    const pending = state().decideFact("f1", "confirm");
+    invoke.mockResolvedValue({ status: "confirmed" });
+    const pending = state().decideFacts(["f1"], "confirm");
     expect(state().facts[0]?.status).toBe("confirmed");
     await pending;
     expect(invoke).toHaveBeenCalledWith("fact.decide", {
       projectId: "p1",
-      factId: "f1",
+      factIds: ["f1"],
       decision: "confirm",
     });
   });
@@ -1064,7 +1064,7 @@ describe("事实", () => {
       if (command === "fact.decide") throw new Error("busy");
       return { facts: [fact("f1", "proposed")], summaries: [], finalized: [] };
     });
-    await state().decideFact("f1", "reject");
+    await state().decideFacts(["f1"], "reject");
     expect(state().facts[0]?.status).toBe("proposed");
   });
 
@@ -1083,6 +1083,33 @@ describe("事实", () => {
         expect(invoke).toHaveBeenCalledWith("fact.list", { projectId: "p1" }),
       );
     }
+  });
+
+  it("整理进度推送后更新进度并刷新事实；别的项目的不理会", async () => {
+    invoke.mockResolvedValue({ facts: [], summaries: [], finalized: [] });
+    const collection = {
+      pending: ["chapters/第二章.md"],
+      running: { chapter: "chapters/第二章.md", done: 1, total: 2 },
+    };
+    emit({ type: "facts.collection", projectId: "p2", collection });
+    expect(state().factCollection).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+    emit({ type: "facts.collection", projectId: "p1", collection });
+    expect(state().factCollection).toEqual(collection);
+    expect(invoke).toHaveBeenCalledWith("fact.list", { projectId: "p1" });
+  });
+
+  it("读过整理进度后，章节改动与定稿会重新读取", async () => {
+    invoke.mockResolvedValue({ facts: [], chapters: [] });
+    const read = () =>
+      invoke.mock.calls.filter(([command]) => command === "facts.collection");
+    useWorkbench.setState({ factCollection: null });
+    emit({ type: "chapters.changed", projectId: "p1" });
+    expect(read()).toHaveLength(0);
+    useWorkbench.setState({ factCollection: { pending: [] } });
+    emit({ type: "chapters.changed", projectId: "p1" });
+    emit({ type: "chapter.finalized" });
+    expect(read()).toHaveLength(2);
   });
 
   it("没有项目时不请求", async () => {

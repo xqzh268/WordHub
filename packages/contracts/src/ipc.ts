@@ -2,7 +2,7 @@ import type { SessionSummaryState, SessionTurnSource } from "./session-summary.j
 import type { DecisionKind, ProjectDecision } from "./decisions.js";
 import type { AliasLink } from "./aliases.js";
 import type { ChatAttachment, ChatAttachmentKind } from "./attachments.js";
-import type { ChapterSummary, NovelFact } from "./facts.js";
+import type { ChapterSummary, FactCollection, NovelFact } from "./facts.js";
 import type { KnowledgeEntry } from "./knowledge.js";
 import type { ProjectKind } from "./projects.js";
 import type { AppUpdatePrefsPatch, AppUpdateState } from "./update.js";
@@ -61,6 +61,9 @@ export type WorkspaceCommand =
   | "chapter.watch"
   | "fact.list"
   | "fact.decide"
+  | "facts.collection"
+  | "facts.collect"
+  | "facts.collect.stop"
   | "graph.interview"
   | "graph.interviewSave"
   | "graph.aliasLink"
@@ -703,7 +706,11 @@ export interface CommandPayloads {
   };
   "chapter.watch": { projectId: string };
   "fact.list": { projectId: string };
-  "fact.decide": { projectId: string; factId: string; decision: "confirm" | "reject" };
+  "fact.decide": { projectId: string; factIds: string[]; decision: "confirm" | "reject" };
+  "facts.collection": { projectId: string };
+  /** 用史官的模型逐章整理人物、关系、事件与伏笔；省略 chapters 时整理全部待整理的章。 */
+  "facts.collect": { projectId: string; chapters?: string[] };
+  "facts.collect.stop": { projectId: string };
   "graph.interview": {
     projectId: string;
     node: string;
@@ -974,7 +981,10 @@ export interface CommandResults {
     aliases: AliasLink[];
     knowledge: KnowledgeEntry[];
   };
-  "fact.decide": { factId: string; status: "confirmed" | "rejected" };
+  "fact.decide": { status: "confirmed" | "rejected" };
+  "facts.collection": FactCollection;
+  "facts.collect": FactCollection;
+  "facts.collect.stop": FactCollection;
   "graph.interview": {
     answer: string;
     basis: Array<{

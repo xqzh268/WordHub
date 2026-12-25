@@ -74,6 +74,23 @@ function event(
 }
 
 describe("WordHub M1 store", () => {
+  it("批量写入事件要么全部成功，要么一条都不留", async () => {
+    const { store, project, session } = await makeProject();
+    const next = (id: string) => {
+      const { seq: _seq, ...rest } = event(project.id, session.id, 0, "x", {});
+      return { ...rest, id };
+    };
+    expect(() => store.appendEvents([next("a"), next("a")])).toThrow();
+    expect(store.listEvents(project.id)).toEqual([]);
+    store.appendEvents([next("a"), next("b")]);
+    expect(
+      store.listEvents(project.id).map(({ id, seq }) => [id, seq]),
+    ).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+  });
+
   it("写盘三个故障点恢复后只保留旧版或新版", async () => {
     for (const phase of [
       "before_replace",

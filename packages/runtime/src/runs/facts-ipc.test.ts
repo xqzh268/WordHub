@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { WordHubStore } from "@wordhub/store";
@@ -68,7 +68,16 @@ async function setup() {
       error?: string;
     };
   };
-  return { projectId, sessionId, store, propose, call, executor, messages };
+  return {
+    projectPath,
+    projectId,
+    sessionId,
+    store,
+    propose,
+    call,
+    executor,
+    messages,
+  };
 }
 
 describe("fact.list / fact.decide", () => {
@@ -87,10 +96,10 @@ describe("fact.list / fact.decide", () => {
     const decided = await t.call({
       type: "fact.decide",
       projectId: t.projectId,
-      factId: "f1",
+      factIds: ["f1"],
       decision: "confirm",
     });
-    expect(decided.result).toMatchObject({ factId: "f1", status: "confirmed" });
+    expect(decided.result).toEqual({ status: "confirmed" });
     expect(
       t.messages.some(
         (m) => m.type === "fact.confirmed" && m.runId === "run_seed",
@@ -100,13 +109,13 @@ describe("fact.list / fact.decide", () => {
     await t.call({
       type: "fact.decide",
       projectId: t.projectId,
-      factId: "f2",
+      factIds: ["f2"],
       decision: "reject",
     });
     await t.call({
       type: "fact.decide",
       projectId: t.projectId,
-      factId: "f1",
+      factIds: ["f1"],
       decision: "reject",
     });
     const after = await t.call({ type: "fact.list", projectId: t.projectId });
@@ -126,11 +135,97 @@ describe("fact.list / fact.decide", () => {
     const result = await t.call({
       type: "fact.decide",
       projectId: t.projectId,
-      factId: "ghost",
+      factIds: ["ghost"],
       decision: "confirm",
     });
     expect(result.ok).toBe(false);
     expect(result.error).toContain("事实不存在");
+    t.executor.close();
+  });
+
+  it("一次决定多条，只推送一次；有一条不存在或参数不对时一条都不写", async () => {
+    const t = await setup();
+    t.propose("f1", "老周");
+    t.propose("f2", "刘伯");
+    const decide = (factIds: unknown, decision = "confirm") =>
+      t.call({
+        type: "fact.decide",
+        projectId: t.projectId,
+        factIds,
+        decision,
+      });
+    const decisions = () =>
+      t.store
+        .listEvents(t.projectId)
+        .filter(({ type }) => /^fact\.(confirmed|rejected)$/u.test(type));
+    for (const [factIds, decision] of [
+      [["f1", "ghost"]],
+      [[]],
+      ["f1"],
+      [["f1", 2]],
+      [["f1"], "maybe"],
+    ] as Array<[unknown, string?]>)
+      expect((await decide(factIds, decision)).ok).toBe(false);
+    expect(decisions()).toHaveLength(0);
+
+    expect((await decide(["f1", "f2", "f1"])).result).toEqual({
+      status: "confirmed",
+    });
+    expect(decisions().map(({ payload }) => payload.factId)).toEqual([
+      "f1",
+      "f2",
+    ]);
+    expect(
+      t.messages.filter(({ type }) => type === "fact.confirmed"),
+    ).toMatchObject([{ factIds: ["f1", "f2"] }]);
+    t.executor.close();
+  });
+});
+
+describe("facts.collection / facts.collect", () => {
+  it("模拟模式：整理全书后出现待确认事实，聊天不受影响，之后没有待整理的章", async () => {
+    const t = await setup();
+    await mkdir(path.join(t.projectPath, "chapters"), { recursive: true });
+    for (const name of ["第一章", "第二章"])
+      await writeFile(
+        path.join(t.projectPath, "chapters", `${name}.md`),
+        `# ${name}\n\n${name}里下了一夜的雨。沈砚推门出去。\n`,
+      );
+    const chat = () =>
+      t.call({
+        type: "chat.list",
+        projectId: t.projectId,
+        sessionId: t.sessionId,
+      });
+    const before = (await chat()).result;
+    const invoke = (type: string, extra = {}) =>
+      t.call({ type, projectId: t.projectId, ...extra });
+    const pending = ["chapters/第一章.md", "chapters/第二章.md"];
+    expect((await invoke("facts.collection")).result).toEqual({ pending });
+
+    const started = await invoke("facts.collect", { mode: "mock" });
+    expect(started.result?.running).toMatchObject({ total: 2 });
+    const deadline = Date.now() + 5000;
+    const last = () =>
+      t.messages.filter(({ type }) => type === "facts.collection").at(-1)
+        ?.collection as { running?: unknown } | undefined;
+    while ((!last() || last()?.running) && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(last()).toEqual({ pending: [] });
+    const facts = (await invoke("fact.list")).result?.facts as Array<{
+      kind: string;
+      status: string;
+    }>;
+    expect(facts.map(({ kind }) => kind)).toEqual(
+      Array(2)
+        .fill(["character_state", "character_state", "relation", "event"])
+        .flat(),
+    );
+    expect((await chat()).result).toEqual(before);
+    expect((await invoke("facts.collect.stop")).result).toEqual({
+      pending: [],
+    });
+    expect((await invoke("facts.collect", { chapters: [1] })).ok).toBe(false);
     t.executor.close();
   });
 });

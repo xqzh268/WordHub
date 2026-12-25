@@ -44,6 +44,8 @@ jobs:
         timeout-minutes: 8
       - run: npm run test:facts:e2e
         timeout-minutes: 8
+      - run: npm run test:facts:collect:e2e
+        timeout-minutes: 8
       - run: npm run test:providers:e2e
         timeout-minutes: 8
       - run: npm run test:paper:e2e

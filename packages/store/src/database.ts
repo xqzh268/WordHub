@@ -444,52 +444,7 @@ export class WordHubStore {
     try {
       // 依赖既有事件的检查与本次写入共用数据库写锁。
       beforeInsert?.();
-      const nextSeq = Number(
-        (
-          this.db
-            .prepare(
-              "SELECT COALESCE(MAX(seq),0)+1 AS next_seq FROM events WHERE project_id=?",
-            )
-            .get(input.projectId) as SqlRow
-        ).next_seq,
-      );
-      const event: Event = {
-        ...input,
-        id: input.id ?? id("evt"),
-        seq: nextSeq,
-      };
-      this.db
-        .prepare(
-          "INSERT INTO events(id,project_id,session_id,run_id,task_id,seq,type,actor_type,actor_id,occurred_at,causation_id,correlation_id,idempotency_key,visibility,refs_json,payload_json,actor_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        )
-        .run(
-          event.id,
-          event.projectId,
-          event.sessionId,
-          event.runId,
-          event.taskId ?? null,
-          event.seq,
-          event.type,
-          event.actor.type,
-          event.actor.id,
-          event.occurredAt,
-          event.causationId ?? null,
-          event.correlationId ?? null,
-          event.idempotencyKey ?? null,
-          event.visibility ?? null,
-          event.refs ? JSON.stringify(event.refs) : null,
-          JSON.stringify(event.payload),
-          event.actor.agentVersion ?? null,
-        );
-      this.db
-        .prepare(
-          "INSERT INTO event_fts(event_id,project_id,body) VALUES(?,?,?)",
-        )
-        .run(
-          event.id,
-          event.projectId,
-          normalizeSearchText(searchableText(event)),
-        );
+      const event = this.insertEvent(input);
       this.db.exec("COMMIT");
       return event;
     } catch (error) {
@@ -504,6 +459,66 @@ export class WordHubStore {
       }
       throw error;
     }
+  }
+  /** 在一个事务里依次写入：任何一条失败，全部不写。 */
+  appendEvents(inputs: readonly NewEvent[]): Event[] {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const events = inputs.map((input) => this.insertEvent(input));
+      this.db.exec("COMMIT");
+      return events;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  /** 调用方负责开启事务。 */
+  private insertEvent(input: NewEvent): Event {
+    const nextSeq = Number(
+      (
+        this.db
+          .prepare(
+            "SELECT COALESCE(MAX(seq),0)+1 AS next_seq FROM events WHERE project_id=?",
+          )
+          .get(input.projectId) as SqlRow
+      ).next_seq,
+    );
+    const event: Event = {
+      ...input,
+      id: input.id ?? id("evt"),
+      seq: nextSeq,
+    };
+    this.db
+      .prepare(
+        "INSERT INTO events(id,project_id,session_id,run_id,task_id,seq,type,actor_type,actor_id,occurred_at,causation_id,correlation_id,idempotency_key,visibility,refs_json,payload_json,actor_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        event.id,
+        event.projectId,
+        event.sessionId,
+        event.runId,
+        event.taskId ?? null,
+        event.seq,
+        event.type,
+        event.actor.type,
+        event.actor.id,
+        event.occurredAt,
+        event.causationId ?? null,
+        event.correlationId ?? null,
+        event.idempotencyKey ?? null,
+        event.visibility ?? null,
+        event.refs ? JSON.stringify(event.refs) : null,
+        JSON.stringify(event.payload),
+        event.actor.agentVersion ?? null,
+      );
+    this.db
+      .prepare("INSERT INTO event_fts(event_id,project_id,body) VALUES(?,?,?)")
+      .run(
+        event.id,
+        event.projectId,
+        normalizeSearchText(searchableText(event)),
+      );
+    return event;
   }
   listEvents(projectId: string, sessionId?: string): Event[] {
     const rows = (

@@ -1,4 +1,4 @@
-import type { Api, Model, Models, Usage } from "@earendil-works/pi-ai";
+import type { Usage } from "@earendil-works/pi-ai";
 import type {
   Actor,
   SessionSummaryMessage,
@@ -6,10 +6,9 @@ import type {
   SessionTurnSource,
 } from "@wordhub/contracts";
 import { createId, timestamp, type WordHubStore } from "@wordhub/store";
-import { MODEL_MAX_RETRIES } from "../../models/retry.js";
+import { type RequestModel, requestText } from "../../models/request.js";
 import { loadProjectPrefs } from "../../projects/prefs.js";
 import type { ProjectService } from "../../projects/service.js";
-import type { ReasoningLevel } from "../../types.js";
 import { sliceHead } from "../builder.js";
 import {
   mergeOperations,
@@ -33,16 +32,9 @@ import { type SessionTurn, sessionTurns } from "./turns.js";
 
 /** 新一轮开始时，最多等正在进行的整理这么久。 */
 export const SUMMARY_WAIT_MS = 15_000;
-const REQUEST_TIMEOUT_MS = 300_000;
 const SOURCE_MAX_CHARS = 20_000;
 
 type RunMode = "live" | "mock";
-export type SummaryModel = {
-  models: Pick<Models, "completeSimple">;
-  model: Model<Api>;
-  reasoning: ReasoningLevel;
-  priceKnown: boolean;
-};
 type Job = {
   again: boolean;
   rebuild: boolean;
@@ -53,7 +45,7 @@ type Job = {
 export function createSessionSummaries(deps: {
   projects: Pick<ProjectService, "recent" | "store">;
   /** 解析记录员的模型；没有密钥或服务商停用时抛出原因。 */
-  resolveModel: (projectPath: string, mode: RunMode) => Promise<SummaryModel>;
+  resolveModel: (projectPath: string, mode: RunMode) => Promise<RequestModel>;
   redactError: (text: string) => string;
   post: (message: SessionSummaryMessage) => void;
   /** 模拟运行默认不整理，仅供测试开启。 */
@@ -104,38 +96,18 @@ export function createSessionSummaries(deps: {
   }
 
   async function requestOperations(
-    resolved: SummaryModel,
+    resolved: RequestModel,
     prompt: string,
     onUsage: (usage: Usage) => void,
   ): Promise<SummaryOperations> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-      const reply = await resolved.models.completeSimple(
-        resolved.model,
-        {
-          systemPrompt: SUMMARY_SYSTEM_PROMPT,
-          messages: [{ role: "user", content: prompt, timestamp: Date.now() }],
-        },
-        {
-          reasoning:
-            resolved.reasoning === "off" ? undefined : resolved.reasoning,
-          signal: AbortSignal.any([closing.signal, timeout]),
-          maxRetries: MODEL_MAX_RETRIES,
-        },
-      );
-      closing.signal.throwIfAborted();
-      onUsage(reply.usage);
-      if (reply.stopReason === "error" || reply.stopReason === "aborted")
-        throw new Error(
-          timeout.aborted
-            ? "整理请求超时"
-            : reply.errorMessage || "模型请求失败",
-        );
-      const operations = parseOperations(
-        reply.content
-          .flatMap((block) => (block.type === "text" ? [block.text] : []))
-          .join(""),
-      );
+      const reply = await requestText(resolved, {
+        systemPrompt: SUMMARY_SYSTEM_PROMPT,
+        prompt,
+        signal: closing.signal,
+        onUsage,
+      });
+      const operations = parseOperations(reply);
       if (operations) return operations;
     }
     throw new Error("模型没有按要求的格式返回整理结果");
@@ -162,9 +134,10 @@ export function createSessionSummaries(deps: {
         ...(reason ? { reason } : {}),
       });
 
-    let resolved: SummaryModel | undefined;
+    let resolved: RequestModel | undefined;
     let usage: SummaryUsage | undefined;
     const addUsage = ({ input, output, cost }: Usage) => {
+      closing.signal.throwIfAborted();
       const costUsd = resolved?.priceKnown ? cost.total : undefined;
       store.recordUsage({
         runId: ids.runId,

@@ -66,6 +66,7 @@ import {
   ControlledFileWriter,
   WordHubStore,
   projectChat,
+  timestamp,
 } from "@wordhub/store";
 import {
   projectAliases,
@@ -93,6 +94,7 @@ import type { RemoteModel } from "../models/remote.js";
 import type { RunEstimate } from "../budget/estimate.js";
 import type { createGraphService } from "../graph/service.js";
 import type { SessionSummaries } from "../context/summary/service.js";
+import type { FactCollector } from "../facts/collect.js";
 import type { DecisionService } from "../decisions/service.js";
 import type { createLinkService } from "../graph/links.js";
 import type { LatexService } from "../latex/service.js";
@@ -156,12 +158,21 @@ type DispatcherDeps = {
   resumeRun: (runId: string) => Promise<void>;
   latex: LatexService;
   summaries: SessionSummaries;
+  facts: FactCollector;
   decisions: DecisionService;
 };
 
 function assertId(value: unknown, label: string): asserts value is string {
   if (typeof value !== "string" || !value.trim() || value.length > 200)
     throw new Error(`${label}无效`);
+}
+
+function assertIdList(
+  value: unknown,
+  label: string,
+): asserts value is string[] {
+  if (!Array.isArray(value) || !value.length) throw new Error(`${label}无效`);
+  for (const item of value) assertId(item, label);
 }
 
 /** 渲染端的写入/撤销只允许落在受控文稿目录下的 Markdown 文件，不能借此改设定、代码或偏好等其他项目文件。 */
@@ -238,6 +249,7 @@ export function createRequestHandler(deps: DispatcherDeps) {
     resumeRun,
     latex,
     summaries,
+    facts,
     decisions,
   } = deps;
   const projectRecord = (projectId: string) => {
@@ -881,36 +893,69 @@ export function createRequestHandler(deps: DispatcherDeps) {
         return;
       }
       if (request.type === "fact.decide") {
+        assertId(request.projectId, "项目ID");
+        assertIdList(request.factIds, "事实编号");
+        if (request.decision !== "confirm" && request.decision !== "reject")
+          throw new Error("决定只能是确认或驳回");
         const store = await recoverProjectFiles(request.projectId);
         const events = store.listEvents(request.projectId);
-        const fact = projectFacts(events).find(
-          (item) => item.id === request.factId,
+        const known = new Set(projectFacts(events).map(({ id }) => id));
+        const origins = new Map(
+          events
+            .filter(({ type }) => type === "fact.proposed")
+            .map((event) => [event.payload.factId, event]),
         );
-        const origin = events.find(
-          (event) =>
-            event.type === "fact.proposed" &&
-            (event.payload as Record<string, unknown>).factId ===
-              request.factId,
+        const status =
+          request.decision === "confirm" ? "confirmed" : "rejected";
+        const decided = store.appendEvents(
+          [...new Set(request.factIds)].map((factId) => {
+            const origin = origins.get(factId);
+            if (!origin || !known.has(factId)) throw new Error("事实不存在");
+            return {
+              schemaVersion: 1,
+              projectId: request.projectId,
+              sessionId: origin.sessionId,
+              runId: origin.runId,
+              type: `fact.${status}`,
+              actor: { type: "user", id: "user" },
+              occurredAt: timestamp(),
+              visibility: "room",
+              payload: { factId },
+            };
+          }),
         );
-        if (!fact || !origin) throw new Error("事实不存在");
-        const confirmed = request.decision === "confirm";
-        appendRunEvent(
-          store,
-          {
-            type: "run",
-            runId: origin.runId,
-            projectId: request.projectId,
-            sessionId: origin.sessionId,
-            prompt: "",
-          },
-          confirmed ? "fact.confirmed" : "fact.rejected",
-          { type: "user", id: "user" },
-          { factId: request.factId },
-        );
-        sendResponse(request.requestId, {
-          factId: request.factId,
-          status: confirmed ? "confirmed" : "rejected",
+        // 界面收到就整表刷新，一批只推送一次
+        post({
+          type: `fact.${status}`,
+          runId: decided[0]?.runId,
+          sessionId: decided[0]?.sessionId,
+          factIds: decided.map(({ payload }) => payload.factId),
         });
+        sendResponse(request.requestId, { status });
+        return;
+      }
+      if (request.type === "facts.collection") {
+        assertId(request.projectId, "项目ID");
+        sendResponse(request.requestId, await facts.view(request.projectId));
+        return;
+      }
+      if (request.type === "facts.collect") {
+        assertId(request.projectId, "项目ID");
+        if (request.chapters !== undefined)
+          assertIdList(request.chapters, "章节");
+        sendResponse(
+          request.requestId,
+          await facts.collect(
+            request.projectId,
+            request.chapters,
+            request.mode,
+          ),
+        );
+        return;
+      }
+      if (request.type === "facts.collect.stop") {
+        assertId(request.projectId, "项目ID");
+        sendResponse(request.requestId, await facts.stop(request.projectId));
         return;
       }
       if (request.type === "settings.models") {

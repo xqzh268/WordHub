@@ -41,6 +41,8 @@ import {
   createSessionSummaries,
   SUMMARY_WAIT_MS,
 } from "../context/summary/service.js";
+import { createFactCollector } from "../facts/collect.js";
+import { COLLECT_MARKER, mockCollectReply } from "../facts/extract.js";
 import { createDecisionService } from "../decisions/service.js";
 import { createChapterExpander } from "../coordinator/expand.js";
 import { createWorkflowService } from "../coordinator/product.js";
@@ -150,6 +152,11 @@ export function createRunExecutor(options: ExecutorOptions) {
     if (textOfMessage(context.messages[0]).includes("【文枢·推演报告】"))
       return fauxAssistantMessage(
         "## 推演小结\n（模拟报告）局面逐步升级。\n\n## 可能的走向\n- 走向一（可能性：中等）\n\n## 对后续章节的建议\n- 保持克制",
+        { stopReason: "stop" },
+      );
+    if (textOfMessage(context.messages[0]).includes(COLLECT_MARKER))
+      return fauxAssistantMessage(
+        mockCollectReply(textOfMessage(context.messages.at(-1))),
         { stopReason: "stop" },
       );
     const hasCompletedWrite = context.messages.some(
@@ -349,12 +356,12 @@ export function createRunExecutor(options: ExecutorOptions) {
   const resolveDraftModel = (projectPath: string, mode?: "live" | "mock") =>
     resolveAgentModel({ agentId: "planner", projectPath }, mode);
   const redactError = (text: string) => redactKeys(text, syncedKeys);
-  const summaries = createSessionSummaries({
+  /** 会话摘要与整理事实都在后台用史官的模型。 */
+  const observerDeps = {
     projects: projectService,
-    redactError: (text) => redactSecrets(redactError(text)),
+    redactError: (text: string) => redactSecrets(redactError(text)),
     post,
-    summarizeMock: options.summarizeMock,
-    resolveModel: async (projectPath, mode) => {
+    resolveModel: async (projectPath: string, mode: "live" | "mock") => {
       const resolved = await resolveAgentModel(
         { agentId: "observer", projectPath },
         mode,
@@ -364,7 +371,12 @@ export function createRunExecutor(options: ExecutorOptions) {
         ?.models.find((item) => item.id === resolved.model.id);
       return { ...resolved, priceKnown: entry?.pricingSource !== "unknown" };
     },
+  };
+  const summaries = createSessionSummaries({
+    ...observerDeps,
+    summarizeMock: options.summarizeMock,
   });
+  const facts = createFactCollector(observerDeps);
   const decisions = createDecisionService({ projects: projectService, post });
   /** 工作流的各子任务共用一次等待时限。 */
   const summaryDeadlines = new Map<string, number>();
@@ -785,6 +797,7 @@ export function createRunExecutor(options: ExecutorOptions) {
   });
   const handle = createRequestHandler({
     summaries,
+    facts,
     decisions,
     latex,
     ready,
@@ -908,6 +921,7 @@ export function createRunExecutor(options: ExecutorOptions) {
     },
     close() {
       summaries.close();
+      facts.close();
       for (const running of active.values()) running.abort();
       for (const approval of pendingApprovals.values()) approval.resolve(false);
       projectService.close();

@@ -11,6 +11,8 @@ import {
   type CommandPayloads,
   type CommandResults,
   type KnowledgeEntry,
+  type FactCollection,
+  type FactCollectionMessage,
   type NovelFact,
   type ProjectDecision,
   type ProjectDecisionsMessage,
@@ -179,7 +181,15 @@ export type State = Prefs & {
   chooseAcademicTemplate(): Promise<boolean>;
   clearAcademicTemplate(): Promise<void>;
   refreshFacts(): Promise<void>;
-  decideFact(factId: string, decision: "confirm" | "reject"): Promise<void>;
+  decideFacts(
+    factIds: readonly string[],
+    decision: "confirm" | "reject",
+  ): Promise<void>;
+  /** 整本书整理的进度；还没读到时为 null。 */
+  factCollection: FactCollection | null;
+  refreshFactCollection(): Promise<void>;
+  collectFacts(chapters?: string[]): Promise<void>;
+  stopCollectingFacts(): Promise<void>;
   selectChapter(path: string): Promise<void>;
   syncChapters(preferred?: string): Promise<void>;
   watchChapters(): Promise<void>;
@@ -345,6 +355,7 @@ export const useWorkbench = create<State>((set, get) => {
       void get().refreshAgents();
     },
     facts: [],
+    factCollection: null,
     summaries: [],
     finalized: [],
     aliases: [],
@@ -474,13 +485,14 @@ export const useWorkbench = create<State>((set, get) => {
       }
     },
 
-    async decideFact(factId, decision) {
+    async decideFacts(factIds, decision) {
       const projectId = get().project.id;
-      if (!projectId || !window.wordhub) return;
+      if (!projectId || !window.wordhub || !factIds.length) return;
+      const ids = new Set(factIds);
       // 先乐观更新，失败再以磁盘（事件日志）为准刷新回来
       set((state) => ({
         facts: state.facts.map((fact) =>
-          fact.id === factId
+          ids.has(fact.id)
             ? {
                 ...fact,
                 status: decision === "confirm" ? "confirmed" : "rejected",
@@ -491,12 +503,40 @@ export const useWorkbench = create<State>((set, get) => {
       try {
         await window.wordhub.invoke("fact.decide", {
           projectId,
-          factId,
+          factIds: [...ids],
           decision,
         });
       } catch {
         await get().refreshFacts();
       }
+    },
+
+    async refreshFactCollection() {
+      const projectId = get().project.id;
+      if (!projectId || !window.wordhub) return;
+      const factCollection = await window.wordhub
+        .invoke("facts.collection", { projectId })
+        .catch(() => null);
+      if (get().project.id === projectId) set({ factCollection });
+    },
+
+    async collectFacts(chapters) {
+      const projectId = get().project.id;
+      if (!projectId || !window.wordhub) return;
+      const factCollection = await window.wordhub.invoke("facts.collect", {
+        projectId,
+        ...(chapters ? { chapters } : {}),
+      });
+      if (get().project.id === projectId) set({ factCollection });
+    },
+
+    async stopCollectingFacts() {
+      const projectId = get().project.id;
+      if (!projectId || !window.wordhub) return;
+      const factCollection = await window.wordhub.invoke("facts.collect.stop", {
+        projectId,
+      });
+      if (get().project.id === projectId) set({ factCollection });
     },
 
     async selectChapter(path) {
@@ -838,6 +878,7 @@ export const useWorkbench = create<State>((set, get) => {
           chapters: [],
           activeChapter: null,
           facts: [],
+          factCollection: null,
           summaries: [],
           finalized: [],
           aliases: [],
@@ -1225,6 +1266,15 @@ export const useWorkbench = create<State>((set, get) => {
         if (projectId === get().project.id) void get().refreshDecisions();
         return;
       }
+      if (message.type === "facts.collection") {
+        const { projectId, collection } =
+          event.payload as FactCollectionMessage;
+        if (projectId === get().project.id) {
+          set({ factCollection: collection });
+          void get().refreshFacts();
+        }
+        return;
+      }
       const runId = message.runId;
       // 早期 run.started 等兼容消息没有 sessionId，优先定位发送时的气泡。
       const sessionId =
@@ -1285,9 +1335,15 @@ export const useWorkbench = create<State>((set, get) => {
         case "chapter.summary":
         case "chapter.finalized":
           void get().refreshFacts();
+          // 定稿也算整理过；还没读过进度时不必读
+          if (message.type === "chapter.finalized" && get().factCollection)
+            void get().refreshFactCollection();
           break;
         case "chapters.changed":
-          if (message.projectId === get().project.id) void get().syncChapters();
+          if (message.projectId === get().project.id) {
+            void get().syncChapters();
+            if (get().factCollection) void get().refreshFactCollection();
+          }
           break;
         default:
       }

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { verifyCitations } from "./citations.js";
+import { originalQuote, verifyCitations } from "./citations.js";
 
 async function project() {
   const root = await mkdtemp(path.join(os.tmpdir(), "wordhub-cite-"));
@@ -108,5 +108,16 @@ describe("verifyCitations", () => {
         { source: "chapters/第三章.md", quote: "刀" },
       ]),
     ).rejects.toThrow(/太短/u);
+  });
+});
+
+describe("originalQuote", () => {
+  it("只差空白、引号或标点全半角时返回正文里的写法", () => {
+    const text = '"匣子什么样子?"\n\n"四方的,不大,\n上头没有锁。"阿顺说。';
+    expect(originalQuote(text, "四方的，不大，上头没有锁。")).toBe(
+      "四方的,不大,\n上头没有锁。",
+    );
+    expect(originalQuote(text, "“匣子什么样子？”")).toBe("匣子什么样子?");
+    expect(originalQuote(text, "圆的，不大")).toBeUndefined();
   });
 });

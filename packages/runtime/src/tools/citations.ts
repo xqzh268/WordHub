@@ -41,6 +41,41 @@ const segments = (quote: string): string[] =>
     .map(normalize)
     .filter((part) => part.length > 0);
 
+/** 引文里没有逐字出现在原文中的一段；都在时返回 undefined。 */
+export const missingQuotePart = (
+  text: string,
+  quote: string,
+): string | undefined => {
+  const source = normalize(text);
+  return segments(quote).find((part) => !source.includes(part));
+};
+
+const HALF_WIDTH = new Map(
+  [..."，。？！：；（）"].map((c, i) => [c, ",.?!:;()"[i]!]),
+);
+/** 模型抄引文时常把半角标点改成全角，按同一个字符比较。 */
+const fold = (text: string): string =>
+  normalize(text).replace(/[，。？！：；（）]/gu, (c) => HALF_WIDTH.get(c)!);
+
+/** 忽略空白、引号与标点全半角的差异找到引文，返回正文里的写法；找不到时返回 undefined。 */
+export function originalQuote(text: string, quote: string): string | undefined {
+  if (text.includes(quote)) return quote;
+  const target = fold(quote);
+  if (!target) return undefined;
+  const positions: number[] = [];
+  let bare = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = fold(text[index]!);
+    if (!char) continue;
+    bare += char;
+    positions.push(index);
+  }
+  const at = bare.indexOf(target);
+  return at < 0
+    ? undefined
+    : text.slice(positions[at], positions[at + target.length - 1]! + 1);
+}
+
 function isAllowedCitationSource(
   source: string,
   options?: VerifyCitationOptions,
@@ -116,21 +151,19 @@ export async function verifyCitations(
     let text: string;
     try {
       if (options?.kind === "academic" && source.startsWith("mount:")) {
-        text = normalize(
-          await readWorkspaceTextForCitation(
-            projectPath,
-            options.mounts ?? [],
-            source,
-          ),
+        text = await readWorkspaceTextForCitation(
+          projectPath,
+          options.mounts ?? [],
+          source,
         );
       } else {
         const target = await safeProjectTarget(projectPath, source, true);
-        text = normalize(await readFile(target, "utf8"));
+        text = await readFile(target, "utf8");
       }
     } catch {
       throw new Error(`出处「${source}」读取失败或不存在，请核对路径。`);
     }
-    const missing = parts.find((part) => !text.includes(part));
+    const missing = missingQuotePart(text, item.quote);
     if (missing)
       throw new Error(
         `引文没有逐字出现在 ${source} 中：「${missing.slice(0, 40)}」。请重新读取该文件并逐字复制原文，或撤销这条质询。`,

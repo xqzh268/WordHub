@@ -300,13 +300,23 @@ export type RuntimeRequest =
       runBudgetUsd?: number | null;
       requestId: string;
     }
-  | {
+  | (CommandPayloads["fact.decide"] & {
       type: "fact.decide";
-      projectId: string;
-      factId: string;
-      decision: "confirm" | "reject";
       requestId: string;
-    }
+    })
+  | (CommandPayloads["facts.collection"] & {
+      type: "facts.collection";
+      requestId: string;
+    })
+  | (CommandPayloads["facts.collect"] & {
+      type: "facts.collect";
+      mode?: "live" | "mock";
+      requestId: string;
+    })
+  | (CommandPayloads["facts.collect.stop"] & {
+      type: "facts.collect.stop";
+      requestId: string;
+    })
   | {
       type: "file.write";
       projectId: string;

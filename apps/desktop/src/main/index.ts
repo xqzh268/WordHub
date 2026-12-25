@@ -122,8 +122,8 @@ const OVERLAY: Record<
   ResolvedTheme,
   { color: string; symbolColor: string; background: string }
 > = {
-  light: { color: "#F1EDE3", symbolColor: "#4A453D", background: "#F7F4EC" },
-  dark: { color: "#1C1B18", symbolColor: "#BEB7AA", background: "#171614" },
+  light: { color: "#F9F6EF", symbolColor: "#4A453D", background: "#F9F6EF" },
+  dark: { color: "#171614", symbolColor: "#BEB7AA", background: "#171614" },
 };
 
 function applyTheme(
@@ -792,8 +792,37 @@ function registerIpc(): void {
         return await worker.request<CommandResults["fact.decide"]>({
           type: "fact.decide",
           projectId: payload.projectId,
-          factId: payload.factId,
+          factIds: payload.factIds,
           decision: payload.decision,
+        });
+      }
+      if (command === "facts.collection") {
+        const { projectId } =
+          request.payload as CommandPayloads["facts.collection"];
+        assertIds({ projectId });
+        return await worker.request<CommandResults["facts.collection"]>({
+          type: "facts.collection",
+          projectId,
+        });
+      }
+      if (command === "facts.collect") {
+        const { projectId, chapters } =
+          request.payload as CommandPayloads["facts.collect"];
+        assertIds({ projectId });
+        return await worker.request<CommandResults["facts.collect"]>({
+          type: "facts.collect",
+          projectId,
+          chapters,
+          mode: process.env.WORDHUB_MOCK === "1" ? "mock" : "live",
+        });
+      }
+      if (command === "facts.collect.stop") {
+        const { projectId } =
+          request.payload as CommandPayloads["facts.collect.stop"];
+        assertIds({ projectId });
+        return await worker.request<CommandResults["facts.collect.stop"]>({
+          type: "facts.collect.stop",
+          projectId,
         });
       }
       if (command === "run.start") {

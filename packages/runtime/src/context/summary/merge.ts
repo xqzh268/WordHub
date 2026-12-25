@@ -38,8 +38,10 @@ const strings = (value: unknown): string[] =>
     typeof item === "string" ? [item.trim()] : [],
   );
 
-/** 从 start 处的 { 找到与之配对的 }，忽略字符串里的括号。 */
-function objectEnd(text: string, start: number): number {
+/** 从 start 处的 { 或 [ 找到与之配对的括号，忽略字符串里的括号。 */
+export function jsonEnd(text: string, start: number): number {
+  const open = text[start];
+  const close = open === "[" ? "]" : "}";
   let depth = 0;
   let quoted = false;
   for (let index = start; index < text.length; index += 1) {
@@ -48,8 +50,8 @@ function objectEnd(text: string, start: number): number {
       if (char === "\\") index += 1;
       else if (char === '"') quoted = false;
     } else if (char === '"') quoted = true;
-    else if (char === "{") depth += 1;
-    else if (char === "}" && --depth === 0) return index + 1;
+    else if (char === open) depth += 1;
+    else if (char === close && --depth === 0) return index + 1;
   }
   return -1;
 }
@@ -66,7 +68,7 @@ function findOperations(text: string): Record<string, unknown> | undefined {
   let start = text.indexOf("{");
   while (start >= 0) {
     let next = start + 1;
-    const end = objectEnd(text, start);
+    const end = jsonEnd(text, start);
     if (end > 0)
       try {
         const value: unknown = JSON.parse(text.slice(start, end));

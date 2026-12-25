@@ -27,6 +27,7 @@ import {
   searchPassages,
 } from "./history-search.js";
 import { verifyCitations } from "./citations.js";
+import { proposeFact } from "./facts.js";
 import type { AcademicMount } from "../academic/config.js";
 import {
   listWorkspaceTree,
@@ -480,58 +481,19 @@ export function projectTools(input: {
           });
         return { threadId: value.threadId, round };
       },
-      factPropose: async (value) => {
-        const latexChapter =
-          projectKind === "academic" &&
-          /^chapters\/.+\.tex$/iu.test(value.chapter.replaceAll("\\", "/"));
-        const chapter = latexChapter
-          ? value.chapter.replaceAll("\\", "/")
-          : normalizeChapterPath(value.chapter);
-        if (!chapter.startsWith(documentPrefix) && !latexChapter)
-          throw new Error(`事实的出处必须是 ${documentPrefix} 下的文稿文件。`);
-        const isRelation = value.kind === "relation";
-        const object = value.object?.trim();
-        const relation = value.relation?.trim();
-        if (isRelation && (!object || !relation))
-          throw new Error(
-            projectKind === "academic"
-              ? "概念关系必须同时给出 object（另一端概念）和 relation（关系名）。"
-              : "人物关系必须同时给出 object（另一端人物）和 relation（关系名）。",
-          );
-        if (isRelation && object === value.subject.trim())
-          throw new Error(
-            projectKind === "academic"
-              ? "概念关系的两端不能是同一个概念。"
-              : "人物关系的两端不能是同一个人。",
-          );
-        await verifyCitations(
-          input.projectPath,
-          projectKind === "academic" ? "format" : "style",
-          [{ source: chapter, quote: value.quote }],
-          { kind: projectKind, documentDir },
-        );
-        const existing = projectFacts(input.store.listEvents(input.projectId));
-        const same = existing.find(
-          (fact) =>
-            fact.status !== "rejected" &&
-            fact.chapter === chapter &&
-            fact.subject === value.subject &&
-            fact.statement === value.statement &&
-            (fact.object ?? "") === (isRelation ? object : "") &&
-            (fact.relation ?? "") === (isRelation ? relation : ""),
-        );
-        if (same) return { factId: same.id, duplicate: true };
-        const factId = `fact_${input.runId}_${Date.now().toString(36)}_${existing.length}`;
-        // 只有关系事实才带 object / relation，别的类别里多给的字段不入库
-        const { object: _o, relation: _r, ...rest } = value;
-        input.event("fact.proposed", {
-          factId,
-          ...rest,
-          ...(isRelation ? { object, relation } : {}),
-          chapter,
-        });
-        return { factId };
-      },
+      factPropose: (value) =>
+        proposeFact(
+          {
+            projectPath: input.projectPath,
+            projectKind,
+            documentDir,
+            runId: input.runId,
+            existing: () =>
+              projectFacts(input.store.listEvents(input.projectId)),
+            emit: (payload) => input.event("fact.proposed", payload),
+          },
+          value,
+        ),
       chapterSummarize: async (value) => {
         const latexChapter =
           projectKind === "academic" &&

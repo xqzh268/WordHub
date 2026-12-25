@@ -76,6 +76,8 @@
     "test:latex:e2e": "node scripts/latex-ipc-e2e.mjs",
     "test:budget:e2e": "node scripts/budget-e2e.mjs",
     "test:facts:e2e": "node scripts/facts-e2e.mjs",
+    "test:facts:collect:e2e": "node scripts/facts-collect-e2e.mjs",
+    "test:facts:collect:live": "node scripts/facts-collect-live.mjs",
     "test:m4:death-facts": "node scripts/facts-death-eval.mjs",
     "test:m4:fourth-review": "node scripts/m4-fourth-review-eval.mjs",
     "test:chapters:e2e": "node scripts/chapters-e2e.mjs",
@@ -105,7 +107,6 @@
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
     "@floating-ui/dom": "^1.8.0",
-    "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",

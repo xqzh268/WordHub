@@ -13,7 +13,8 @@ import { projectChat, WordHubStore } from "@wordhub/store";
 import { describe, expect, it } from "vitest";
 import { saveProjectPrefs } from "../../projects/prefs.js";
 import { selectSessionHistory } from "../history.js";
-import { createSessionSummaries, type SummaryModel } from "./service.js";
+import type { RequestModel } from "../../models/request.js";
+import { createSessionSummaries } from "./service.js";
 import { SUMMARY_FAILED, SUMMARY_UPDATED } from "./state.js";
 
 type Reply = string | (() => string | Promise<string>);
@@ -83,7 +84,7 @@ async function setup(
   const state = { resolveError: options.resolveError };
   const summaries = createSessionSummaries({
     projects: { recent: () => [project], store: async () => store },
-    resolveModel: async (): Promise<SummaryModel> => {
+    resolveModel: async (): Promise<RequestModel> => {
       if (state.resolveError) throw new Error(state.resolveError);
       return {
         models: {

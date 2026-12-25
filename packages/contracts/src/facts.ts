@@ -47,6 +47,23 @@ export type ChapterSummary = {
   at: string;
 };
 
+/** 整本书整理的进度，由后台维护；不入库，重启后按已整理的章节重新得出。 */
+export type FactCollection = {
+  /** 有正文、还没整理过（或整理后又改过）的章节，按章节先后。 */
+  pending: string[];
+  /** 正在整理：当前章、本次已完成几章、本次共几章。 */
+  running?: { chapter: string; done: number; total: number };
+  /** 上一次中途失败的章节与原因；重新开始后清除。 */
+  failed?: { chapter: string; reason: string };
+};
+
+/** 进度变化时推送的 run.event。 */
+export type FactCollectionMessage = {
+  type: "facts.collection";
+  projectId: string;
+  collection: FactCollection;
+};
+
 const asString = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value : undefined;
 
