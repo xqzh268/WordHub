@@ -29,6 +29,9 @@ describe("小说章节规则", () => {
     expect(chapterNumberTokenInText(prompt)).toBe("三");
     expect(chapterNumberTokenInText(prompt, "章回")).toBe("02");
     expect(chapterNumbersInText(prompt, "章回")).toEqual([2, 3]);
+    expect(
+      chapterNumbersInText("See chapter 2, then write Chapter Three", "章回"),
+    ).toEqual([2, 3]);
     expect(chapterNumbersInText("先看第三3章，再写第三章", "章回")).toEqual([
       undefined,
       3,

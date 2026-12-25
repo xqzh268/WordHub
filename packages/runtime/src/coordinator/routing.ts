@@ -21,6 +21,13 @@ const LAYOUT_CHECK = new RegExp(
 );
 const LEDGER_SYNC = new RegExp(`^(?:请)?同步台账${COMMAND_END}`, "u");
 
+/** 英文界面下作者会直接用英文下指令，只认写在开头的。 */
+const ENGLISH = {
+  finalize: /^(?:please\s+)?finali[sz]e\b/iu,
+  full: /^(?:please\s+)?(?:run\s+)?(?:the\s+)?full\s+(?:workflow|pipeline)\b/iu,
+  review: /^(?:please\s+)?review\b/iu,
+};
+
 export function workflowRoute(
   input: Pick<RunRequest, "prompt" | "rawPrompt" | "agentId" | "workflow">,
   kind: ProjectKind = "novel",
@@ -36,23 +43,33 @@ export function workflowRoute(
     return undefined;
   if (kind === "academic") {
     const prompt = input.prompt.trim();
-    if (/^定稿/u.test(prompt)) return "finalize-section";
+    if (/^定稿/u.test(prompt) || ENGLISH.finalize.test(prompt))
+      return "finalize-section";
     if (LAYOUT_CHECK.test(prompt)) return "check-layout";
     if (LEDGER_SYNC.test(prompt)) return "sync-ledger";
-    if (/全流程/u.test(input.prompt)) return "write-section-full";
+    if (/全流程/u.test(prompt) || ENGLISH.full.test(prompt))
+      return "write-section-full";
     if (isSectionWritingRequest(input.prompt)) return "write-section";
     if (
       /^(请)?(评审|审阅|核查)|检查.{0,12}(一致|引用|逻辑|术语|证据)/u.test(
         input.prompt,
-      )
+      ) ||
+      ENGLISH.review.test(prompt)
     )
       return "review-section";
     return undefined;
   }
-  if (/^定稿/u.test(input.prompt.trim())) return "finalize-chapter";
-  if (/全流程/u.test(input.prompt)) return "write-chapter-full";
-  if (isChapterWritingRequest(input.prompt)) return "write-chapter";
-  if (/^(请)?评审|检查.{0,12}一致性/u.test(input.prompt)) return "review-only";
+  const prompt = input.prompt.trim();
+  if (/^定稿/u.test(prompt) || ENGLISH.finalize.test(prompt))
+    return "finalize-chapter";
+  if (/全流程/u.test(prompt) || ENGLISH.full.test(prompt))
+    return "write-chapter-full";
+  if (isChapterWritingRequest(prompt)) return "write-chapter";
+  if (
+    /^(请)?评审|检查.{0,12}一致性/u.test(prompt) ||
+    ENGLISH.review.test(prompt)
+  )
+    return "review-only";
   return undefined;
 }
 export async function definitionFor(

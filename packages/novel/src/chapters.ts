@@ -12,9 +12,22 @@ const PATH_MENTION = new RegExp(
 const ORDINAL_DIGITS = "零〇一二两三四五六七八九十百千\\d";
 type ChapterSuffixes = "章回" | "章回节";
 
-/** 小说工作流接受“写第三章”“生成3章”等写作请求。 */
+const ENGLISH_NUMBERS =
+  "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
+    " ",
+  );
+const ENGLISH_CHAPTER = `\\bchapter\\s+(\\d{1,4}|${ENGLISH_NUMBERS.join("|")})\\b`;
+const ENGLISH_WRITING = new RegExp(
+  `^(?:please\\s+)?(?:write|draft)\\b.{0,24}?${ENGLISH_CHAPTER}`,
+  "iu",
+);
+
+/** 小说工作流接受“写第三章”“生成3章”“Write chapter 3”等写作请求。 */
 export function isChapterWritingRequest(prompt: string): boolean {
-  return /(写|撰写|生成).{0,8}第?[一二三四五六七八九十\d]+章/u.test(prompt);
+  return (
+    /(写|撰写|生成).{0,8}第?[一二三四五六七八九十\d]+章/u.test(prompt) ||
+    ENGLISH_WRITING.test(prompt.trim())
+  );
 }
 
 export const normalizeChapterPath = (value: string): string =>
@@ -73,7 +86,10 @@ function chapterMentions(
 ) {
   const digits = allowTenThousands ? `${ORDINAL_DIGITS}万` : ORDINAL_DIGITS;
   return text.matchAll(
-    new RegExp(`第\\s*([${digits}]+)\\s*[${suffixes}]`, "gu"),
+    new RegExp(
+      `第\\s*([${digits}]+)\\s*[${suffixes}]|${ENGLISH_CHAPTER}`,
+      "giu",
+    ),
   );
 }
 
@@ -82,8 +98,12 @@ export function chapterNumberTokenInText(
   suffixes: ChapterSuffixes = "章回节",
   options: { allowTenThousands?: boolean } = {},
 ): string | undefined {
-  return chapterMentions(text, suffixes, options.allowTenThousands).next()
-    .value?.[1];
+  const match = chapterMentions(
+    text,
+    suffixes,
+    options.allowTenThousands,
+  ).next().value;
+  return match?.[1] ?? match?.[2];
 }
 
 export function chapterNumbersInText(
@@ -91,7 +111,7 @@ export function chapterNumbersInText(
   suffixes: ChapterSuffixes = "章回节",
 ): (number | undefined)[] {
   return Array.from(chapterMentions(text, suffixes), (match) =>
-    parseChapterNumber(match[1] ?? ""),
+    parseChapterNumber(match[1] ?? match[2] ?? ""),
   );
 }
 
@@ -156,9 +176,11 @@ export function canonicalChapterName(number: number): string {
 export const canonicalChapterPath = (number: number): string =>
   chapterPathForName(canonicalChapterName(number));
 
-/** 中文数字或阿拉伯数字转整数：`十二`→12，`一百零五`→105，`二十`→20，`03`→3。 */
+/** 中文、阿拉伯与英文数字转整数：`十二`→12，`一百零五`→105，`03`→3，`three`→3。 */
 export function parseChapterNumber(token: string): number | undefined {
   if (/^\d+$/u.test(token)) return Number(token);
+  const english = ENGLISH_NUMBERS.indexOf(token.toLowerCase());
+  if (english >= 0) return english + 1;
   let total = 0;
   let current = 0;
   let seen = false;

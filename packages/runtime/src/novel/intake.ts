@@ -122,8 +122,15 @@ export type IntakeState = {
   draft?: { documents: DraftDocuments; source: "model" | "template" };
 };
 
+const ENGLISH_INTAKE =
+  /^(?:please\s+)?(?:write|create|start|plan)\b.{0,60}?\b(?:novel|novella|story|book)\b/iu;
+
 export function isNovelIntakePrompt(prompt: string): boolean {
-  return /写一部|写一本|创作|小说|短篇|长篇|故事/u.test(prompt.trim());
+  const trimmed = prompt.trim();
+  return (
+    /写一部|写一本|创作|小说|短篇|长篇|故事/u.test(trimmed) ||
+    ENGLISH_INTAKE.test(trimmed)
+  );
 }
 
 /** 主角的几种常见说法，按特异性从高到低匹配；捕获组是“主角”之后的描述。 */

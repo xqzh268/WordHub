@@ -127,9 +127,38 @@ function lengthsInClause(clause: string): ChapterLength[] {
   });
 }
 
+const ENGLISH_NUMBER = "(\\d{1,2}(?:,\\d{3})|\\d{3,5}|\\d{1,2}(?:\\.\\d)?k)";
+const ENGLISH_LENGTH = new RegExp(
+  `(at least |no less than |up to |at most |under |no more than )?(?:${ENGLISH_NUMBER}\\s*(?:-|–|to)\\s*)?${ENGLISH_NUMBER}[\\s-]*words?\\b`,
+  "giu",
+);
+/** 说的是一章里的某一部分。 */
+const ENGLISH_LOCAL =
+  /\b(?:summary|abstract|opening|ending|scenes?|paragraphs?|dialogue|intro(?:duction)?|blurb|title|first|last)\b/iu;
+const englishNumber = (token: string): number =>
+  /k$/iu.test(token)
+    ? Number(token.slice(0, -1)) * 1000
+    : Number(token.replaceAll(",", ""));
+
+/** “about 3,000 words”“2,000 to 3,000 words”“at least 4k words”。 */
+function englishLength(text: string): ChapterLength | undefined {
+  const match = [...text.matchAll(ENGLISH_LENGTH)].at(-1);
+  if (!match || ENGLISH_LOCAL.test(text)) return undefined;
+  const [, bound = "", from, to = ""] = match;
+  const value = englishNumber(to);
+  if (!inRange(value)) return undefined;
+  if (from)
+    return inRange(englishNumber(from))
+      ? between(englishNumber(from), value)
+      : undefined;
+  if (/^(?:at least|no less)/iu.test(bound))
+    return { min: value, target: value };
+  return bound ? { max: value, target: value } : { target: value };
+}
+
 /** 从作者的话里找一章的字数目标；有几个时以最后一个为准，没有则返回 undefined。 */
 export function parseChapterLength(text: string): ChapterLength | undefined {
-  let found: ChapterLength | undefined;
+  let found = englishLength(text);
   for (const clause of text
     .replace(/[０-９]/gu, (digit) =>
       String.fromCharCode(digit.charCodeAt(0) - 0xfee0),

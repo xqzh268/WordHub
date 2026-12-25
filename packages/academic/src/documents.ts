@@ -95,9 +95,14 @@ export function documentPathLabel(
   return name.replace(/\.[^.]+$/u, "");
 }
 
-/** 学术工作流接受写章节/绪论/引言/方法/实验/权利要求/立项依据等请求。 */
+const ENGLISH_SECTION =
+  /^(?:please\s+)?(?:write|draft)\b.{0,24}?\b(?:(?:chapter|section)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)|abstract|introduction|related work|background|methods?|methodology|system design|experiments?|results|discussion|conclusions?)\b/iu;
+
+/** 学术工作流接受写章节/绪论/引言/方法/实验/权利要求/立项依据等请求，中英文都认。 */
 export function isSectionWritingRequest(prompt: string): boolean {
-  return /(写|撰写|起草|生成).{0,12}(第?[一二三四五六七八九十\d]+[章节部分]|摘要|绪论|引言|相关工作|研究现状|方法|系统设计|实验|结果|讨论|结论|权利要求|说明书|技术方案|立项依据|研究内容|研究基础|研究方案)/u.test(
-    prompt,
+  return (
+    /(写|撰写|起草|生成).{0,12}(第?[一二三四五六七八九十\d]+[章节部分]|摘要|绪论|引言|相关工作|研究现状|方法|系统设计|实验|结果|讨论|结论|权利要求|说明书|技术方案|立项依据|研究内容|研究基础|研究方案)/u.test(
+      prompt,
+    ) || ENGLISH_SECTION.test(prompt.trim())
   );
 }

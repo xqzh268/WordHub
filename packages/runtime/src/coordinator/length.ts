@@ -30,7 +30,7 @@ const UNFINISHED = "补写没有完成";
 
 /** 说的是每一章，而不是“第一章”。 */
 const PER_CHAPTER =
-  /每章|章节|单章|各章|(?<!第[\d零〇一二两三四五六七八九十百千]*)一章/u;
+  /每章|章节|单章|各章|(?<!第[\d零〇一二两三四五六七八九十百千]*)一章|\b(?:each|every|per|a)\s+chapter\b|\bchapters\b/iu;
 
 const perChapterLength = (text: string): ChapterLength | undefined =>
   PER_CHAPTER.test(text) ? parseChapterLength(text) : undefined;

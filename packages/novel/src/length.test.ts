@@ -109,3 +109,29 @@ describe("章节字数约定", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 });
+
+describe("英文的字数约定", () => {
+  it.each([
+    ["Write chapter 3, about 3,000 words", { target: 3000 }],
+    [
+      "Every chapter should run 2,000 to 3,000 words",
+      { min: 2000, max: 3000, target: 2500 },
+    ],
+    ["at least 4k words", { min: 4000, target: 4000 }],
+    [
+      "a 5000-word chapter, no more than 6000 words",
+      { max: 6000, target: 6000 },
+    ],
+  ])("%s", (text, length) => {
+    expect(parseChapterLength(text)).toEqual(length);
+  });
+
+  it.each([
+    "write a 600 word summary",
+    "the first 800 words drag",
+    "a 90,000 word novel",
+    "chapter 3000",
+  ])("不算：%s", (text) => {
+    expect(parseChapterLength(text)).toBeUndefined();
+  });
+});

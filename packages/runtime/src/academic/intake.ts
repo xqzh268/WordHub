@@ -77,8 +77,13 @@ export function isAcademicIntakeId(intakeId: string): boolean {
 export function isAcademicIntakePrompt(prompt: string): boolean {
   const trimmed = prompt.trim();
   if (!trimmed) return false;
-  return /规划|开题|立项|选题|梳理.{0,8}(?:大纲|提纲|架构|框架)|制定.{0,8}(?:大纲|提纲|写作计划|框架)|建立.{0,8}(?:大纲|术语|设定)/u.test(
-    trimmed,
+  return (
+    /规划|开题|立项|选题|梳理.{0,8}(?:大纲|提纲|架构|框架)|制定.{0,8}(?:大纲|提纲|写作计划|框架)|建立.{0,8}(?:大纲|术语|设定)/u.test(
+      trimmed,
+    ) ||
+    /^(?:please\s+)?(?:plan|outline)\b.{0,60}?\b(?:thesis|dissertation|paper|proposal|patent)\b/iu.test(
+      trimmed,
+    )
   );
 }
 

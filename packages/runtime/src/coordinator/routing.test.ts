@@ -88,3 +88,28 @@ describe("排版检查与台账同步路由", () => {
       ).toEqual([]);
   });
 });
+
+describe("英文指令", () => {
+  it.each([
+    ["Write chapter 3", "write-chapter"],
+    ["please draft the opening of chapter twelve", "write-chapter"],
+    ["Review chapter 2", "review-only"],
+    ["Finalise chapters/第三章.md", "finalize-chapter"],
+    ["Run the full workflow for chapter 4", "write-chapter-full"],
+    ["Can you explain chapter 3?", undefined],
+    ["I finalize drafts slowly", undefined],
+    ["Rewrite the review of chapter 3", undefined],
+  ])("小说：%s", (prompt, workflow) => {
+    expect(workflowRoute({ prompt })).toBe(workflow);
+  });
+
+  it.each([
+    ["Write the introduction", "write-section"],
+    ["Draft section 3", "write-section"],
+    ["Review the related work", "review-section"],
+    ["Finalize manuscript/第一章.md", "finalize-section"],
+    ["What is an introduction?", undefined],
+  ])("学术：%s", (prompt, workflow) => {
+    expect(workflowRoute({ prompt }, "academic")).toBe(workflow);
+  });
+});
