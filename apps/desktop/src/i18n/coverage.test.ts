@@ -9,7 +9,7 @@ import { UNTRANSLATED } from "./untranslated";
  * 译文到位后改成 true：每个键都要有英文，没用到的键要删掉。
  * 在那之前只检查已经写了的条目。
  */
-const ENGLISH_READY = false;
+const ENGLISH_READY = true;
 
 const HAN = /\p{Script=Han}/u;
 const holes = (text: string): string[] =>
